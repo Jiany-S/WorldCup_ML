@@ -1,0 +1,14 @@
+openfootball:
+  enabled: true
+  format: csv
+  path: data/raw/sample_openfootball_matches.csv
+  date_column: date
+  competition_column: competition
+  home_team_column: home_team
+  away_team_column: away_team
+  home_goals_column: home_goals
+  away_goals_column: away_goals
+
+statsbomb:
+  enabled: false
+  note: "Sprint 1 stub only; expected open-data event/match format TBD."

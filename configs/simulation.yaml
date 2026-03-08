@@ -1,0 +1,10 @@
+tournament:
+  teams: 48
+  groups: 12
+  teams_per_group: 4
+  advance_top_two_per_group: true
+  best_third_place_slots: 8
+
+simulation:
+  n_sims: 200
+  random_seed: 42
