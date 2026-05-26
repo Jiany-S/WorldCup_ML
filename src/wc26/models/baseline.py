@@ -23,6 +23,8 @@ class BaselinePoissonModel:
     min_rate: float = 0.2
     max_goals: int = 10
     global_goal_mean: float = 1.2
+    fallback_attack_strength: float = 1.0
+    fallback_defense_strength: float = 1.0
     _attack_strength: dict[str, float] = field(default_factory=dict, init=False)
     _defense_strength: dict[str, float] = field(default_factory=dict, init=False)
     _fitted: bool = field(default=False, init=False)
@@ -39,6 +41,8 @@ class BaselinePoissonModel:
         if clean.empty:
             raise ValueError("Cannot fit baseline model on empty match data")
 
+        self._attack_strength = {}
+        self._defense_strength = {}
         self.global_goal_mean = float(clean[["goals_a", "goals_b"]].stack().mean())
 
         team_stats: dict[str, dict[str, float]] = {}
@@ -68,23 +72,39 @@ class BaselinePoissonModel:
         self._fitted = True
         return self
 
-    def predict_score_rates(self, team_a: str, team_b: str) -> tuple[float, float]:
+    def _team_strengths(self, team: str) -> tuple[float, float]:
+        """Return attack and defense strengths for a team with explicit fallbacks."""
+        return (
+            self._attack_strength.get(team, self.fallback_attack_strength),
+            self._defense_strength.get(team, self.fallback_defense_strength),
+        )
+
+    def predict_score_rates(
+        self,
+        team_a: str,
+        team_b: str,
+        neutral_site: bool = False,
+    ) -> tuple[float, float]:
         """Predict expected goals (lambda) for team_a and team_b."""
         if not self._fitted:
             raise RuntimeError("Model must be fitted before prediction")
 
-        attack_a = self._attack_strength.get(team_a, 1.0)
-        defense_a = self._defense_strength.get(team_a, 1.0)
-        attack_b = self._attack_strength.get(team_b, 1.0)
-        defense_b = self._defense_strength.get(team_b, 1.0)
+        attack_a, defense_a = self._team_strengths(team_a)
+        attack_b, defense_b = self._team_strengths(team_b)
+        site_multiplier = 1.0 if neutral_site else self.home_advantage
 
-        lam_a = max(self.global_goal_mean * attack_a * defense_b * self.home_advantage, self.min_rate)
+        lam_a = max(self.global_goal_mean * attack_a * defense_b * site_multiplier, self.min_rate)
         lam_b = max(self.global_goal_mean * attack_b * defense_a, self.min_rate)
         return lam_a, lam_b
 
-    def predict_match_outcome_probs(self, team_a: str, team_b: str) -> dict[str, float]:
+    def predict_match_outcome_probs(
+        self,
+        team_a: str,
+        team_b: str,
+        neutral_site: bool = False,
+    ) -> dict[str, float]:
         """Return probabilities for home/draw/away outcomes from Poisson rates."""
-        lam_a, lam_b = self.predict_score_rates(team_a, team_b)
+        lam_a, lam_b = self.predict_score_rates(team_a, team_b, neutral_site=neutral_site)
 
         goals = np.arange(0, self.max_goals + 1)
         p_a = _poisson_pmf(goals, lam_a)

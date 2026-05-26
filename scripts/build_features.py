@@ -2,33 +2,58 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
-
-import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "src"))
 
 from wc26.features.match_features import build_match_features
-from wc26.utils.io import read_yaml, write_csv
+from wc26.utils.io import write_csv
 from wc26.utils.logging import get_logger
 from wc26.utils.paths import config_dir, data_dir
+from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
+    """Build the CLI parser for feature construction."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--config",
+        default=str(config_dir("features.yaml")),
+        help="Path to the feature config YAML.",
+    )
+    parser.add_argument(
+        "--input",
+        default=str(data_dir("interim", "matches_canonical.csv")),
+        help="Input CSV of canonical matches.",
+    )
+    parser.add_argument(
+        "--output",
+        default=str(data_dir("processed", "match_features.csv")),
+        help="Output CSV for engineered match features.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
     """Run feature construction."""
-    logger = get_logger("wc26.features")
-    cfg = read_yaml(config_dir("features.yaml"))
-    rolling_window = int(cfg["match_features"]["rolling_window_matches"])
+    args = build_parser().parse_args(argv)
 
-    in_path = data_dir("interim", "matches_canonical.csv")
-    matches = pd.read_csv(in_path, parse_dates=["date"])
-    features = build_match_features(matches, rolling_window=rolling_window)
+    def _run() -> None:
+        logger = get_logger("wc26.features")
+        cfg = load_yaml_config(args.config)
+        rolling_window = int(cfg["match_features"]["rolling_window_matches"])
 
-    out_path = data_dir("processed", "match_features.csv")
-    write_csv(features, out_path)
-    logger.info("Wrote %s feature rows to %s", len(features), out_path)
+        matches = load_csv_frame(args.input, parse_dates=["date"])
+        features = build_match_features(matches, rolling_window=rolling_window)
+
+        out_path = Path(args.output)
+        write_csv(features, out_path)
+        logger.info("Wrote %s feature rows to %s", len(features), out_path.resolve())
+
+    run_script("wc26.features", _run)
 
 
 if __name__ == "__main__":

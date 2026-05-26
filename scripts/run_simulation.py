@@ -1,7 +1,8 @@
-"""Run Sprint 1 tournament simulation skeleton."""
+"""Run Sprint 1 tournament simulation."""
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -13,9 +14,10 @@ sys.path.append(str(ROOT / "src"))
 from wc26.models.baseline import BaselinePoissonModel
 from wc26.simulation.monte_carlo import simulate_tournament
 from wc26.simulation.rules_2026 import NUM_TEAMS, create_round_robin_group_fixtures, group_labels
-from wc26.utils.io import read_yaml, write_csv
+from wc26.utils.io import write_csv
 from wc26.utils.logging import get_logger
 from wc26.utils.paths import config_dir, data_dir
+from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
 
 
 def _build_placeholder_groups(seed_teams: list[str]) -> dict[str, list[str]]:
@@ -28,30 +30,64 @@ def _build_placeholder_groups(seed_teams: list[str]) -> dict[str, list[str]]:
     return {label: all_teams[i * 4 : (i + 1) * 4] for i, label in enumerate(labels)}
 
 
-def main() -> None:
-    """Run baseline-model tournament simulation."""
-    logger = get_logger("wc26.sim")
-    sim_cfg = read_yaml(config_dir("simulation.yaml"))
-    n_sims = int(sim_cfg["simulation"]["n_sims"])
-    random_seed = int(sim_cfg["simulation"]["random_seed"])
-
-    features = pd.read_csv(data_dir("processed", "match_features.csv"), parse_dates=["date"])
-    model = BaselinePoissonModel().fit(features)
-
-    groups = _build_placeholder_groups(sorted(set(features["team_a"]).union(set(features["team_b"]))))
-    fixtures = create_round_robin_group_fixtures(groups)
-
-    fixtures[["lambda_a", "lambda_b"]] = fixtures.apply(
-        lambda row: pd.Series(model.predict_score_rates(row["team_a"], row["team_b"])), axis=1
+def build_parser() -> argparse.ArgumentParser:
+    """Build the CLI parser for simulation."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--config",
+        default=str(config_dir("simulation.yaml")),
+        help="Path to the simulation config YAML.",
     )
+    parser.add_argument(
+        "--input",
+        default=str(data_dir("processed", "match_features.csv")),
+        help="Input CSV of processed match features.",
+    )
+    parser.add_argument(
+        "--output",
+        default=str(data_dir("processed", "qualification_rates.csv")),
+        help="Output CSV for qualification rates.",
+    )
+    parser.add_argument("--n-sims", type=int, default=None, help="Override simulation count.")
+    parser.add_argument("--seed", type=int, default=None, help="Override RNG seed.")
+    return parser
 
-    result = simulate_tournament(fixtures, n_sims=n_sims, rng_seed=random_seed)
-    out = result["qualification_rates"]
-    out_path = data_dir("processed", "qualification_rates.csv")
-    write_csv(out, out_path)
 
-    logger.info("Completed %s simulations; wrote qualification rates to %s", n_sims, out_path)
-    logger.info("Top 10 qualification rates:\n%s", out.head(10).to_string(index=False))
+def main(argv: list[str] | None = None) -> None:
+    """Run baseline-model tournament simulation."""
+    args = build_parser().parse_args(argv)
+
+    def _run() -> None:
+        logger = get_logger("wc26.sim")
+        sim_cfg = load_yaml_config(args.config)
+        n_sims = args.n_sims if args.n_sims is not None else int(sim_cfg["simulation"]["n_sims"])
+        random_seed = args.seed if args.seed is not None else int(sim_cfg["simulation"]["random_seed"])
+
+        features = load_csv_frame(args.input, parse_dates=["date"])
+        model = BaselinePoissonModel().fit(features)
+
+        groups = _build_placeholder_groups(sorted(set(features["team_a"]).union(set(features["team_b"]))))
+        fixtures = create_round_robin_group_fixtures(groups)
+        fixtures["neutral_site"] = True
+        fixtures[["lambda_a", "lambda_b"]] = fixtures.apply(
+            lambda row: pd.Series(
+                model.predict_score_rates(row["team_a"], row["team_b"], neutral_site=bool(row["neutral_site"]))
+            ),
+            axis=1,
+        )
+
+        result = simulate_tournament(fixtures, n_sims=n_sims, rng_seed=random_seed, model=model)
+        out = result["stage_rates"]
+        out_path = Path(args.output)
+        write_csv(out, out_path)
+        champion_out_path = out_path.with_name(f"{out_path.stem}_champion_rates.csv")
+        write_csv(result["champion_rates"], champion_out_path)
+
+        logger.info("Completed %s simulations; wrote stage rates to %s", n_sims, out_path.resolve())
+        logger.info("Wrote champion rates to %s", champion_out_path.resolve())
+        logger.info("Top 10 champion rates:\n%s", result["champion_rates"].head(10).to_string(index=False))
+
+    run_script("wc26.sim", _run)
 
 
 if __name__ == "__main__":

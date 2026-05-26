@@ -25,3 +25,21 @@ def test_baseline_probabilities_are_valid() -> None:
     assert 0 <= probs["draw"] <= 1
     assert 0 <= probs["team_b_win"] <= 1
     assert abs(sum(probs.values()) - 1.0) < 1e-6
+
+
+def test_baseline_handles_unseen_teams_and_neutral_sites() -> None:
+    matches = pd.DataFrame(
+        [
+            {"team_a": "United States", "team_b": "Mexico", "goals_a": 2, "goals_b": 1},
+            {"team_a": "Canada", "team_b": "Mexico", "goals_a": 1, "goals_b": 1},
+            {"team_a": "United States", "team_b": "Canada", "goals_a": 1, "goals_b": 0},
+        ]
+    )
+
+    model = BaselinePoissonModel().fit(matches)
+    neutral_lambda_a, neutral_lambda_b = model.predict_score_rates("Panama", "Japan", neutral_site=True)
+    home_lambda_a, _ = model.predict_score_rates("Panama", "Japan", neutral_site=False)
+
+    assert neutral_lambda_a > 0
+    assert neutral_lambda_b > 0
+    assert home_lambda_a > neutral_lambda_a

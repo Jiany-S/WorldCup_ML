@@ -1,0 +1,41 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from scripts import build_features, ingest_sample, run_simulation
+from wc26.utils.script_runner import load_csv_frame, load_yaml_config
+
+
+def test_ingest_parser_defaults_match_existing_paths() -> None:
+    args = ingest_sample.build_parser().parse_args([])
+    assert args.config.endswith("configs\\data_sources.yaml")
+    assert args.output.endswith("data\\interim\\matches_canonical.csv")
+
+
+def test_build_features_parser_accepts_overrides() -> None:
+    args = build_features.build_parser().parse_args(
+        ["--config", "custom.yaml", "--input", "matches.csv", "--output", "features.csv"]
+    )
+    assert args.config == "custom.yaml"
+    assert args.input == "matches.csv"
+    assert args.output == "features.csv"
+
+
+def test_run_simulation_parser_accepts_numeric_overrides() -> None:
+    args = run_simulation.build_parser().parse_args(["--n-sims", "25", "--seed", "9"])
+    assert args.n_sims == 25
+    assert args.seed == 9
+
+
+def test_load_yaml_config_raises_clear_error_for_missing_file(tmp_path: Path) -> None:
+    missing_path = tmp_path / "missing.yaml"
+    with pytest.raises(FileNotFoundError, match="Could not load config file"):
+        load_yaml_config(missing_path)
+
+
+def test_load_csv_frame_raises_clear_error_for_missing_file(tmp_path: Path) -> None:
+    missing_path = tmp_path / "missing.csv"
+    with pytest.raises(FileNotFoundError, match="Could not load CSV file"):
+        load_csv_frame(missing_path)

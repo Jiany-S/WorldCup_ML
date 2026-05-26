@@ -5,7 +5,7 @@ import pandas as pd
 from wc26.features.match_features import build_match_features
 from wc26.models.baseline import BaselinePoissonModel
 from wc26.simulation.monte_carlo import simulate_group_stage, simulate_tournament
-from wc26.simulation.rules_2026 import create_round_robin_group_fixtures
+from wc26.simulation.rules_2026 import create_round_robin_group_fixtures, group_labels
 
 
 def test_smoke_pipeline_end_to_end() -> None:
@@ -37,3 +37,23 @@ def test_smoke_pipeline_end_to_end() -> None:
     qual = tournament["qualification_rates"]
     assert len(qual) == 4
     assert qual["qualify_rate"].between(0, 1).all()
+    assert tournament["round_of_32_bracket"] is None
+
+
+def test_full_tournament_simulation_returns_champion_rates() -> None:
+    class ConstantModel:
+        def predict_score_rates(self, team_a: str, team_b: str, neutral_site: bool = False) -> tuple[float, float]:
+            return (1.4, 1.1) if team_a < team_b else (1.1, 1.4)
+
+    groups = {label: [f"{label}{idx}" for idx in range(1, 5)] for label in group_labels()}
+    fixtures = create_round_robin_group_fixtures(groups)
+    fixtures["lambda_a"] = 1.2
+    fixtures["lambda_b"] = 0.9
+
+    tournament = simulate_tournament(fixtures, n_sims=5, rng_seed=11, model=ConstantModel())
+
+    assert tournament["round_of_32_bracket"] is not None
+    assert tournament["full_knockout_bracket"] is not None
+    assert tournament["last_knockout_results"] is not None
+    assert len(tournament["last_knockout_results"]) == 32
+    assert abs(tournament["champion_rates"]["champion_rate"].sum() - 1.0) < 1e-9
