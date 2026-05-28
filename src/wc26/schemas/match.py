@@ -6,10 +6,13 @@ from datetime import date
 
 from pydantic import BaseModel, field_validator, model_validator
 
+from wc26.utils.ids import canonical_match_id
+
 
 class MatchRecord(BaseModel):
     """Canonical match record shared across ingestion/feature/model layers."""
 
+    match_id: str | None = None
     date: date
     competition: str
     team_a: str
@@ -30,7 +33,7 @@ class MatchRecord(BaseModel):
             raise ValueError("Text fields cannot be empty")
         return normalized
 
-    @field_validator("venue", "stage", "source", "source_match_id", mode="before")
+    @field_validator("match_id", "venue", "stage", "source", "source_match_id", mode="before")
     @classmethod
     def normalize_optional_text(cls, value: object) -> str | None:
         if value is None or value != value:
@@ -53,4 +56,13 @@ class MatchRecord(BaseModel):
             raise ValueError("team_a and team_b must differ")
         if (self.goals_a is None) != (self.goals_b is None):
             raise ValueError("goals_a and goals_b must both be set or both be missing")
+        if self.match_id is None:
+            self.match_id = canonical_match_id(
+                match_date=self.date,
+                competition=self.competition,
+                team_a=self.team_a,
+                team_b=self.team_b,
+                source=self.source,
+                source_match_id=self.source_match_id,
+            )
         return self

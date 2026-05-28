@@ -22,6 +22,7 @@ def test_sanity_feature_builder_runs() -> None:
     )
     out = build_match_features(matches, rolling_window=2)
     assert len(out) == 3
+    assert "match_id" in out.columns
     assert out["rolling_goals_for_a"].notna().all()
     assert "neutral_site" in out.columns
     assert "source_match_id" in out.columns

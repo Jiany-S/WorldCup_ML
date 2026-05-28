@@ -34,6 +34,7 @@ def test_openfootball_loader_validates_and_harmonizes_input(tmp_path: Path) -> N
 
     assert out.loc[0, "team_a"] == "United States"
     assert out.loc[0, "team_b"] == "Canada"
+    assert str(out.loc[0, "match_id"]).startswith("match_")
     assert out.loc[0, "venue"] == "Test Stadium"
     assert out.loc[0, "source_match_id"] == "m-1"
     assert bool(out.loc[0, "neutral_site"]) is True
@@ -110,6 +111,7 @@ def test_statsbomb_loader_reads_match_metadata_json(tmp_path: Path) -> None:
     out = load_statsbomb_open_data(source)
 
     assert len(out) == 1
+    assert str(out.loc[0, "match_id"]).startswith("match_")
     assert out.loc[0, "source_match_id"] == "123"
     assert out.loc[0, "team_a"] == "United States"
     assert out.loc[0, "team_b"] == "Mexico"

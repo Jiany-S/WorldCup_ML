@@ -5,10 +5,11 @@ from __future__ import annotations
 import pandas as pd
 
 from wc26.features.rolling_form import add_rolling_goal_form
+from wc26.utils.ids import canonical_match_id
 
 
 BASE_COLUMNS = ["team_a", "team_b", "date", "competition", "goals_a", "goals_b"]
-OPTIONAL_CONTEXT_COLUMNS = ["neutral_site", "venue", "stage", "source", "source_match_id"]
+OPTIONAL_CONTEXT_COLUMNS = ["match_id", "neutral_site", "venue", "stage", "source", "source_match_id"]
 
 
 def build_match_features(matches: pd.DataFrame, rolling_window: int = 5) -> pd.DataFrame:
@@ -17,8 +18,22 @@ def build_match_features(matches: pd.DataFrame, rolling_window: int = 5) -> pd.D
     if missing:
         raise ValueError(f"Missing columns for feature build: {sorted(missing)}")
 
-    selected_columns = BASE_COLUMNS + [col for col in OPTIONAL_CONTEXT_COLUMNS if col in matches.columns]
-    feats = add_rolling_goal_form(matches[selected_columns].copy(), window=rolling_window)
+    working = matches.copy()
+    if "match_id" not in working.columns:
+        working["match_id"] = working.apply(
+            lambda row: canonical_match_id(
+                match_date=row["date"],
+                competition=row["competition"],
+                team_a=row["team_a"],
+                team_b=row["team_b"],
+                source=row["source"] if "source" in working.columns else None,
+                source_match_id=row["source_match_id"] if "source_match_id" in working.columns else None,
+            ),
+            axis=1,
+        )
+
+    selected_columns = BASE_COLUMNS + [col for col in OPTIONAL_CONTEXT_COLUMNS if col in working.columns]
+    feats = add_rolling_goal_form(working[selected_columns].copy(), window=rolling_window)
     feats["goal_diff_a_minus_b"] = feats["goals_a"] - feats["goals_b"]
     feats["rolling_form_diff"] = feats["rolling_goals_for_a"] - feats["rolling_goals_for_b"]
 
