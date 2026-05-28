@@ -8,3 +8,21 @@ tournament:
 simulation:
   n_sims: 200
   random_seed: 42
+
+fixtures:
+  neutral_site: true
+
+placeholder_groups:
+  team_prefix: Placeholder
+
+baseline_model:
+  home_advantage: 1.05
+  smoothing: 1.0
+  min_rate: 0.2
+  max_goals: 10
+  fallback_attack_strength: 1.0
+  fallback_defense_strength: 1.0
+
+artifacts:
+  overwrite: true
+  champion_rates_suffix: champion_rates

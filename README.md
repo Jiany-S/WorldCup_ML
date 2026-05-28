@@ -61,7 +61,13 @@ tests/
 - `python scripts/evaluate_baseline.py --input data/processed/match_features.csv --holdout-rows 5`
 
 All scripts preserve the current repo defaults when flags are omitted and now share consistent startup/error logging.
+CSV-writing scripts also write JSON metadata sidecars using the conventions in `docs/artifact_conventions.md`.
 `run_simulation.py` writes stage-level advancement rates to the requested output path and companion champion rates to a sibling `*_champion_rates.csv` file.
+
+## Data Contracts And Storage
+- Supported raw input contracts are documented in `docs/data_contracts.md`.
+- Sprint 1 remains file-based; the decision and expected directories/formats are documented in `docs/storage_strategy.md`.
+- Processed/interim artifact naming, overwrite behavior, and sidecar metadata are documented in `docs/artifact_conventions.md`.
 
 ## Current Modeling Notes
 - `BaselinePoissonModel` now handles unseen teams through explicit fallback strengths instead of implicit dictionary defaults.

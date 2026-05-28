@@ -17,7 +17,10 @@ class MatchRecord(BaseModel):
     goals_a: int | None = None
     goals_b: int | None = None
     neutral_site: bool = True
+    venue: str | None = None
+    stage: str | None = None
     source: str | None = None
+    source_match_id: str | None = None
 
     @field_validator("competition", "team_a", "team_b")
     @classmethod
@@ -26,6 +29,14 @@ class MatchRecord(BaseModel):
         if not normalized:
             raise ValueError("Text fields cannot be empty")
         return normalized
+
+    @field_validator("venue", "stage", "source", "source_match_id", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value: object) -> str | None:
+        if value is None or value != value:
+            return None
+        normalized = str(value).strip()
+        return normalized or None
 
     @field_validator("goals_a", "goals_b")
     @classmethod
@@ -40,4 +51,6 @@ class MatchRecord(BaseModel):
     def validate_teams(self) -> "MatchRecord":
         if self.team_a == self.team_b:
             raise ValueError("team_a and team_b must differ")
+        if (self.goals_a is None) != (self.goals_b is None):
+            raise ValueError("goals_a and goals_b must both be set or both be missing")
         return self

@@ -1,5 +1,6 @@
 match_features:
   rolling_window_matches: 5
+  preserve_optional_context_columns: true
   required_columns:
     - date
     - competition
@@ -7,3 +8,12 @@ match_features:
     - team_b
     - goals_a
     - goals_b
+  optional_context_columns:
+    - neutral_site
+    - venue
+    - stage
+    - source
+    - source_match_id
+
+artifacts:
+  overwrite: true

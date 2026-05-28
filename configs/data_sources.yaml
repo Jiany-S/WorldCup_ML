@@ -1,14 +1,33 @@
 openfootball:
   enabled: true
   format: csv
+  source_name: openfootball_csv
   path: data/raw/sample_openfootball_matches.csv
-  date_column: date
-  competition_column: competition
-  home_team_column: home_team
-  away_team_column: away_team
-  home_goals_column: home_goals
-  away_goals_column: away_goals
+  column_map:
+    date: date
+    competition: competition
+    home_team: team_a
+    away_team: team_b
+    home_goals: goals_a
+    away_goals: goals_b
+  optional_column_map:
+    venue: venue
+    stage: stage
+    source_match_id: source_match_id
+    neutral_site: neutral_site
 
 statsbomb:
   enabled: false
-  note: "Sprint 1 stub only; expected open-data event/match format TBD."
+  format: match_metadata_json
+  path: data/raw/statsbomb_matches.json
+  neutral_site_default: true
+  note: "Sprint 1 supports match metadata JSON files/directories; raw event streams are out of scope."
+
+team_aliases:
+  USA: United States
+  United States of America: United States
+  Korea Republic: South Korea
+  IR Iran: Iran
+
+artifacts:
+  overwrite: true
