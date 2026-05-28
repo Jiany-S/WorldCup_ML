@@ -187,6 +187,9 @@ def simulate_tournament(
     Full-tournament simulations use the official 2026 knockout path when a full
     12-group bracket can be formed and a baseline model is available.
     """
+    if n_sims <= 0:
+        raise ValueError("n_sims must be positive")
+
     rng = np.random.default_rng(rng_seed)
     teams = sorted(set(fixtures["team_a"]).union(set(fixtures["team_b"])))
     qualification_counts = {team: 0 for team in teams}

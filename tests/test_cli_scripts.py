@@ -10,8 +10,8 @@ from wc26.utils.script_runner import load_csv_frame, load_yaml_config
 
 def test_ingest_parser_defaults_match_existing_paths() -> None:
     args = ingest_sample.build_parser().parse_args([])
-    assert args.config.endswith("configs\\data_sources.yaml")
-    assert args.output.endswith("data\\interim\\matches_canonical.csv")
+    assert Path(args.config).parts[-2:] == ("configs", "data_sources.yaml")
+    assert Path(args.output).parts[-3:] == ("data", "interim", "matches_canonical.csv")
 
 
 def test_build_features_parser_accepts_overrides() -> None:

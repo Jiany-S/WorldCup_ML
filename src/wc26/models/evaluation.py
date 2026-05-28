@@ -8,6 +8,7 @@ from typing import Any
 import pandas as pd
 
 from wc26.models.baseline import BaselinePoissonModel
+from wc26.utils.parsing import parse_bool
 
 
 def _actual_outcome(row: pd.Series) -> str:
@@ -46,7 +47,7 @@ def evaluate_outcome_probabilities(
     brier_scores: list[float] = []
 
     for row in holdout.itertuples(index=False):
-        neutral_site = bool(getattr(row, "neutral_site", neutral_site_default))
+        neutral_site = parse_bool(getattr(row, "neutral_site", neutral_site_default))
         probs = model.predict_match_outcome_probs(row.team_a, row.team_b, neutral_site=neutral_site)
         actual = _actual_outcome(pd.Series(row._asdict()))
         actual_vector = {

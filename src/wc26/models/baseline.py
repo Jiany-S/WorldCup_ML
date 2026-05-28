@@ -43,7 +43,8 @@ class BaselinePoissonModel:
 
         self._attack_strength = {}
         self._defense_strength = {}
-        self.global_goal_mean = float(clean[["goals_a", "goals_b"]].stack().mean())
+        observed_goal_mean = float(clean[["goals_a", "goals_b"]].stack().mean())
+        self.global_goal_mean = max(observed_goal_mean, self.min_rate)
 
         team_stats: dict[str, dict[str, float]] = {}
         for row in clean.itertuples(index=False):

@@ -16,6 +16,7 @@ from wc26.simulation.monte_carlo import simulate_tournament
 from wc26.simulation.rules_2026 import NUM_TEAMS, create_round_robin_group_fixtures, group_labels
 from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.logging import get_logger
+from wc26.utils.parsing import parse_bool
 from wc26.utils.paths import config_dir, data_dir
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
 
@@ -75,10 +76,10 @@ def main(argv: list[str] | None = None) -> None:
             placeholder_prefix=str(group_cfg.get("team_prefix", "Placeholder")),
         )
         fixtures = create_round_robin_group_fixtures(groups)
-        fixtures["neutral_site"] = bool(fixture_cfg.get("neutral_site", True))
+        fixtures["neutral_site"] = parse_bool(fixture_cfg.get("neutral_site", True))
         fixtures[["lambda_a", "lambda_b"]] = fixtures.apply(
             lambda row: pd.Series(
-                model.predict_score_rates(row["team_a"], row["team_b"], neutral_site=bool(row["neutral_site"]))
+                model.predict_score_rates(row["team_a"], row["team_b"], neutral_site=parse_bool(row["neutral_site"]))
             ),
             axis=1,
         )
@@ -93,7 +94,7 @@ def main(argv: list[str] | None = None) -> None:
             source_paths=[args.input],
             config_path=args.config,
             params={"n_sims": n_sims, "random_seed": random_seed},
-            overwrite=bool(artifact_cfg.get("overwrite", True)),
+            overwrite=parse_bool(artifact_cfg.get("overwrite", True)),
         )
         champion_suffix = str(artifact_cfg.get("champion_rates_suffix", "champion_rates"))
         champion_out_path = out_path.with_name(f"{out_path.stem}_{champion_suffix}.csv")
@@ -104,7 +105,7 @@ def main(argv: list[str] | None = None) -> None:
             source_paths=[out_path],
             config_path=args.config,
             params={"n_sims": n_sims, "random_seed": random_seed},
-            overwrite=bool(artifact_cfg.get("overwrite", True)),
+            overwrite=parse_bool(artifact_cfg.get("overwrite", True)),
         )
 
         logger.info("Completed %s simulations; wrote stage rates to %s", n_sims, out_path.resolve())

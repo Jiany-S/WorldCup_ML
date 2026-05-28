@@ -13,6 +13,7 @@ sys.path.append(str(ROOT / "src"))
 from wc26.ingestion.openfootball import load_openfootball_csv
 from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.logging import get_logger
+from wc26.utils.parsing import parse_bool
 from wc26.utils.paths import config_dir, project_root
 from wc26.utils.script_runner import load_yaml_config, run_script
 
@@ -78,7 +79,7 @@ def main(argv: list[str] | None = None) -> None:
             source_paths=[src_path],
             config_path=args.config,
             params={"source": src_cfg.get("source_name", "openfootball_csv")},
-            overwrite=bool(artifact_cfg.get("overwrite", True)),
+            overwrite=parse_bool(artifact_cfg.get("overwrite", True)),
         )
         logger.info("Wrote %s canonical matches to %s", len(matches), out_path.resolve())
 

@@ -11,6 +11,7 @@ import pandas as pd
 
 from wc26.ingestion.harmonize import normalize_team_columns
 from wc26.schemas.match import MatchRecord
+from wc26.utils.parsing import parse_bool
 
 
 def _read_json_file(path: Path) -> Any:
@@ -70,12 +71,6 @@ def _extract_required(match: Mapping[str, Any], candidates: tuple[str, ...], lab
     raise ValueError(f"Missing StatsBomb match field: {label}")
 
 
-def _parse_bool(value: Any) -> bool:
-    if isinstance(value, str):
-        return value.strip().lower() in {"1", "true", "yes", "y"}
-    return bool(value)
-
-
 def _canonical_row(
     match: Mapping[str, Any],
     *,
@@ -111,7 +106,7 @@ def _canonical_row(
         "team_b": away_team,
         "goals_a": _extract_required(match, ("home_score", "home_goals"), "home_score"),
         "goals_b": _extract_required(match, ("away_score", "away_goals"), "away_score"),
-        "neutral_site": _parse_bool(neutral_site),
+        "neutral_site": parse_bool(neutral_site),
         "venue": stadium,
         "stage": stage,
         "source": source,

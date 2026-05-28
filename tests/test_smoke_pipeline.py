@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
 
 from wc26.features.match_features import build_match_features
 from wc26.models.baseline import BaselinePoissonModel
@@ -57,3 +58,10 @@ def test_full_tournament_simulation_returns_champion_rates() -> None:
     assert tournament["last_knockout_results"] is not None
     assert len(tournament["last_knockout_results"]) == 32
     assert abs(tournament["champion_rates"]["champion_rate"].sum() - 1.0) < 1e-9
+
+
+def test_tournament_rejects_non_positive_simulation_count() -> None:
+    fixtures = pd.DataFrame([{"group": "A", "team_a": "A", "team_b": "B", "lambda_a": 1.0, "lambda_b": 1.0}])
+
+    with pytest.raises(ValueError, match="n_sims must be positive"):
+        simulate_tournament(fixtures, n_sims=0)

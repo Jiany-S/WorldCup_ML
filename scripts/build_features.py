@@ -12,6 +12,7 @@ sys.path.append(str(ROOT / "src"))
 from wc26.features.match_features import build_match_features
 from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.logging import get_logger
+from wc26.utils.parsing import parse_bool
 from wc26.utils.paths import config_dir, data_dir
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
 
@@ -58,7 +59,7 @@ def main(argv: list[str] | None = None) -> None:
             source_paths=[args.input],
             config_path=args.config,
             params={"rolling_window_matches": rolling_window},
-            overwrite=bool(artifact_cfg.get("overwrite", True)),
+            overwrite=parse_bool(artifact_cfg.get("overwrite", True)),
         )
         logger.info("Wrote %s feature rows to %s", len(features), out_path.resolve())
 

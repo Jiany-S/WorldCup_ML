@@ -43,3 +43,18 @@ def test_baseline_handles_unseen_teams_and_neutral_sites() -> None:
     assert neutral_lambda_a > 0
     assert neutral_lambda_b > 0
     assert home_lambda_a > neutral_lambda_a
+
+
+def test_baseline_handles_zero_goal_training_data() -> None:
+    matches = pd.DataFrame(
+        [
+            {"team_a": "A", "team_b": "B", "goals_a": 0, "goals_b": 0},
+            {"team_a": "C", "team_b": "D", "goals_a": 0, "goals_b": 0},
+        ]
+    )
+
+    model = BaselinePoissonModel().fit(matches)
+    lambda_a, lambda_b = model.predict_score_rates("A", "B", neutral_site=True)
+
+    assert lambda_a >= model.min_rate
+    assert lambda_b >= model.min_rate
