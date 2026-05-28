@@ -1,0 +1,9 @@
+fixtures:
+  - match_no: 1
+    date: 2026-06-11
+    stage: group
+    group: A
+    team_a: A1
+    team_b: A2
+    neutral_site: true
+    venue: Mexico City Stadium

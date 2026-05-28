@@ -98,8 +98,10 @@ def _canonical_row(
     stadium = _nested_text(match, "stadium", "name") or match.get("stadium_name")
     stage = _nested_text(match, "competition_stage", "name") or match.get("stage")
     match_id = match.get("match_id", match.get("id"))
+    home_xg = match.get("home_xg")
+    away_xg = match.get("away_xg")
 
-    return {
+    row = {
         "date": str(match_date)[:10],
         "competition": competition,
         "team_a": home_team,
@@ -112,6 +114,10 @@ def _canonical_row(
         "source": source,
         "source_match_id": None if match_id is None else str(match_id),
     }
+    if home_xg is not None or away_xg is not None:
+        row["xg_a"] = home_xg
+        row["xg_b"] = away_xg
+    return row
 
 
 def load_statsbomb_open_data(

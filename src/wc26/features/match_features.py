@@ -9,7 +9,7 @@ from wc26.utils.ids import canonical_match_id
 
 
 BASE_COLUMNS = ["team_a", "team_b", "date", "competition", "goals_a", "goals_b"]
-OPTIONAL_CONTEXT_COLUMNS = ["match_id", "neutral_site", "venue", "stage", "source", "source_match_id"]
+OPTIONAL_CONTEXT_COLUMNS = ["match_id", "neutral_site", "venue", "stage", "source", "source_match_id", "xg_a", "xg_b"]
 
 
 def build_match_features(matches: pd.DataFrame, rolling_window: int = 5) -> pd.DataFrame:
@@ -36,5 +36,7 @@ def build_match_features(matches: pd.DataFrame, rolling_window: int = 5) -> pd.D
     feats = add_rolling_goal_form(working[selected_columns].copy(), window=rolling_window)
     feats["goal_diff_a_minus_b"] = feats["goals_a"] - feats["goals_b"]
     feats["rolling_form_diff"] = feats["rolling_goals_for_a"] - feats["rolling_goals_for_b"]
+    if {"xg_a", "xg_b"}.issubset(feats.columns):
+        feats["xg_diff_a_minus_b"] = feats["xg_a"] - feats["xg_b"]
 
     return feats.sort_values("date").reset_index(drop=True)

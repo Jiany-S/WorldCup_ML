@@ -15,6 +15,7 @@ Required fields:
 Optional fields:
 
 - `goals_a`, `goals_b`: non-negative final scores. Both must be present or both omitted.
+- `xg_a`, `xg_b`: optional non-negative expected-goals values. Both must be present or both omitted.
 - `neutral_site`: boolean, defaults to `true`.
 - `venue`: stadium or host venue name.
 - `stage`: source stage/round label.
@@ -40,6 +41,8 @@ Optional source columns by default:
 - `stage`
 - `source_match_id`
 - `neutral_site`
+- `home_xg`
+- `away_xg`
 
 The loader maps source columns through `column_map`, applies centralized team-name harmonization, validates each row with `MatchRecord`, and writes canonical CSV output.
 
@@ -69,6 +72,126 @@ Optional fields:
 - `stadium.name` or `stadium_name` maps to `venue`
 - `competition_stage.name` or `stage` maps to `stage`
 - `neutral_site` or `neutral_ground` maps to `neutral_site`
+- `home_xg` and `away_xg` map to optional xG columns when present
+
+## Rating/Ranking Snapshot CSV
+
+Configured in `configs/data_sources.yaml` under `ratings`.
+
+Required source columns by default:
+
+- `date`
+- `team`
+
+At least one of:
+
+- `rating`
+- `ranking`
+
+Canonical output columns:
+
+- `date`: rating snapshot date.
+- `team`: canonical team name.
+- `rating`: optional numeric team strength rating.
+- `rating_rank`: optional integer rank where lower usually means stronger.
+
+Rules:
+
+- Team names are normalized through `harmonize.py`.
+- Duplicate `team` and `date` snapshots are invalid unless a future config explicitly defines a resolution strategy.
+- Feature joins must use the latest snapshot with `date <= match_date` or `date <= as_of_date`.
+
+## 2026 Fixture Config
+
+Configured in `configs/data_sources.yaml` under `fixtures`.
+
+Supported formats:
+
+- YAML with a top-level `fixtures` list.
+- CSV with equivalent columns.
+
+Required fixture fields:
+
+- `stage`
+- `team_a`
+- `team_b`
+
+Optional fixture fields:
+
+- `fixture_id`
+- `match_no`
+- `date`
+- `group`
+- `neutral_site`
+- `venue`
+
+Rules:
+
+- `team_a` and `team_b` may be known teams or seed slots such as `A1`.
+- Missing `fixture_id` is generated deterministically.
+- Missing `neutral_site` defaults to `true`.
+
+## Optional StatsBomb Event Aggregates
+
+Configured in `configs/data_sources.yaml` under `statsbomb_events`.
+
+Sprint 2 does not require raw event ingestion. A future event aggregation layer should output match/team aggregates such as:
+
+- `match_id`
+- `team`
+- `opponent`
+- `shots`
+- `shots_on_target`
+- `xg_for`
+- `xg_against`
+- `open_play_xg_for`
+- `open_play_xg_against`
+- `set_piece_xg_for`
+- `set_piece_xg_against`
+- `penalty_xg_for`
+- `penalty_xg_against`
+
+The current code should treat this as an optional future input and must not block Sprint 2 MVP features.
+
+## Optional Team And Host Context
+
+Configured in `configs/data_sources.yaml` under `team_context`.
+
+Expected team context columns:
+
+- `team`
+- `confederation`
+- optional source-specific context columns
+
+Expected host context columns:
+
+- `venue`
+- `country`
+- optional source-specific venue or host columns
+
+Rules:
+
+- Missing context tables should not break feature generation.
+- Present context tables should join deterministically by canonical team name or venue.
+
+## Optional Market Odds Layer
+
+Configured in `configs/data_sources.yaml` under `odds`.
+
+This is a future optional benchmark/model-variant input. Sprint 2 should not add paid API integrations.
+
+Expected future columns:
+
+- `fixture_id`
+- `bookmaker`
+- `timestamp_utc`
+- `market_type`
+- `odds_team_a_win`
+- `odds_draw`
+- `odds_team_b_win`
+- `implied_p_team_a_win`
+- `implied_p_draw`
+- `implied_p_team_b_win`
 
 ## Sprint 2 Modeling Tables
 

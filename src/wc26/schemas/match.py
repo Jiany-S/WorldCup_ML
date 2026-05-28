@@ -19,6 +19,8 @@ class MatchRecord(BaseModel):
     team_b: str
     goals_a: int | None = None
     goals_b: int | None = None
+    xg_a: float | None = None
+    xg_b: float | None = None
     neutral_site: bool = True
     venue: str | None = None
     stage: str | None = None
@@ -50,12 +52,23 @@ class MatchRecord(BaseModel):
             raise ValueError("Goals cannot be negative")
         return value
 
+    @field_validator("xg_a", "xg_b")
+    @classmethod
+    def validate_xg(cls, value: float | None) -> float | None:
+        if value is None:
+            return value
+        if value < 0:
+            raise ValueError("xG cannot be negative")
+        return value
+
     @model_validator(mode="after")
     def validate_teams(self) -> "MatchRecord":
         if self.team_a == self.team_b:
             raise ValueError("team_a and team_b must differ")
         if (self.goals_a is None) != (self.goals_b is None):
             raise ValueError("goals_a and goals_b must both be set or both be missing")
+        if (self.xg_a is None) != (self.xg_b is None):
+            raise ValueError("xg_a and xg_b must both be set or both be missing")
         if self.match_id is None:
             self.match_id = canonical_match_id(
                 match_date=self.date,

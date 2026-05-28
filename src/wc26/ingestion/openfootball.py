@@ -24,6 +24,8 @@ DEFAULT_OPTIONAL_COLUMN_MAP = {
     "stage": "stage",
     "source_match_id": "source_match_id",
     "neutral_site": "neutral_site",
+    "home_xg": "xg_a",
+    "away_xg": "xg_b",
 }
 
 

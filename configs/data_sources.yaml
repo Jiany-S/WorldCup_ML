@@ -15,6 +15,8 @@ openfootball:
     stage: stage
     source_match_id: source_match_id
     neutral_site: neutral_site
+    home_xg: xg_a
+    away_xg: xg_b
 
 statsbomb:
   enabled: false
@@ -22,6 +24,38 @@ statsbomb:
   path: data/raw/statsbomb_matches.json
   neutral_site_default: true
   note: "Sprint 1 supports match metadata JSON files/directories; raw event streams are out of scope."
+
+statsbomb_events:
+  enabled: false
+  format: event_json
+  path: data/raw/statsbomb_events/
+  note: "Future optional event aggregation input; not required for Sprint 2 MVP."
+
+ratings:
+  enabled: false
+  format: csv
+  path: data/raw/team_ratings.csv
+  column_map:
+    date: date
+    team: team
+    rating: rating
+    ranking: rating_rank
+
+fixtures:
+  enabled: false
+  format: yaml
+  path: configs/world_cup_2026.yaml
+
+team_context:
+  enabled: false
+  format: csv
+  path: data/raw/team_context.csv
+
+odds:
+  enabled: false
+  format: csv
+  path: data/raw/market_odds.csv
+  note: "Future optional benchmark layer; no paid API integration in Sprint 2."
 
 team_aliases:
   USA: United States

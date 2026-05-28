@@ -1,5 +1,7 @@
 match_features:
   rolling_window_matches: 5
+  recency_half_life_days: 365
+  default_match_weight: 1.0
   preserve_optional_context_columns: true
   required_columns:
     - date
@@ -14,6 +16,13 @@ match_features:
     - stage
     - source
     - source_match_id
+    - xg_a
+    - xg_b
+
+match_importance_weights:
+  default: 1.0
+  competition: {}
+  stage: {}
 
 artifacts:
   overwrite: true

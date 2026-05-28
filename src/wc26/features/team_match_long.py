@@ -18,6 +18,8 @@ OUTPUT_COLUMNS = [
     "is_team_a",
     "goals_for",
     "goals_against",
+    "xg_for",
+    "xg_against",
     "result",
     "neutral_site",
     "venue",
@@ -73,6 +75,8 @@ def build_team_match_long(matches: pd.DataFrame, default_match_weight: float = 1
 
         goals_a = record.get("goals_a")
         goals_b = record.get("goals_b")
+        xg_a = record.get("xg_a")
+        xg_b = record.get("xg_b")
         match_id = _match_id_for(record)
         base_context = {
             "match_id": match_id,
@@ -93,6 +97,8 @@ def build_team_match_long(matches: pd.DataFrame, default_match_weight: float = 1
                 "is_team_a": True,
                 "goals_for": goals_a,
                 "goals_against": goals_b,
+                "xg_for": xg_a,
+                "xg_against": xg_b,
                 "result": _result_for(goals_a, goals_b),
             }
         )
@@ -104,6 +110,8 @@ def build_team_match_long(matches: pd.DataFrame, default_match_weight: float = 1
                 "is_team_a": False,
                 "goals_for": goals_b,
                 "goals_against": goals_a,
+                "xg_for": xg_b,
+                "xg_against": xg_a,
                 "result": _result_for(goals_b, goals_a),
             }
         )
