@@ -1,0 +1,41 @@
+# Colab Workflow
+
+Colab should stay a thin execution wrapper. Core logic belongs in `src/wc26/`, scripts, and tests.
+
+## Recommended Setup
+
+```bash
+git clone https://github.com/Jiany-S/WorldCup_ML.git
+cd WorldCup_ML
+pip install -e .
+pip install pytest
+```
+
+## Recommended Execution
+
+```bash
+python scripts/ingest_sample.py
+python scripts/build_features.py
+python scripts/run_simulation.py --n-sims 200 --seed 42
+python scripts/evaluate_baseline.py
+pytest -q
+```
+
+## Notebook Rules
+
+- Import package modules from `src/wc26`.
+- Call scripts or package functions.
+- Do not copy model, feature, simulation, or evaluation logic into notebook cells.
+- Keep generated files under `data/interim` or `data/processed`.
+- Commit source, tests, configs, and docs; avoid committing large generated artifacts.
+
+## Sprint 2 Extensions
+
+For Sprint 2 workflows, use package modules directly:
+
+- `wc26.features.fixture_inputs.build_fixture_prediction_input`
+- `wc26.models.baseline_v2.FeatureAwareBaselineModel`
+- `wc26.evaluation.backtesting.run_chronological_backtest`
+- `wc26.simulation.monte_carlo.simulate_tournament`
+
+The dynamic Bayesian model is only a skeleton in Sprint 2. Do not add PyMC, NumPyro, JAX, or ArviZ in Colab unless Sprint 3 explicitly scopes that work.

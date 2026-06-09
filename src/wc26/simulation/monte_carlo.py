@@ -7,7 +7,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from wc26.models.baseline import BaselinePoissonModel
+from wc26.models.interface import MatchPredictionModel
+from wc26.simulation.outputs import simulation_diagnostics
 from wc26.simulation.rules_2026 import (
     advance_from_groups,
     apply_match_result,
@@ -15,6 +16,7 @@ from wc26.simulation.rules_2026 import (
     empty_group_table,
     rank_group_table,
 )
+from wc26.utils.parsing import parse_bool
 
 
 def _sample_goals_from_rates(lambda_a: float, lambda_b: float, rng: np.random.Generator) -> tuple[int, int]:
@@ -48,6 +50,45 @@ def _resolve_fixture_goals(row: pd.Series, rng: np.random.Generator) -> tuple[in
     raise ValueError("Fixtures must include either lambda_a/lambda_b or p_team_a_win/p_draw/p_team_b_win columns")
 
 
+def _fixture_goals_from_model(
+    row: pd.Series,
+    model: MatchPredictionModel,
+    rng: np.random.Generator,
+) -> tuple[int, int]:
+    lambda_a, lambda_b = _predict_score_rates(
+        model,
+        str(row["team_a"]),
+        str(row["team_b"]),
+        neutral_site=parse_bool(row.get("neutral_site", True)),
+        context=row,
+    )
+    return _sample_goals_from_rates(lambda_a, lambda_b, rng)
+
+
+def _predict_score_rates(
+    model: MatchPredictionModel,
+    team_a: str,
+    team_b: str,
+    *,
+    neutral_site: bool,
+    context: pd.Series,
+) -> tuple[float, float]:
+    try:
+        return model.predict_score_rates(team_a, team_b, neutral_site=neutral_site, context=context)
+    except TypeError as exc:
+        if "context" not in str(exc):
+            raise
+        return model.predict_score_rates(team_a, team_b, neutral_site=neutral_site)
+
+
+def _has_fixture_prediction_columns(row: pd.Series) -> bool:
+    return {"lambda_a", "lambda_b"}.issubset(row.index) or {
+        "p_team_a_win",
+        "p_draw",
+        "p_team_b_win",
+    }.issubset(row.index)
+
+
 def _penalty_winner(
     team_a: str,
     team_b: str,
@@ -63,12 +104,12 @@ def _penalty_winner(
 
 def _simulate_knockout_match(
     match_row: pd.Series,
-    model: BaselinePoissonModel,
+    model: MatchPredictionModel,
     rng: np.random.Generator,
 ) -> dict[str, Any]:
     team_a = str(match_row["team_a"])
     team_b = str(match_row["team_b"])
-    lambda_a, lambda_b = model.predict_score_rates(team_a, team_b, neutral_site=True)
+    lambda_a, lambda_b = _predict_score_rates(model, team_a, team_b, neutral_site=True, context=match_row)
     regular_goals_a, regular_goals_b = _sample_goals_from_rates(lambda_a, lambda_b, rng)
     extra_goals_a = 0
     extra_goals_b = 0
@@ -111,7 +152,7 @@ def _simulate_knockout_match(
 
 def simulate_knockout_bracket(
     bracket: pd.DataFrame,
-    model: BaselinePoissonModel,
+    model: MatchPredictionModel,
     rng: np.random.Generator,
 ) -> pd.DataFrame:
     """Simulate a full knockout bracket from the round of 32 to the final."""
@@ -140,7 +181,11 @@ def simulate_knockout_bracket(
     return pd.DataFrame([outcomes[match_no] for match_no in sorted(outcomes)]).reset_index(drop=True)
 
 
-def simulate_group_stage(fixtures: pd.DataFrame, rng: np.random.Generator | None = None) -> dict[str, pd.DataFrame]:
+def simulate_group_stage(
+    fixtures: pd.DataFrame,
+    rng: np.random.Generator | None = None,
+    model: MatchPredictionModel | None = None,
+) -> dict[str, pd.DataFrame]:
     """Simulate group standings from fixture probabilities or score rates."""
     required = {"group", "team_a", "team_b"}
     missing = required - set(fixtures.columns)
@@ -157,7 +202,13 @@ def simulate_group_stage(fixtures: pd.DataFrame, rng: np.random.Generator | None
         group_results[group] = []
 
     for row in fixtures.itertuples(index=False):
-        goals_a, goals_b = _resolve_fixture_goals(pd.Series(row._asdict()), rng=rng)
+        row_series = pd.Series(row._asdict())
+        if _has_fixture_prediction_columns(row_series):
+            goals_a, goals_b = _resolve_fixture_goals(row_series, rng=rng)
+        elif model is not None:
+            goals_a, goals_b = _fixture_goals_from_model(row_series, model=model, rng=rng)
+        else:
+            goals_a, goals_b = _resolve_fixture_goals(row_series, rng=rng)
         group_tables[row.group] = apply_match_result(
             group_tables[row.group], team_a=row.team_a, team_b=row.team_b, goals_a=goals_a, goals_b=goals_b
         )
@@ -180,7 +231,7 @@ def simulate_tournament(
     fixtures: pd.DataFrame,
     n_sims: int = 200,
     rng_seed: int = 42,
-    model: BaselinePoissonModel | None = None,
+    model: MatchPredictionModel | None = None,
 ) -> dict[str, Any]:
     """Run tournament-level Monte Carlo simulation.
 
@@ -203,7 +254,7 @@ def simulate_tournament(
     last_full_bracket: pd.DataFrame | None = None
 
     for _ in range(n_sims):
-        ranked_groups = simulate_group_stage(fixtures, rng=rng)
+        ranked_groups = simulate_group_stage(fixtures, rng=rng, model=model)
         advancers = advance_from_groups(ranked_groups)
         last_advancers = advancers
         qualified_teams = set(advancers["top_two"]["team"]).union(set(advancers["best_third"]["team"]))
@@ -248,10 +299,13 @@ def simulate_tournament(
     champion_rates = stage_rates[["team", "champion_rate"]].sort_values(
         "champion_rate", ascending=False, ignore_index=True
     )
+    full_tournament = last_knockout_results is not None
+    diagnostics = simulation_diagnostics(stage_rates, champion_rates, full_tournament=full_tournament)
     return {
         "qualification_rates": qual_df,
         "stage_rates": stage_rates,
         "champion_rates": champion_rates,
+        "diagnostics": diagnostics,
         "last_advancers": last_advancers,
         "round_of_32_bracket": last_full_bracket[last_full_bracket["stage"] == "round_of_32"].reset_index(drop=True)
         if last_full_bracket is not None
@@ -261,6 +315,6 @@ def simulate_tournament(
         "knockout_note": (
             "Full knockout simulation uses extra time and penalties on neutral-site baseline rates."
             if last_knockout_results is not None
-            else "Full knockout simulation requires a 12-group bracket and a fitted baseline model."
+            else "Full knockout simulation requires a 12-group bracket and a fitted protocol-compatible model."
         ),
     }

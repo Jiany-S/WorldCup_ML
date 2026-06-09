@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -85,6 +86,7 @@ class BaselinePoissonModel:
         team_a: str,
         team_b: str,
         neutral_site: bool = False,
+        context: pd.Series | dict[str, Any] | None = None,
     ) -> tuple[float, float]:
         """Predict expected goals (lambda) for team_a and team_b."""
         if not self._fitted:
@@ -103,9 +105,10 @@ class BaselinePoissonModel:
         team_a: str,
         team_b: str,
         neutral_site: bool = False,
+        context: pd.Series | dict[str, Any] | None = None,
     ) -> dict[str, float]:
         """Return probabilities for home/draw/away outcomes from Poisson rates."""
-        lam_a, lam_b = self.predict_score_rates(team_a, team_b, neutral_site=neutral_site)
+        lam_a, lam_b = self.predict_score_rates(team_a, team_b, neutral_site=neutral_site, context=context)
 
         goals = np.arange(0, self.max_goals + 1)
         p_a = _poisson_pmf(goals, lam_a)

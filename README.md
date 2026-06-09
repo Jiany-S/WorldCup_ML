@@ -1,26 +1,29 @@
-# FIFA World Cup 2026 Prediction (Sprint 1 Foundation)
+# FIFA World Cup 2026 Prediction
 
-This repository provides the Sprint 1 baseline for a production-minded 2026 FIFA World Cup prediction project.
+This repository provides a package-first foundation for a production-minded 2026 FIFA World Cup prediction project.
 
 Long-term direction:
 - dynamic Bayesian match model
 - Monte Carlo tournament simulation
 - modern football feature set (xG, form, context, squad strength)
 
-Sprint 1 intentionally keeps scope tight: establish a clean, testable foundation.
+Sprint 2 upgrades the Sprint 1 foundation with modeling-ready data contracts, feature-ready fixture inputs, protocol-compatible models, evaluation/backtesting helpers, and simulation diagnostics. It still does not implement the final dynamic Bayesian model.
 
-## Sprint 1 Includes
+## Current Includes
 - Package-first repo layout under `src/wc26/`
 - Canonical schemas and config files
 - Ingestion stubs plus one working CSV-based ingestion path
-- Basic feature engineering skeleton (including rolling goals form features)
-- Replaceable baseline match model (simple Poisson/rating-style)
-- 2026 tournament rules helpers, tie-break logic, official third-place bracket allocation, and knockout simulation
+- Team-match long, team-state, rating/ranking, fixture-input, optional xG, context, and validation contracts
+- Replaceable baseline match model plus a feature-aware Sprint 2 baseline v2
+- Common match model protocol for baseline, Bayesian, evaluation, and simulation integrations
+- Chronological and leave-one-tournament-out backtesting helpers
+- Reusable log loss, Brier score, and calibration-bin helpers
+- 2026 tournament rules helpers, tie-break logic, official third-place bracket allocation, knockout simulation, and simulation diagnostics
 - Lightweight tests for core logic and smoke pipeline
 - Thin notebooks that call Python modules (no core business logic in notebooks)
 
-## Sprint 1 Excludes
-- Full dynamic Bayesian model/training
+## Current Excludes
+- Full dynamic Bayesian model/training; Sprint 2 only includes a skeleton
 - Rich data orchestration and production pipelines
 - UI/frontend work
 - Heavy probabilistic dependencies
@@ -54,6 +57,19 @@ tests/
    pytest -q
    ```
 
+## Sprint 2 Modeling Flow
+The package-first Sprint 2 flow is:
+
+1. Ingest canonical historical matches and optional ratings/fixtures.
+2. Build `team_match_long` and `team_state_features`.
+3. Build `fixture_prediction_input` for future fixtures with an explicit `as_of_date`.
+4. Fit either `BaselinePoissonModel` or `FeatureAwareBaselineModel`.
+5. Produce `model_predictions` with `lambda_a`, `lambda_b`, and outcome probabilities.
+6. Feed predictions or a protocol-compatible model into Monte Carlo simulation.
+7. Evaluate historical predictions with chronological or tournament holdout backtests.
+
+Core implementation remains in `src/wc26/`. Notebooks should import package modules or call scripts only.
+
 ## Script Usage
 - `python scripts/ingest_sample.py --config <path> --input <csv> --output <csv>`
 - `python scripts/build_features.py --config <path> --input <csv> --output <csv>`
@@ -71,9 +87,12 @@ CSV-writing scripts also write JSON metadata sidecars using the conventions in `
 
 ## Current Modeling Notes
 - `BaselinePoissonModel` now handles unseen teams through explicit fallback strengths instead of implicit dictionary defaults.
+- `FeatureAwareBaselineModel` consumes engineered fixture rows when rolling-form or rating features are present, and falls back to the old baseline behavior when optional features are missing.
+- `wc26.models.interface.MatchPredictionModel` is the shared protocol for future Bayesian models, evaluation, and simulation.
 - Match prediction can distinguish neutral-site vs home-advantage assumptions. Tournament simulation currently treats fixtures as neutral-site.
-- The evaluation script reports simple holdout `log_loss` and `brier_score` diagnostics for smoke-level sanity checks only. It is not evidence of production calibration.
+- Evaluation helpers now include chronological splits, leave-one-tournament-out backtests, `log_loss`, `brier_score`, and calibration bins. The script remains a smoke-level entrypoint.
 - Full-tournament simulation now advances from Match 73 through Match 104, including extra time and penalties for drawn knockout matches.
+- Simulation can consume prediction tables with score rates/probabilities or protocol-compatible model objects, and returns stage-rate diagnostics.
 
 ## Sprint 1 Limits And Sprint 2 Handoff
 - The knockout path follows the published 2026 match schedule and an exact third-place combination table, but the underlying match model is still a lightweight baseline rather than a calibrated tournament-grade predictor.
