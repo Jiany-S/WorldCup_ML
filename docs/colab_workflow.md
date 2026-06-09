@@ -39,3 +39,24 @@ For Sprint 2 workflows, use package modules directly:
 - `wc26.simulation.monte_carlo.simulate_tournament`
 
 The dynamic Bayesian model is only a skeleton in Sprint 2. Do not add PyMC, NumPyro, JAX, or ArviZ in Colab unless Sprint 3 explicitly scopes that work.
+
+## Sprint 3 Optional Bayesian Setup
+
+Use the optional dependency file only for Bayesian smoke runs:
+
+```bash
+pip install -r requirements-bayes.txt
+python scripts/fit_bayesian_static.py --draws 20 --tune 20 --chains 1
+```
+
+If `fixture_prediction_input.csv` exists, posterior fixture draws can be generated with:
+
+```bash
+python scripts/predict_bayesian_static.py \
+  --fixtures data/processed/fixture_prediction_input.csv \
+  --posterior-draws 20
+```
+
+Do not put Bayesian model code in notebook cells. Use `wc26.models.bayesian_static.BayesianStaticPoissonModel` or the scripts above.
+
+The dynamic state-space model remains Sprint 4 scope.

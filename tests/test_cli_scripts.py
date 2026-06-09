@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import build_features, ingest_sample, run_simulation
+from scripts import build_features, fit_bayesian_static, ingest_sample, predict_bayesian_static, run_simulation
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config
 
 
@@ -27,6 +27,21 @@ def test_run_simulation_parser_accepts_numeric_overrides() -> None:
     args = run_simulation.build_parser().parse_args(["--n-sims", "25", "--seed", "9"])
     assert args.n_sims == 25
     assert args.seed == 9
+
+
+def test_bayesian_static_fit_parser_accepts_smoke_overrides() -> None:
+    args = fit_bayesian_static.build_parser().parse_args(["--draws", "4", "--tune", "3", "--chains", "1"])
+    assert args.draws == 4
+    assert args.tune == 3
+    assert args.chains == 1
+
+
+def test_bayesian_static_predict_parser_accepts_fixture_override() -> None:
+    args = predict_bayesian_static.build_parser().parse_args(
+        ["--fixtures", "fixtures.csv", "--posterior-draws", "6"]
+    )
+    assert args.fixtures == "fixtures.csv"
+    assert args.posterior_draws == 6
 
 
 def test_load_yaml_config_raises_clear_error_for_missing_file(tmp_path: Path) -> None:

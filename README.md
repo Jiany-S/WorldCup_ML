@@ -7,7 +7,7 @@ Long-term direction:
 - Monte Carlo tournament simulation
 - modern football feature set (xG, form, context, squad strength)
 
-Sprint 2 upgrades the Sprint 1 foundation with modeling-ready data contracts, feature-ready fixture inputs, protocol-compatible models, evaluation/backtesting helpers, and simulation diagnostics. It still does not implement the final dynamic Bayesian model.
+Sprint 3 adds an optional static Bayesian Poisson scoring MVP on top of Sprint 2's modeling-ready data contracts, feature-ready fixture inputs, protocol-compatible models, evaluation/backtesting helpers, and simulation diagnostics. It still does not implement the final dynamic Bayesian state-space model.
 
 ## Current Includes
 - Package-first repo layout under `src/wc26/`
@@ -15,6 +15,7 @@ Sprint 2 upgrades the Sprint 1 foundation with modeling-ready data contracts, fe
 - Ingestion stubs plus one working CSV-based ingestion path
 - Team-match long, team-state, rating/ranking, fixture-input, optional xG, context, and validation contracts
 - Replaceable baseline match model plus a feature-aware Sprint 2 baseline v2
+- Optional static Bayesian Poisson model for Sprint 3 smoke workflows
 - Common match model protocol for baseline, Bayesian, evaluation, and simulation integrations
 - Chronological and leave-one-tournament-out backtesting helpers
 - Reusable log loss, Brier score, and calibration-bin helpers
@@ -23,7 +24,7 @@ Sprint 2 upgrades the Sprint 1 foundation with modeling-ready data contracts, fe
 - Thin notebooks that call Python modules (no core business logic in notebooks)
 
 ## Current Excludes
-- Full dynamic Bayesian model/training; Sprint 2 only includes a skeleton
+- Full dynamic Bayesian state-space model/training; Sprint 3 only includes a static Bayesian MVP
 - Rich data orchestration and production pipelines
 - UI/frontend work
 - Heavy probabilistic dependencies
@@ -43,7 +44,7 @@ tests/
 2. Install dependencies:
    ```bash
    pip install -r requirements.txt
-   pip install pytest
+   pip install -e .
    ```
 3. Run the minimal pipeline:
    ```bash
@@ -70,11 +71,30 @@ The package-first Sprint 2 flow is:
 
 Core implementation remains in `src/wc26/`. Notebooks should import package modules or call scripts only.
 
+## Sprint 3 Optional Bayesian Flow
+The default install stays lightweight. To run the optional static Bayesian MVP:
+
+```bash
+pip install -r requirements-bayes.txt
+python scripts/fit_bayesian_static.py --draws 20 --tune 20 --chains 1
+python scripts/predict_bayesian_static.py --fixtures data/processed/fixture_prediction_input.csv --posterior-draws 20
+```
+
+Bayesian tests skip automatically when PyMC/ArviZ are not installed. When optional dependencies are installed, run:
+
+```bash
+pytest -q tests/test_bayesian_static_optional.py tests/test_posterior_simulation.py
+```
+
+The static Bayesian model emits posterior score-rate draws with `fixture_id`, `draw_id`, `lambda_a`, and `lambda_b`. Full dynamic Bayesian team-strength evolution remains Sprint 4 scope.
+
 ## Script Usage
 - `python scripts/ingest_sample.py --config <path> --input <csv> --output <csv>`
 - `python scripts/build_features.py --config <path> --input <csv> --output <csv>`
 - `python scripts/run_simulation.py --config <path> --input <csv> --output <csv> --n-sims 500 --seed 7`
 - `python scripts/evaluate_baseline.py --input data/processed/match_features.csv --holdout-rows 5`
+- `python scripts/fit_bayesian_static.py --input data/processed/match_features.csv --draws 20 --tune 20 --chains 1`
+- `python scripts/predict_bayesian_static.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --posterior-draws 20`
 
 All scripts preserve the current repo defaults when flags are omitted and now share consistent startup/error logging.
 CSV-writing scripts also write JSON metadata sidecars using the conventions in `docs/artifact_conventions.md`.
@@ -93,13 +113,14 @@ CSV-writing scripts also write JSON metadata sidecars using the conventions in `
 - Evaluation helpers now include chronological splits, leave-one-tournament-out backtests, `log_loss`, `brier_score`, and calibration bins. The script remains a smoke-level entrypoint.
 - Full-tournament simulation now advances from Match 73 through Match 104, including extra time and penalties for drawn knockout matches.
 - Simulation can consume prediction tables with score rates/probabilities or protocol-compatible model objects, and returns stage-rate diagnostics.
+- `BayesianStaticPoissonModel` is optional and requires PyMC/ArviZ from `requirements-bayes.txt`.
 
 ## Sprint 1 Limits And Sprint 2 Handoff
 - The knockout path follows the published 2026 match schedule and an exact third-place combination table, but the underlying match model is still a lightweight baseline rather than a calibrated tournament-grade predictor.
 - Group ranking now uses head-to-head metrics before overall goal difference/goals scored, with optional conduct-score and FIFA-ranking fallbacks when metadata is available.
 - Conduct-score and FIFA-ranking inputs are not generated by Sprint 1 ingestion; they are accepted as optional ranking metadata rather than invented internally.
-- The baseline Poisson model remains intentionally lightweight and replaceable; Sprint 2 should swap in richer Bayesian/state-space modeling rather than expanding this class too far.
+- The baseline Poisson model remains intentionally lightweight and replaceable; Sprint 3 introduces a static Bayesian MVP, while dynamic state-space modeling remains Sprint 4+.
 
 ## Notes
 - `src/` is the source of truth; notebooks are wrappers for setup/smoke use.
-- Current model/simulation interfaces are designed to be upgraded in Sprint 2+.
+- Current model/simulation interfaces are designed to support Sprint 3 static Bayesian and Sprint 4 dynamic Bayesian upgrades.

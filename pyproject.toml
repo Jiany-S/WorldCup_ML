@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wc26"
 version = "0.1.0"
-description = "Sprint 1 foundation for FIFA World Cup 2026 prediction"
+description = "Package-first FIFA World Cup 2026 prediction toolkit"
 requires-python = ">=3.11"
 dependencies = [
   "numpy>=1.26",

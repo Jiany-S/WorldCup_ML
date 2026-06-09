@@ -193,9 +193,9 @@ Expected future columns:
 - `implied_p_draw`
 - `implied_p_team_b_win`
 
-## Sprint 2 Modeling Tables
+## Sprint 2 And Sprint 3 Modeling Tables
 
-Sprint 2 adds modeling-ready tables while keeping `canonical_matches` as the source-normalized base artifact.
+Sprint 2 adds modeling-ready tables while keeping `canonical_matches` as the source-normalized base artifact. Sprint 3 adds an optional static Bayesian posterior draw artifact without changing the default lightweight install.
 
 ### `canonical_matches`
 
@@ -356,6 +356,28 @@ Expected columns:
 - `p_team_b_win`: 90-minute team B win probability.
 - `draw_id`: optional posterior draw index for future Bayesian models.
 - `created_at_utc`: prediction creation timestamp.
+
+### `bayesian_static_posterior_draws`
+
+Purpose: posterior expected-goal draws from the optional Sprint 3 static Bayesian model.
+
+Expected path:
+
+- `data/processed/bayesian_static_posterior_draws.csv`
+
+Required columns:
+
+- `fixture_id`: stable fixture identifier.
+- `draw_id`: posterior draw index.
+- `lambda_a`: posterior draw for expected goals for team A.
+- `lambda_b`: posterior draw for expected goals for team B.
+
+Rules:
+
+- `lambda_a` and `lambda_b` must be positive.
+- Draw tables should validate with `wc26.simulation.posterior.validate_posterior_score_rate_draws`.
+- Missing fixture IDs should be generated deterministically before writing draws.
+- This artifact is optional and requires Bayesian dependencies from `requirements-bayes.txt`.
 
 ### `simulation_outputs`
 
