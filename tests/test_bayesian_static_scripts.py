@@ -6,11 +6,13 @@ import pandas as pd
 
 from scripts import simulate_bayesian_static
 from wc26.simulation.posterior import ensure_fixture_ids
-from wc26.simulation.rules_2026 import create_round_robin_group_fixtures
+from wc26.simulation.rules_2026 import NUM_TEAMS, create_round_robin_group_fixtures, group_labels
 
 
 def test_simulate_bayesian_static_script_writes_outputs(tmp_path: Path) -> None:
-    fixtures = ensure_fixture_ids(create_round_robin_group_fixtures({"A": ["A1", "A2", "A3", "A4"]}))
+    teams = [f"T{i:02d}" for i in range(1, NUM_TEAMS + 1)]
+    groups = {label: teams[i * 4 : (i + 1) * 4] for i, label in enumerate(group_labels())}
+    fixtures = ensure_fixture_ids(create_round_robin_group_fixtures(groups))
     fixtures_path = tmp_path / "fixtures.csv"
     draws_path = tmp_path / "draws.csv"
     stage_path = tmp_path / "stage.csv"
@@ -47,3 +49,7 @@ def test_simulate_bayesian_static_script_writes_outputs(tmp_path: Path) -> None:
     assert champion_path.exists()
     assert diagnostics_path.exists()
     assert (tmp_path / "stage.csv.metadata.json").exists()
+    champion_rates = pd.read_csv(champion_path)
+    diagnostics = pd.read_csv(diagnostics_path)
+    assert abs(champion_rates["champion_rate"].sum() - 1.0) < 1e-9
+    assert bool(diagnostics.loc[0, "full_tournament"]) is True

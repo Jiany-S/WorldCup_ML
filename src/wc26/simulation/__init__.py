@@ -3,6 +3,7 @@
 from wc26.simulation.monte_carlo import simulate_group_stage, simulate_tournament
 from wc26.simulation.outputs import simulation_diagnostics, validate_champion_rates, validate_stage_rates
 from wc26.simulation.posterior import (
+    PosteriorMeanRateModel,
     ensure_fixture_ids,
     simulate_tournament_from_posterior_draws,
     validate_posterior_score_rate_draws,
@@ -31,6 +32,7 @@ __all__ = [
     "validate_champion_rates",
     "validate_stage_rates",
     "validate_posterior_score_rate_draws",
+    "PosteriorMeanRateModel",
     "ensure_fixture_ids",
     "simulate_tournament_from_posterior_draws",
 ]
