@@ -78,6 +78,7 @@ The default install stays lightweight. To run the optional static Bayesian MVP:
 pip install -r requirements-bayes.txt
 python scripts/fit_bayesian_static.py --draws 20 --tune 20 --chains 1
 python scripts/predict_bayesian_static.py --fixtures data/processed/fixture_prediction_input.csv --posterior-draws 20
+python scripts/simulate_bayesian_static.py --n-sims 100
 ```
 
 Bayesian tests skip automatically when PyMC/ArviZ are not installed. When optional dependencies are installed, run:
@@ -95,6 +96,8 @@ The static Bayesian model emits posterior score-rate draws with `fixture_id`, `d
 - `python scripts/evaluate_baseline.py --input data/processed/match_features.csv --holdout-rows 5`
 - `python scripts/fit_bayesian_static.py --input data/processed/match_features.csv --draws 20 --tune 20 --chains 1`
 - `python scripts/predict_bayesian_static.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --posterior-draws 20`
+- `python scripts/evaluate_bayesian_static.py --cutoff-date 2025-06-01 --draws 20 --tune 20 --chains 1`
+- `python scripts/simulate_bayesian_static.py --fixtures data/processed/fixture_prediction_input.csv --posterior-draws data/processed/bayesian_static_posterior_draws.csv --n-sims 100`
 
 All scripts preserve the current repo defaults when flags are omitted and now share consistent startup/error logging.
 CSV-writing scripts also write JSON metadata sidecars using the conventions in `docs/artifact_conventions.md`.
@@ -114,6 +117,7 @@ CSV-writing scripts also write JSON metadata sidecars using the conventions in `
 - Full-tournament simulation now advances from Match 73 through Match 104, including extra time and penalties for drawn knockout matches.
 - Simulation can consume prediction tables with score rates/probabilities or protocol-compatible model objects, and returns stage-rate diagnostics.
 - `BayesianStaticPoissonModel` is optional and requires PyMC/ArviZ from `requirements-bayes.txt`.
+- `configs/bayesian_static.yaml` centralizes smoke-safe Bayesian, posterior-draw, backtest, and simulation defaults.
 
 ## Sprint 1 Limits And Sprint 2 Handoff
 - The knockout path follows the published 2026 match schedule and an exact third-place combination table, but the underlying match model is still a lightweight baseline rather than a calibrated tournament-grade predictor.

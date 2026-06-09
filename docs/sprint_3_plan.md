@@ -73,6 +73,8 @@ Sprint 3 adds a small posterior-draw adapter:
 - Feed selected `lambda_a`/`lambda_b` columns into the existing `simulate_tournament`.
 - Preserve existing `simulate_tournament` behavior.
 
+Sprint 3 also includes thin scripts for fitting, posterior prediction, chronological backtesting, and posterior-draw simulation. These scripts use `configs/bayesian_static.yaml` defaults and remain optional because they require Bayesian dependencies.
+
 ## 7. Testing Strategy
 
 Default tests remain lightweight and must pass without PyMC installed.
@@ -113,6 +115,7 @@ Person B: Bayesian model and simulation integration
 - Model implements the existing prediction protocol.
 - Posterior score-rate draws validate against the existing contract.
 - Posterior draws can feed Monte Carlo through a small adapter.
+- Bayesian static scripts can fit, predict posterior draws, run chronological backtests, and simulate from posterior draws.
 - Notebook remains a thin wrapper.
 - Dynamic Bayesian model remains explicitly deferred.
 

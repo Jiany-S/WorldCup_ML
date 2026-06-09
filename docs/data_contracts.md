@@ -388,6 +388,9 @@ Expected paths:
 - `data/processed/simulation_stage_rates.csv`
 - `data/processed/simulation_champion_rates.csv`
 - `data/processed/simulation_diagnostics.csv`
+- `data/processed/bayesian_static_stage_rates.csv`
+- `data/processed/bayesian_static_champion_rates.csv`
+- `data/processed/bayesian_static_simulation_diagnostics.csv`
 
 Expected stage-rate columns:
 

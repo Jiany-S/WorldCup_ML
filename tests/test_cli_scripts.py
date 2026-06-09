@@ -4,7 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from scripts import build_features, fit_bayesian_static, ingest_sample, predict_bayesian_static, run_simulation
+from scripts import (
+    build_features,
+    evaluate_bayesian_static,
+    fit_bayesian_static,
+    ingest_sample,
+    predict_bayesian_static,
+    run_simulation,
+    simulate_bayesian_static,
+)
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config
 
 
@@ -30,10 +38,14 @@ def test_run_simulation_parser_accepts_numeric_overrides() -> None:
 
 
 def test_bayesian_static_fit_parser_accepts_smoke_overrides() -> None:
-    args = fit_bayesian_static.build_parser().parse_args(["--draws", "4", "--tune", "3", "--chains", "1"])
+    args = fit_bayesian_static.build_parser().parse_args(
+        ["--config", "bayes.yaml", "--draws", "4", "--tune", "3", "--chains", "1", "--target-accept", "0.8"]
+    )
+    assert args.config == "bayes.yaml"
     assert args.draws == 4
     assert args.tune == 3
     assert args.chains == 1
+    assert args.target_accept == 0.8
 
 
 def test_bayesian_static_predict_parser_accepts_fixture_override() -> None:
@@ -42,6 +54,23 @@ def test_bayesian_static_predict_parser_accepts_fixture_override() -> None:
     )
     assert args.fixtures == "fixtures.csv"
     assert args.posterior_draws == 6
+
+
+def test_bayesian_static_evaluate_parser_accepts_cutoff_dates() -> None:
+    args = evaluate_bayesian_static.build_parser().parse_args(
+        ["--cutoff-date", "2025-01-01", "--cutoff-date", "2025-02-01"]
+    )
+    assert args.cutoff_date == ["2025-01-01", "2025-02-01"]
+
+
+def test_bayesian_static_simulation_parser_accepts_outputs() -> None:
+    args = simulate_bayesian_static.build_parser().parse_args(
+        ["--posterior-draws", "draws.csv", "--stage-output", "stage.csv", "--n-sims", "3", "--seed", "4"]
+    )
+    assert args.posterior_draws == "draws.csv"
+    assert args.stage_output == "stage.csv"
+    assert args.n_sims == 3
+    assert args.seed == 4
 
 
 def test_load_yaml_config_raises_clear_error_for_missing_file(tmp_path: Path) -> None:

@@ -55,8 +55,15 @@ If `fixture_prediction_input.csv` exists, posterior fixture draws can be generat
 python scripts/predict_bayesian_static.py \
   --fixtures data/processed/fixture_prediction_input.csv \
   --posterior-draws 20
+python scripts/simulate_bayesian_static.py --n-sims 100
 ```
 
 Do not put Bayesian model code in notebook cells. Use `wc26.models.bayesian_static.BayesianStaticPoissonModel` or the scripts above.
+
+For chronological Bayesian checks, use:
+
+```bash
+python scripts/evaluate_bayesian_static.py --cutoff-date 2025-06-01 --draws 20 --tune 20 --chains 1
+```
 
 The dynamic state-space model remains Sprint 4 scope.

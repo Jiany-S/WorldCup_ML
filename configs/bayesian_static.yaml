@@ -1,0 +1,19 @@
+bayesian_static:
+  draws: 50
+  tune: 50
+  chains: 1
+  target_accept: 0.9
+  random_seed: 42
+
+posterior:
+  draws: 50
+
+backtest:
+  cutoff_dates: []
+
+simulation:
+  n_sims: 100
+  rng_seed: 42
+
+artifacts:
+  overwrite: true
