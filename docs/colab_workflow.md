@@ -67,3 +67,19 @@ python scripts/evaluate_bayesian_static.py --cutoff-date 2025-06-01 --draws 20 -
 ```
 
 The dynamic state-space model remains Sprint 4 scope.
+
+## Sprint 4 Optional Dynamic Bayesian Setup
+
+Use the optional Bayesian dependencies and keep notebooks as wrappers:
+
+```bash
+pip install -r requirements-bayes.txt
+python scripts/fit_bayesian_dynamic.py --draws 20 --tune 20 --chains 1
+python scripts/predict_bayesian_dynamic.py \
+  --fixtures data/processed/fixture_prediction_input.csv \
+  --posterior-draws 20
+python scripts/evaluate_bayesian_dynamic.py --cutoff-date 2025-06-01 --draws 20 --tune 20 --chains 1
+python scripts/simulate_bayesian_dynamic.py --n-sims 100
+```
+
+The dynamic model is a Sprint 4 MVP, not a final calibrated model. Final project/report comparison and polish are Sprint 5 scope.

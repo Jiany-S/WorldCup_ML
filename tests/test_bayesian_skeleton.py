@@ -6,8 +6,8 @@ import pytest
 from wc26.models.bayesian_dynamic import DynamicBayesianTeamModel
 
 
-def test_bayesian_skeleton_instantiates_and_defers_inference() -> None:
+def test_dynamic_bayesian_model_instantiates_and_validates_input() -> None:
     model = DynamicBayesianTeamModel()
 
-    with pytest.raises(NotImplementedError, match="Sprint 3"):
+    with pytest.raises(ValueError, match="Missing columns"):
         model.fit(pd.DataFrame())

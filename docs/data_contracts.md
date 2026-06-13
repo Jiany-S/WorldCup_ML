@@ -196,6 +196,7 @@ Expected future columns:
 ## Sprint 2 And Sprint 3 Modeling Tables
 
 Sprint 2 adds modeling-ready tables while keeping `canonical_matches` as the source-normalized base artifact. Sprint 3 adds an optional static Bayesian posterior draw artifact without changing the default lightweight install.
+Sprint 4 adds optional dynamic Bayesian time-period state modeling.
 
 ### `canonical_matches`
 
@@ -291,6 +292,8 @@ Sprint 2 planned columns:
 - `opp_adjusted_defense_b`
 - `recency_weight`
 - `match_weight`
+- `time_period`: optional monthly period label used by dynamic Bayesian models.
+- `time_period_index`: optional chronological period index used by dynamic Bayesian models.
 
 ### `team_state_features`
 
@@ -379,6 +382,26 @@ Rules:
 - Missing fixture IDs should be generated deterministically before writing draws.
 - This artifact is optional and requires Bayesian dependencies from `requirements-bayes.txt`.
 
+### `bayesian_dynamic_posterior_draws`
+
+Purpose: posterior expected-goal draws from the optional Sprint 4 dynamic Bayesian model.
+
+Expected path:
+
+- `data/processed/bayesian_dynamic_posterior_draws.csv`
+
+Required columns:
+
+- `fixture_id`: stable fixture identifier.
+- `draw_id`: posterior draw index.
+- `lambda_a`: posterior draw for expected goals for team A.
+- `lambda_b`: posterior draw for expected goals for team B.
+
+Rules:
+
+- Uses the latest fitted time period unless fixture context provides `time_period`, `time_period_index`, `as_of_date`, or `date`.
+- The same validation rules as static posterior draws apply.
+
 ### `simulation_outputs`
 
 Purpose: normalized tournament simulation artifacts.
@@ -391,6 +414,9 @@ Expected paths:
 - `data/processed/bayesian_static_stage_rates.csv`
 - `data/processed/bayesian_static_champion_rates.csv`
 - `data/processed/bayesian_static_simulation_diagnostics.csv`
+- `data/processed/bayesian_dynamic_stage_rates.csv`
+- `data/processed/bayesian_dynamic_champion_rates.csv`
+- `data/processed/bayesian_dynamic_simulation_diagnostics.csv`
 
 Expected stage-rate columns:
 

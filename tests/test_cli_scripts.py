@@ -6,11 +6,15 @@ import pytest
 
 from scripts import (
     build_features,
+    evaluate_bayesian_dynamic,
     evaluate_bayesian_static,
+    fit_bayesian_dynamic,
     fit_bayesian_static,
     ingest_sample,
+    predict_bayesian_dynamic,
     predict_bayesian_static,
     run_simulation,
+    simulate_bayesian_dynamic,
     simulate_bayesian_static,
 )
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config
@@ -71,6 +75,18 @@ def test_bayesian_static_simulation_parser_accepts_outputs() -> None:
     assert args.stage_output == "stage.csv"
     assert args.n_sims == 3
     assert args.seed == 4
+
+
+def test_bayesian_dynamic_parsers_accept_smoke_overrides() -> None:
+    fit_args = fit_bayesian_dynamic.build_parser().parse_args(["--draws", "4"])
+    predict_args = predict_bayesian_dynamic.build_parser().parse_args(["--posterior-draws", "4"])
+    eval_args = evaluate_bayesian_dynamic.build_parser().parse_args(["--cutoff-date", "2025-01-01"])
+    sim_args = simulate_bayesian_dynamic.build_parser().parse_args(["--n-sims", "4"])
+
+    assert fit_args.draws == 4
+    assert predict_args.posterior_draws == 4
+    assert eval_args.cutoff_date == ["2025-01-01"]
+    assert sim_args.n_sims == 4
 
 
 def test_load_yaml_config_raises_clear_error_for_missing_file(tmp_path: Path) -> None:

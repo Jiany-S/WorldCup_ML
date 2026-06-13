@@ -1,0 +1,22 @@
+bayesian_dynamic:
+  draws: 30
+  tune: 30
+  chains: 1
+  target_accept: 0.9
+  random_seed: 42
+  time_frequency: monthly
+  random_walk_sigma_prior: 0.25
+  max_goals: 10
+
+posterior:
+  draws: 30
+
+backtest:
+  cutoff_dates: []
+
+simulation:
+  n_sims: 100
+  rng_seed: 42
+
+artifacts:
+  overwrite: true
