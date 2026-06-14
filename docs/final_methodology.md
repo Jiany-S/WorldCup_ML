@@ -21,7 +21,7 @@ The final pipeline expects:
 - `data/processed/match_features.csv`
 - `data/processed/fixture_prediction_input.csv`
 
-If fixture inputs are missing and `allow_placeholder_fixtures: true`, the final pipeline uses deterministic placeholder group fixtures for smoke testing. Real final results should use a proper 2026 fixture table with teams or seed slots, groups, fixture IDs, and neutral-site context.
+If fixture inputs are missing and `allow_placeholder_fixtures: true`, the final pipeline uses deterministic placeholder group fixtures for smoke testing. Credible final predictions require a real `data/processed/fixture_prediction_input.csv` with teams or seed slots, groups, fixture IDs or enough fields to generate them, and neutral-site context. `configs/final_pipeline_report.yaml` disables placeholder fixtures and fails clearly when fixture inputs are missing.
 
 ## Feature Pipeline
 
@@ -45,7 +45,7 @@ The final comparison supports:
 - `BayesianStaticPoissonModel`: optional static Bayesian attack/defense model.
 - `DynamicBayesianTeamModel`: optional monthly time-indexed attack/defense random-walk model.
 
-Bayesian dependencies remain optional and are installed with `requirements-bayes.txt`.
+Bayesian dependencies remain optional for smoke mode and are installed with `requirements-bayes.txt`. Report mode enables the dynamic Bayesian model with `require_bayesian: true`, so missing PyMC/ArviZ is a hard error.
 
 ## Evaluation
 
@@ -56,7 +56,7 @@ Model quality is compared with chronological backtests using:
 - prediction counts
 - cutoff/split labels
 
-The default Sprint 5 config uses smoke-safe cutoffs and runtime settings. Final report runs should use a larger historical dataset and more deliberate cutoff dates.
+`configs/final_pipeline_smoke.yaml` uses smoke-safe cutoffs and runtime settings. `configs/final_pipeline_report.yaml` uses report-oriented settings and should be paired with a larger historical dataset and more deliberate cutoff dates.
 
 ## Simulation
 
@@ -70,3 +70,7 @@ Posterior-draw simulations use this contract:
 - `lambda_b`
 
 For generated knockout matchups, posterior simulations use pair-specific posterior means when available and team/global posterior-mean fallbacks otherwise. This is a pragmatic Sprint 5 integration choice, not a full posterior path model.
+
+## Reporting Dependencies
+
+Report tables require only the default dependencies. Report figures require `matplotlib` from `requirements-report.txt`. Set `reporting.generate_plots: false` to skip figure generation while still writing tables.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import sys
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,22 @@ from wc26.simulation.rules_2026 import NUM_TEAMS, create_round_robin_group_fixtu
 from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.parsing import parse_bool
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
+
+
+REAL_FIXTURE_REQUIRED_MESSAGE = (
+    "Credible final predictions require a real fixture_prediction_input.csv. "
+    "Placeholder fixtures are only for smoke testing."
+)
+
+BAYESIAN_DEPENDENCY_MESSAGE = (
+    "Bayesian final pipeline variants require optional dependencies. "
+    "Install them with `pip install -r requirements-bayes.txt`."
+)
+
+REPORT_DEPENDENCY_MESSAGE = (
+    "Final report plot generation requires matplotlib. "
+    "Install it with `pip install -r requirements-report.txt` or set reporting.generate_plots: false."
+)
 
 
 def _section(config: dict[str, Any], name: str) -> dict[str, Any]:
@@ -134,6 +151,20 @@ def _placeholder_fixtures(matches: pd.DataFrame) -> pd.DataFrame:
     return ensure_fixture_ids(fixtures)
 
 
+def _validate_fixture_input(fixtures: pd.DataFrame) -> pd.DataFrame:
+    required = {"stage", "team_a", "team_b"}
+    missing = required - set(fixtures.columns)
+    if missing:
+        raise ValueError(f"Missing fixture prediction input columns: {sorted(missing)}")
+    out = fixtures.copy()
+    if "neutral_site" not in out.columns:
+        out["neutral_site"] = True
+    group_stage = out["stage"].astype(str).str.lower().eq("group")
+    if group_stage.any() and "group" not in out.columns:
+        raise ValueError("Fixture prediction input must include `group` for group-stage fixtures")
+    return ensure_fixture_ids(out)
+
+
 def _load_fixtures(config: dict[str, Any], matches: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     inputs = _section(config, "inputs")
     fixture_path = ROOT / str(inputs.get("fixture_prediction_input", "data/processed/fixture_prediction_input.csv"))
@@ -142,15 +173,28 @@ def _load_fixtures(config: dict[str, Any], matches: pd.DataFrame) -> tuple[pd.Da
         fixtures = load_csv_frame(fixture_path)
         if "date" in fixtures.columns:
             fixtures["date"] = pd.to_datetime(fixtures["date"])
-        return ensure_fixture_ids(fixtures), notes
+        return _validate_fixture_input(fixtures), notes
     if parse_bool(inputs.get("allow_placeholder_fixtures", False)):
         notes.append("fixture_prediction_input missing; used deterministic placeholder group fixtures")
         return _placeholder_fixtures(matches), notes
-    raise FileNotFoundError(f"Missing fixture prediction input: {fixture_path}")
+    raise FileNotFoundError(f"{REAL_FIXTURE_REQUIRED_MESSAGE} Missing fixture prediction input: {fixture_path}")
 
 
 def _write(df: pd.DataFrame, path: Path, artifact_type: str, config_path: str, params: dict[str, Any], overwrite: bool) -> None:
     write_csv_artifact(df, path, artifact_type=artifact_type, config_path=config_path, params=params, overwrite=overwrite)
+
+
+def _bayesian_dependencies_available() -> bool:
+    return importlib.util.find_spec("pymc") is not None and importlib.util.find_spec("arviz") is not None
+
+
+def _ensure_bayesian_dependencies(model_cfg: dict[str, Any], notes: list[str], label: str) -> bool:
+    if _bayesian_dependencies_available():
+        return True
+    if parse_bool(model_cfg.get("require_bayesian", False)):
+        raise ImportError(BAYESIAN_DEPENDENCY_MESSAGE)
+    notes.append(f"skipped {label}: {BAYESIAN_DEPENDENCY_MESSAGE}")
+    return False
 
 
 def _maybe_bayesian_static(
@@ -163,13 +207,9 @@ def _maybe_bayesian_static(
     model_cfg = _section(_section(config, "models"), "bayesian_static")
     if not parse_bool(model_cfg.get("enabled", False)):
         return None, None
-    try:
-        from wc26.models.bayesian_static import BayesianStaticPoissonModel
-    except ImportError as exc:
-        if parse_bool(model_cfg.get("require_bayesian", False)):
-            raise
-        notes.append(f"skipped static Bayesian: {exc}")
+    if not _ensure_bayesian_dependencies(model_cfg, notes, "static Bayesian"):
         return None, None
+    from wc26.models.bayesian_static import BayesianStaticPoissonModel
     model_name, model_variant = _model_labels(model_cfg, "bayesian_static_poisson")
     params = {
         "draws": int(model_cfg.get("draws", 10)),
@@ -200,14 +240,10 @@ def _maybe_bayesian_dynamic(
     model_cfg = _section(_section(config, "models"), "bayesian_dynamic")
     if not parse_bool(model_cfg.get("enabled", False)):
         return None, None
-    try:
-        from scripts.fit_bayesian_dynamic import _model_params
-        from wc26.models.bayesian_dynamic import DynamicBayesianTeamModel
-    except ImportError as exc:
-        if parse_bool(model_cfg.get("require_bayesian", False)):
-            raise
-        notes.append(f"skipped dynamic Bayesian: {exc}")
+    if not _ensure_bayesian_dependencies(model_cfg, notes, "dynamic Bayesian"):
         return None, None
+    from scripts.fit_bayesian_dynamic import _model_params
+    from wc26.models.bayesian_dynamic import DynamicBayesianTeamModel
     dynamic_cfg_path = ROOT / str(model_cfg.get("config", "configs/bayesian_dynamic.yaml"))
     dynamic_cfg = load_yaml_config(dynamic_cfg_path)
     args = argparse.Namespace(draws=None, tune=None, chains=None, target_accept=None, seed=None)
@@ -230,6 +266,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default=str(ROOT / "configs" / "final_pipeline.yaml"))
     return parser
+
+
+def _write_report_plots(
+    config: dict[str, Any],
+    figure_out: Path,
+    sim_result: dict[str, Any],
+    calibration: pd.DataFrame | None,
+) -> None:
+    if not parse_bool(_section(config, "reporting").get("generate_plots", True)):
+        return
+    try:
+        champion_probability_bar_plot(sim_result["champion_rates"], figure_out / "champion_probability_bar.png")
+        stage_probability_plot(sim_result["stage_rates"], figure_out / "stage_probability_bar.png")
+        if calibration is not None:
+            calibration_plot(calibration, figure_out / "calibration_team_a_win.png")
+    except ImportError as exc:
+        raise ImportError(REPORT_DEPENDENCY_MESSAGE) from exc
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -346,13 +399,12 @@ def main(argv: list[str] | None = None) -> None:
         stage_table.to_csv(table_out / "stage_probability_table.csv", index=False)
         metrics_table.to_csv(table_out / "model_comparison_table.csv", index=False)
         diagnostics.to_csv(table_out / "diagnostics_table.csv", index=False)
-
-        champion_probability_bar_plot(sim_result["champion_rates"], figure_out / "champion_probability_bar.png")
-        stage_probability_plot(sim_result["stage_rates"], figure_out / "stage_probability_bar.png")
+        calibration = None
         if not comparison["predictions"].empty:
             calibration = calibration_bins(comparison["predictions"], outcome="team_a_win", n_bins=5)
             calibration.to_csv(table_out / "calibration_table.csv", index=False)
-            calibration_plot(calibration, figure_out / "calibration_team_a_win.png")
+
+        _write_report_plots(config, figure_out, sim_result, calibration)
 
         print(f"wrote final comparison metrics to {metrics_path.resolve()}")
         print(f"wrote final champion rates to {champion_path.resolve()}")

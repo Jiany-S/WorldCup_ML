@@ -52,9 +52,9 @@ tests/
    ```bash
    python scripts/ingest_sample.py
    python scripts/build_features.py
-python scripts/run_simulation.py
-python scripts/evaluate_baseline.py
-python scripts/run_final_pipeline.py
+   python scripts/run_simulation.py
+   python scripts/evaluate_baseline.py
+   python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
    ```
 4. Run tests:
    ```bash
@@ -106,13 +106,27 @@ python scripts/simulate_bayesian_dynamic.py --n-sims 100
 The dynamic model uses monthly time-indexed attack/defense random walks. Defaults in `configs/bayesian_dynamic.yaml` are smoke-safe; final/report runs need larger inference settings.
 
 ## Sprint 5 Final Workflow
-The final smoke-safe workflow is:
+The final smoke-safe workflow keeps the default install lightweight:
 
 ```bash
-python scripts/run_final_pipeline.py
+pip install -r requirements.txt
+pip install -e .
+python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
 ```
 
-By default this runs lightweight baseline variants, writes final comparison/simulation artifacts, and uses deterministic placeholder fixtures if `data/processed/fixture_prediction_input.csv` is missing. Real final predictions should provide a proper fixture input file and should disable placeholder fallback in `configs/final_pipeline.yaml`.
+`configs/final_pipeline.yaml` is an alias/copy of the smoke-safe config. Smoke mode runs lightweight baseline variants, writes final comparison/simulation artifacts, and may use deterministic placeholder fixtures if `data/processed/fixture_prediction_input.csv` is missing.
+
+Report mode requires real fixture inputs, report plotting dependencies, and Bayesian dependencies:
+
+```bash
+pip install -r requirements.txt
+pip install -r requirements-report.txt
+pip install -r requirements-bayes.txt
+pip install -e .
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
+```
+
+Credible final predictions require `data/processed/fixture_prediction_input.csv`. Placeholder fixtures are only for smoke testing and are disabled in `configs/final_pipeline_report.yaml`.
 
 Core outputs:
 
@@ -124,7 +138,9 @@ Core outputs:
 - `reports/tables/`
 - `reports/figures/`
 
-Optional Bayesian variants remain disabled by default in `configs/final_pipeline.yaml`. Install `requirements-bayes.txt` and enable the desired model entries to include static or dynamic Bayesian outputs. `configs/bayesian_dynamic_report.yaml` contains modest report-run settings that can be increased for final experiments.
+Final report figures require `matplotlib` from `requirements-report.txt`. Set `reporting.generate_plots: false` in a final pipeline config to write tables without figures.
+
+Optional Bayesian variants remain disabled by default in smoke configs. `configs/final_pipeline_report.yaml` enables the dynamic Bayesian model with `require_bayesian: true`, so missing PyMC/ArviZ fails clearly with instructions to install `requirements-bayes.txt`. `configs/bayesian_dynamic_report.yaml` contains report-oriented settings that should be increased further if runtime allows.
 
 ## Script Usage
 - `python scripts/ingest_sample.py --config <path> --input <csv> --output <csv>`
@@ -139,7 +155,8 @@ Optional Bayesian variants remain disabled by default in `configs/final_pipeline
 - `python scripts/predict_bayesian_dynamic.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --posterior-draws 20`
 - `python scripts/evaluate_bayesian_dynamic.py --cutoff-date 2025-06-01 --draws 20 --tune 20 --chains 1`
 - `python scripts/simulate_bayesian_dynamic.py --fixtures data/processed/fixture_prediction_input.csv --posterior-draws data/processed/bayesian_dynamic_posterior_draws.csv --n-sims 100`
-- `python scripts/run_final_pipeline.py --config configs/final_pipeline.yaml`
+- `python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml`
+- `python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml`
 
 All scripts preserve the current repo defaults when flags are omitted and now share consistent startup/error logging.
 CSV-writing scripts also write JSON metadata sidecars using the conventions in `docs/artifact_conventions.md`.
@@ -162,8 +179,9 @@ CSV-writing scripts also write JSON metadata sidecars using the conventions in `
 - `configs/bayesian_static.yaml` centralizes smoke-safe Bayesian, posterior-draw, backtest, and simulation defaults.
 - `DynamicBayesianTeamModel` is optional and uses monthly time-indexed attack/defense states.
 - `configs/bayesian_dynamic.yaml` centralizes smoke-safe dynamic Bayesian defaults.
-- `configs/final_pipeline.yaml` centralizes final integration inputs, enabled model variants, simulation settings, and artifact behavior.
-- `configs/bayesian_dynamic_report.yaml` provides modest report-run dynamic Bayesian settings.
+- `configs/final_pipeline.yaml` and `configs/final_pipeline_smoke.yaml` centralize smoke-safe final integration inputs, enabled model variants, simulation settings, and artifact behavior.
+- `configs/final_pipeline_report.yaml` disables placeholder fixtures and requires optional Bayesian dependencies for report-mode dynamic Bayesian runs.
+- `configs/bayesian_dynamic_report.yaml` provides report-oriented dynamic Bayesian settings.
 - Final methodology, assumptions, result interpretation, and reproducibility docs live in `docs/final_methodology.md`, `docs/model_assumptions.md`, `docs/final_results_guide.md`, and `docs/reproducibility_checklist.md`.
 
 ## Sprint 1 Limits And Sprint 2 Handoff

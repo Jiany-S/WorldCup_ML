@@ -18,7 +18,7 @@ python scripts/ingest_sample.py
 python scripts/build_features.py
 python scripts/run_simulation.py --n-sims 200 --seed 42
 python scripts/evaluate_baseline.py
-python scripts/run_final_pipeline.py
+python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
 pytest -q
 ```
 
@@ -90,7 +90,7 @@ The dynamic model is a Sprint 4 MVP, not a final calibrated model. Final project
 Use the final pipeline script rather than copying logic into Colab cells:
 
 ```bash
-python scripts/run_final_pipeline.py --config configs/final_pipeline.yaml
+python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
 ```
 
 Outputs are written to:
@@ -103,12 +103,18 @@ Outputs are written to:
 - `reports/tables/`
 - `reports/figures/`
 
-For optional Bayesian report runs:
+Smoke mode may use placeholder fixtures and does not require Bayesian dependencies.
+
+For credible report runs, provide `data/processed/fixture_prediction_input.csv` and install optional dependencies:
 
 ```bash
+pip install -r requirements-report.txt
 pip install -r requirements-bayes.txt
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
 ```
 
-Then enable `bayesian_static` or `bayesian_dynamic` in `configs/final_pipeline.yaml`. Keep smoke settings small in Colab unless runtime allows a larger report run. `configs/bayesian_dynamic_report.yaml` gives a starting point for larger dynamic Bayesian runs.
+`configs/final_pipeline_report.yaml` disables placeholder fixtures and requires Bayesian dependencies for the dynamic Bayesian model. Keep smoke settings small in Colab unless runtime allows a larger report run. `configs/bayesian_dynamic_report.yaml` gives a report-oriented starting point and can be increased when runtime allows.
+
+If plotting dependencies are unavailable, set `reporting.generate_plots: false` to still produce tables.
 
 `notebooks/04_final_report_workflow.ipynb` should only load these outputs, display tables/figures, and document assumptions.

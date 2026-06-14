@@ -48,3 +48,23 @@ Lower Brier score is better. It measures squared error across the three outcome 
 ## Recommended Report Language
 
 When using sample or placeholder data, describe results as workflow validation, not a credible final prediction. Credible final results require complete historical data, real 2026 fixtures/seed slots, and carefully chosen model settings.
+
+## Smoke Versus Report Runs
+
+Smoke mode:
+
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
+```
+
+Smoke mode may use placeholder fixtures and has Bayesian variants disabled by default.
+
+Report mode:
+
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
+```
+
+Report mode disables placeholder fixtures, requires real `data/processed/fixture_prediction_input.csv`, and enables the dynamic Bayesian model with required Bayesian dependencies. Install `requirements-report.txt` for figures and `requirements-bayes.txt` for Bayesian variants.
+
+Outputs are only as credible as the historical data, fixture inputs, and model settings used to generate them.

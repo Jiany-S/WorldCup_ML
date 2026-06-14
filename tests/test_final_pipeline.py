@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
+import pytest
+
 from scripts import run_final_pipeline
 from wc26.utils.script_runner import load_yaml_config
 
@@ -15,8 +18,147 @@ def test_final_pipeline_parser_accepts_config_override(tmp_path: Path) -> None:
 def test_final_pipeline_default_config_is_smoke_safe() -> None:
     cfg = load_yaml_config("configs/final_pipeline.yaml")
 
+    assert cfg["inputs"]["allow_placeholder_fixtures"] is True
     assert cfg["models"]["baseline_poisson"]["enabled"] is True
     assert cfg["models"]["feature_baseline"]["enabled"] is True
     assert cfg["models"]["bayesian_static"]["require_bayesian"] is False
     assert cfg["models"]["bayesian_dynamic"]["require_bayesian"] is False
     assert int(cfg["simulation"]["n_sims"]) <= 50
+
+
+def test_final_pipeline_smoke_config_allows_placeholder_fixtures() -> None:
+    cfg = load_yaml_config("configs/final_pipeline_smoke.yaml")
+
+    assert cfg["inputs"]["allow_placeholder_fixtures"] is True
+    assert cfg["models"]["bayesian_dynamic"]["enabled"] is False
+
+
+def test_final_pipeline_report_config_disables_placeholder_and_requires_bayes() -> None:
+    cfg = load_yaml_config("configs/final_pipeline_report.yaml")
+
+    assert cfg["inputs"]["allow_placeholder_fixtures"] is False
+    assert cfg["models"]["bayesian_dynamic"]["enabled"] is True
+    assert cfg["models"]["bayesian_dynamic"]["require_bayesian"] is True
+    assert cfg["models"]["bayesian_dynamic"]["config"] == "configs/bayesian_dynamic_report.yaml"
+
+
+def test_required_bayesian_dependency_check_fails_clearly(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_final_pipeline, "_bayesian_dependencies_available", lambda: False)
+
+    with pytest.raises(ImportError, match="pip install -r requirements-bayes.txt"):
+        run_final_pipeline._ensure_bayesian_dependencies({"require_bayesian": True}, [], "dynamic Bayesian")
+
+
+def test_optional_bayesian_dependency_check_adds_note(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_final_pipeline, "_bayesian_dependencies_available", lambda: False)
+    notes: list[str] = []
+
+    assert run_final_pipeline._ensure_bayesian_dependencies({"require_bayesian": False}, notes, "dynamic Bayesian") is False
+    assert "requirements-bayes.txt" in notes[0]
+
+
+def test_report_config_missing_fixture_fails_with_credible_prediction_message(tmp_path: Path) -> None:
+    matches = pd.DataFrame(
+        [
+            {"date": "2025-01-01", "team_a": "A", "team_b": "B", "goals_a": 1, "goals_b": 0},
+            {"date": "2025-02-01", "team_a": "C", "team_b": "D", "goals_a": 0, "goals_b": 1},
+        ]
+    )
+    cfg = {"inputs": {"fixture_prediction_input": str(tmp_path / "missing.csv"), "allow_placeholder_fixtures": False}}
+
+    with pytest.raises(FileNotFoundError, match="Credible final predictions require a real fixture_prediction_input.csv"):
+        run_final_pipeline._load_fixtures(cfg, matches)
+
+
+def test_plot_generation_can_be_disabled_in_config(tmp_path: Path) -> None:
+    cfg = _tiny_config(tmp_path, generate_plots=False)
+
+    assert cfg["reporting"]["generate_plots"] is False
+
+
+def test_tiny_synthetic_smoke_final_pipeline_run_succeeds_with_plots_disabled(tmp_path: Path) -> None:
+    match_path = tmp_path / "match_features.csv"
+    config_path = tmp_path / "final_pipeline_test.yaml"
+    data_out = tmp_path / "processed"
+    table_out = tmp_path / "tables"
+    figure_out = tmp_path / "figures"
+    _write_tiny_matches(match_path)
+    config_path.write_text(_tiny_config_text(match_path, data_out, table_out, figure_out), encoding="utf-8")
+
+    run_final_pipeline.main(["--config", str(config_path)])
+
+    assert (data_out / "final_model_comparison_metrics.csv").exists()
+    assert (data_out / "final_stage_rates.csv").exists()
+    assert (data_out / "final_champion_rates.csv").exists()
+    assert (data_out / "final_simulation_diagnostics.csv").exists()
+    assert (table_out / "model_comparison_table.csv").exists()
+    assert not list(figure_out.glob("*.png"))
+
+
+def _write_tiny_matches(path: Path) -> None:
+    rows = [
+        {"date": "2025-01-01", "team_a": "A", "team_b": "B", "goals_a": 2, "goals_b": 0, "neutral_site": True},
+        {"date": "2025-01-02", "team_a": "C", "team_b": "D", "goals_a": 1, "goals_b": 1, "neutral_site": True},
+        {"date": "2025-02-01", "team_a": "A", "team_b": "C", "goals_a": 1, "goals_b": 0, "neutral_site": True},
+        {"date": "2025-02-02", "team_a": "B", "team_b": "D", "goals_a": 0, "goals_b": 1, "neutral_site": True},
+    ]
+    pd.DataFrame(rows).to_csv(path, index=False)
+
+
+def _tiny_config(tmp_path: Path, *, generate_plots: bool) -> dict[str, object]:
+    return load_yaml_config(_write_tiny_config_file(tmp_path, generate_plots=generate_plots))
+
+
+def _write_tiny_config_file(tmp_path: Path, *, generate_plots: bool) -> Path:
+    match_path = tmp_path / "match_features.csv"
+    _write_tiny_matches(match_path)
+    config_path = tmp_path / "config.yaml"
+    config_path.write_text(
+        _tiny_config_text(match_path, tmp_path / "processed", tmp_path / "tables", tmp_path / "figures", generate_plots),
+        encoding="utf-8",
+    )
+    return config_path
+
+
+def _tiny_config_text(
+    match_path: Path,
+    data_out: Path,
+    table_out: Path,
+    figure_out: Path,
+    generate_plots: bool = False,
+) -> str:
+    return f"""
+inputs:
+  match_features: {match_path.as_posix()}
+  fixture_prediction_input: {(match_path.parent / 'missing_fixtures.csv').as_posix()}
+  allow_placeholder_fixtures: true
+outputs:
+  data_dir: {data_out.as_posix()}
+  reports_tables_dir: {table_out.as_posix()}
+  reports_figures_dir: {figure_out.as_posix()}
+reporting:
+  generate_plots: {str(generate_plots).lower()}
+models:
+  baseline_poisson:
+    enabled: true
+    model_name: baseline_poisson
+    model_variant: baseline_v1
+  feature_baseline:
+    enabled: false
+  bayesian_static:
+    enabled: false
+    require_bayesian: false
+  bayesian_dynamic:
+    enabled: false
+    require_bayesian: false
+evaluation:
+  cutoff_dates:
+    - '2025-02-01'
+simulation:
+  n_sims: 1
+  random_seed: 42
+posterior:
+  draws: 2
+artifacts:
+  overwrite: true
+"""

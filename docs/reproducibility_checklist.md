@@ -12,6 +12,10 @@
    ```bash
    pip install -r requirements-bayes.txt
    ```
+4. Optional report figures:
+   ```bash
+   pip install -r requirements-report.txt
+   ```
 
 ## Data Preparation
 
@@ -24,7 +28,7 @@
    python scripts/build_features.py
    ```
 3. Provide `data/processed/fixture_prediction_input.csv` for real final outputs.
-4. Use placeholder fixtures only for smoke testing.
+4. Use placeholder fixtures only for smoke testing. `configs/final_pipeline_report.yaml` disables placeholder fallback.
 
 ## Testing
 
@@ -45,16 +49,22 @@ pytest -q tests/test_bayesian_static_optional.py tests/test_bayesian_dynamic_opt
 Smoke-safe run:
 
 ```bash
-python scripts/run_final_pipeline.py
+pip install -r requirements.txt
+pip install -e .
+python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
 ```
 
-Report-oriented dynamic settings are in:
+Report run:
 
 ```bash
-configs/bayesian_dynamic_report.yaml
+pip install -r requirements.txt
+pip install -r requirements-report.txt
+pip install -r requirements-bayes.txt
+pip install -e .
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
 ```
 
-Enable Bayesian variants in `configs/final_pipeline.yaml` only after installing optional dependencies.
+Report mode requires real fixture inputs and Bayesian dependencies. Dynamic Bayesian report settings are in `configs/bayesian_dynamic_report.yaml`; increase draws/tune/chains/n_sims if runtime allows. Do not use tiny smoke settings for final claims.
 
 ## Artifact Checks
 
@@ -74,4 +84,5 @@ Confirm these files exist after the final pipeline:
 - Cite config settings used for final runs.
 - State whether placeholder or real fixtures were used.
 - State whether Bayesian variants were enabled.
+- State whether figures were generated or `reporting.generate_plots: false` was used.
 - Report limitations next to predictions.

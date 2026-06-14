@@ -27,6 +27,7 @@
 - Attack and defense effects are centered by period for identifiability.
 - Gaussian random-walk priors encode gradual strength changes.
 - Smoke defaults are intentionally small and not final-report calibration settings.
+- Report defaults in `configs/bayesian_dynamic_report.yaml` are larger than smoke settings but still moderate; increase draws, tuning, chains, and simulation count when runtime allows.
 
 ## Tournament Simulation
 
@@ -41,3 +42,5 @@
 - Player availability, injuries, squad quality, market odds, and tactical data are not modeled.
 - Bayesian models are optional MVPs and need stronger data/calibration for final claims.
 - Placeholder fixtures are only for smoke testing.
+- Credible final predictions require real fixture inputs; the report config disables placeholder fallback.
+- Report figures require optional `matplotlib` via `requirements-report.txt`.
