@@ -18,6 +18,7 @@ python scripts/ingest_sample.py
 python scripts/build_features.py
 python scripts/run_simulation.py --n-sims 200 --seed 42
 python scripts/evaluate_baseline.py
+python scripts/run_final_pipeline.py
 pytest -q
 ```
 
@@ -83,3 +84,31 @@ python scripts/simulate_bayesian_dynamic.py --n-sims 100
 ```
 
 The dynamic model is a Sprint 4 MVP, not a final calibrated model. Final project/report comparison and polish are Sprint 5 scope.
+
+## Sprint 5 Final Report Workflow
+
+Use the final pipeline script rather than copying logic into Colab cells:
+
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline.yaml
+```
+
+Outputs are written to:
+
+- `data/processed/final_model_comparison_metrics.csv`
+- `data/processed/final_model_comparison_predictions.csv`
+- `data/processed/final_stage_rates.csv`
+- `data/processed/final_champion_rates.csv`
+- `data/processed/final_simulation_diagnostics.csv`
+- `reports/tables/`
+- `reports/figures/`
+
+For optional Bayesian report runs:
+
+```bash
+pip install -r requirements-bayes.txt
+```
+
+Then enable `bayesian_static` or `bayesian_dynamic` in `configs/final_pipeline.yaml`. Keep smoke settings small in Colab unless runtime allows a larger report run. `configs/bayesian_dynamic_report.yaml` gives a starting point for larger dynamic Bayesian runs.
+
+`notebooks/04_final_report_workflow.ipynb` should only load these outputs, display tables/figures, and document assumptions.

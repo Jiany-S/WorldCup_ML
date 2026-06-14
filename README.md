@@ -7,7 +7,7 @@ Long-term direction:
 - Monte Carlo tournament simulation
 - modern football feature set (xG, form, context, squad strength)
 
-Sprint 4 adds an optional dynamic Bayesian team-strength MVP on top of Sprint 3's static Bayesian Poisson scoring model, Sprint 2's modeling-ready data contracts, feature-ready fixture inputs, evaluation/backtesting helpers, and simulation diagnostics.
+Sprint 5 adds final integration and report-readiness on top of Sprint 4's optional dynamic Bayesian team-strength MVP, Sprint 3's static Bayesian Poisson scoring model, Sprint 2's modeling-ready data contracts, feature-ready fixture inputs, evaluation/backtesting helpers, and simulation diagnostics.
 
 ## Current Includes
 - Package-first repo layout under `src/wc26/`
@@ -17,6 +17,7 @@ Sprint 4 adds an optional dynamic Bayesian team-strength MVP on top of Sprint 3'
 - Replaceable baseline match model plus a feature-aware Sprint 2 baseline v2
 - Optional static Bayesian Poisson model for Sprint 3 smoke workflows
 - Optional dynamic Bayesian team-strength model for Sprint 4 smoke workflows
+- Final Sprint 5 pipeline for model comparison, simulation outputs, diagnostics, report tables, and figures
 - Common match model protocol for baseline, Bayesian, evaluation, and simulation integrations
 - Chronological and leave-one-tournament-out backtesting helpers
 - Reusable log loss, Brier score, and calibration-bin helpers
@@ -25,7 +26,7 @@ Sprint 4 adds an optional dynamic Bayesian team-strength MVP on top of Sprint 3'
 - Thin notebooks that call Python modules (no core business logic in notebooks)
 
 ## Current Excludes
-- Final calibrated dynamic Bayesian production model; Sprint 4 includes a first smoke-safe dynamic MVP
+- Fully calibrated production-grade dynamic Bayesian model; current dynamic model remains an MVP
 - Rich data orchestration and production pipelines
 - UI/frontend work
 - Heavy probabilistic dependencies
@@ -51,8 +52,9 @@ tests/
    ```bash
    python scripts/ingest_sample.py
    python scripts/build_features.py
-   python scripts/run_simulation.py
-   python scripts/evaluate_baseline.py
+python scripts/run_simulation.py
+python scripts/evaluate_baseline.py
+python scripts/run_final_pipeline.py
    ```
 4. Run tests:
    ```bash
@@ -103,6 +105,27 @@ python scripts/simulate_bayesian_dynamic.py --n-sims 100
 
 The dynamic model uses monthly time-indexed attack/defense random walks. Defaults in `configs/bayesian_dynamic.yaml` are smoke-safe; final/report runs need larger inference settings.
 
+## Sprint 5 Final Workflow
+The final smoke-safe workflow is:
+
+```bash
+python scripts/run_final_pipeline.py
+```
+
+By default this runs lightweight baseline variants, writes final comparison/simulation artifacts, and uses deterministic placeholder fixtures if `data/processed/fixture_prediction_input.csv` is missing. Real final predictions should provide a proper fixture input file and should disable placeholder fallback in `configs/final_pipeline.yaml`.
+
+Core outputs:
+
+- `data/processed/final_model_comparison_metrics.csv`
+- `data/processed/final_model_comparison_predictions.csv`
+- `data/processed/final_stage_rates.csv`
+- `data/processed/final_champion_rates.csv`
+- `data/processed/final_simulation_diagnostics.csv`
+- `reports/tables/`
+- `reports/figures/`
+
+Optional Bayesian variants remain disabled by default in `configs/final_pipeline.yaml`. Install `requirements-bayes.txt` and enable the desired model entries to include static or dynamic Bayesian outputs. `configs/bayesian_dynamic_report.yaml` contains modest report-run settings that can be increased for final experiments.
+
 ## Script Usage
 - `python scripts/ingest_sample.py --config <path> --input <csv> --output <csv>`
 - `python scripts/build_features.py --config <path> --input <csv> --output <csv>`
@@ -116,6 +139,7 @@ The dynamic model uses monthly time-indexed attack/defense random walks. Default
 - `python scripts/predict_bayesian_dynamic.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --posterior-draws 20`
 - `python scripts/evaluate_bayesian_dynamic.py --cutoff-date 2025-06-01 --draws 20 --tune 20 --chains 1`
 - `python scripts/simulate_bayesian_dynamic.py --fixtures data/processed/fixture_prediction_input.csv --posterior-draws data/processed/bayesian_dynamic_posterior_draws.csv --n-sims 100`
+- `python scripts/run_final_pipeline.py --config configs/final_pipeline.yaml`
 
 All scripts preserve the current repo defaults when flags are omitted and now share consistent startup/error logging.
 CSV-writing scripts also write JSON metadata sidecars using the conventions in `docs/artifact_conventions.md`.
@@ -138,6 +162,9 @@ CSV-writing scripts also write JSON metadata sidecars using the conventions in `
 - `configs/bayesian_static.yaml` centralizes smoke-safe Bayesian, posterior-draw, backtest, and simulation defaults.
 - `DynamicBayesianTeamModel` is optional and uses monthly time-indexed attack/defense states.
 - `configs/bayesian_dynamic.yaml` centralizes smoke-safe dynamic Bayesian defaults.
+- `configs/final_pipeline.yaml` centralizes final integration inputs, enabled model variants, simulation settings, and artifact behavior.
+- `configs/bayesian_dynamic_report.yaml` provides modest report-run dynamic Bayesian settings.
+- Final methodology, assumptions, result interpretation, and reproducibility docs live in `docs/final_methodology.md`, `docs/model_assumptions.md`, `docs/final_results_guide.md`, and `docs/reproducibility_checklist.md`.
 
 ## Sprint 1 Limits And Sprint 2 Handoff
 - The knockout path follows the published 2026 match schedule and an exact third-place combination table, but the underlying match model is still a lightweight baseline rather than a calibrated tournament-grade predictor.

@@ -13,6 +13,7 @@ from scripts import (
     ingest_sample,
     predict_bayesian_dynamic,
     predict_bayesian_static,
+    run_final_pipeline,
     run_simulation,
     simulate_bayesian_dynamic,
     simulate_bayesian_static,
@@ -39,6 +40,11 @@ def test_run_simulation_parser_accepts_numeric_overrides() -> None:
     args = run_simulation.build_parser().parse_args(["--n-sims", "25", "--seed", "9"])
     assert args.n_sims == 25
     assert args.seed == 9
+
+
+def test_run_final_pipeline_parser_accepts_config_override() -> None:
+    args = run_final_pipeline.build_parser().parse_args(["--config", "final.yaml"])
+    assert args.config == "final.yaml"
 
 
 def test_bayesian_static_fit_parser_accepts_smoke_overrides() -> None:

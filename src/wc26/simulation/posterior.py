@@ -101,6 +101,19 @@ def simulate_tournament_from_posterior_draws(
     }
 
 
+def build_posterior_knockout_rate_model(fixtures: pd.DataFrame, posterior_draws: pd.DataFrame) -> "PosteriorMeanRateModel":
+    """Build the posterior-mean fallback model used for generated knockout matchups."""
+    return PosteriorMeanRateModel(fixtures, posterior_draws)
+
+
+def posterior_simulation_consistency_note() -> str:
+    """Describe how posterior-draw simulations handle knockout matchups."""
+    return (
+        "Group fixtures use fixture-level posterior draws. Generated knockout matchups use "
+        "posterior-mean pair rates when available and team/global posterior-mean fallback rates otherwise."
+    )
+
+
 class PosteriorMeanRateModel:
     """Small adapter that supplies posterior-mean rates for knockout simulation."""
 

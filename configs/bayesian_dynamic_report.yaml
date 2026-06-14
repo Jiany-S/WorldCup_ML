@@ -1,0 +1,22 @@
+# Report-run dynamic Bayesian defaults. These are larger than smoke settings
+# but still intentionally modest. Increase draws/tune/chains locally for the
+# final written report if runtime allows.
+bayesian_dynamic:
+  draws: 100
+  tune: 100
+  chains: 1
+  target_accept: 0.9
+  random_seed: 42
+  time_frequency: monthly
+  random_walk_sigma_prior: 0.25
+  max_goals: 10
+posterior:
+  draws: 100
+backtest:
+  cutoff_dates:
+    - '2025-01-01'
+simulation:
+  n_sims: 500
+  rng_seed: 42
+artifacts:
+  overwrite: true

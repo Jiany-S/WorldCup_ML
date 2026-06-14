@@ -433,3 +433,25 @@ Expected diagnostics:
 - Champion probabilities should sum to `1.0` for full tournament simulations.
 - Later-stage probabilities should not exceed earlier-stage probabilities.
 - Reproducibility checks should pass for fixed random seeds.
+
+### `final_pipeline_outputs`
+
+Purpose: Sprint 5 report-ready comparison and simulation artifacts.
+
+Expected paths:
+
+- `data/processed/final_model_comparison_metrics.csv`
+- `data/processed/final_model_comparison_predictions.csv`
+- `data/processed/final_fixture_predictions.csv`
+- `data/processed/final_stage_rates.csv`
+- `data/processed/final_champion_rates.csv`
+- `data/processed/final_simulation_diagnostics.csv`
+- `reports/tables/*.csv`
+- `reports/figures/*.png`
+
+Rules:
+
+- Final comparison metrics must include `model_name`, `model_variant`, `log_loss`, and `brier_score`.
+- Final prediction tables must include valid three-way outcome probabilities.
+- Final stage/champion outputs follow the same simulation output schema above.
+- Placeholder fixtures are allowed only for smoke runs and must be disclosed in diagnostics.

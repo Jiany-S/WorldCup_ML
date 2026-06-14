@@ -1,0 +1,366 @@
+"""Run the final reproducible Sprint 5 prediction workflow."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
+sys.path.append(str(ROOT / "src"))
+
+from wc26.evaluation.backtesting import run_chronological_backtest
+from wc26.evaluation.calibration import calibration_bins
+from wc26.evaluation.diagnostics import final_pipeline_diagnostic_summary
+from wc26.evaluation.model_comparison import build_model_comparison_table
+from wc26.models.baseline import BaselinePoissonModel
+from wc26.models.baseline_v2 import FeatureAwareBaselineModel
+from wc26.reporting.plots import calibration_plot, champion_probability_bar_plot, stage_probability_plot
+from wc26.reporting.tables import champion_probability_table, metric_comparison_table, top_stage_probability_table
+from wc26.simulation.monte_carlo import simulate_tournament
+from wc26.simulation.posterior import (
+    build_posterior_knockout_rate_model,
+    ensure_fixture_ids,
+    posterior_simulation_consistency_note,
+    simulate_tournament_from_posterior_draws,
+)
+from wc26.simulation.rules_2026 import NUM_TEAMS, create_round_robin_group_fixtures, group_labels
+from wc26.utils.artifacts import write_csv_artifact
+from wc26.utils.parsing import parse_bool
+from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
+
+
+def _section(config: dict[str, Any], name: str) -> dict[str, Any]:
+    return dict(config.get(name, {}))
+
+
+def _enabled(config: dict[str, Any], name: str) -> bool:
+    return parse_bool(_section(_section(config, "models"), name).get("enabled", False))
+
+
+def _report_dirs(config: dict[str, Any]) -> tuple[Path, Path, Path]:
+    outputs = _section(config, "outputs")
+    data_out = ROOT / str(outputs.get("data_dir", "data/processed"))
+    table_out = ROOT / str(outputs.get("reports_tables_dir", "reports/tables"))
+    figure_out = ROOT / str(outputs.get("reports_figures_dir", "reports/figures"))
+    data_out.mkdir(parents=True, exist_ok=True)
+    table_out.mkdir(parents=True, exist_ok=True)
+    figure_out.mkdir(parents=True, exist_ok=True)
+    return data_out, table_out, figure_out
+
+
+def _artifact_overwrite(config: dict[str, Any]) -> bool:
+    return parse_bool(_section(config, "artifacts").get("overwrite", True))
+
+
+def _cutoff_dates(config: dict[str, Any]) -> list[str]:
+    raw = _section(config, "evaluation").get("cutoff_dates", [])
+    if isinstance(raw, str):
+        return [raw]
+    return [str(value) for value in raw]
+
+
+def _model_labels(model_cfg: dict[str, Any], fallback: str) -> tuple[str, str]:
+    model_name = str(model_cfg.get("model_name", fallback))
+    model_variant = str(model_cfg.get("model_variant", model_name))
+    return model_name, model_variant
+
+
+def _tag_result(result: dict[str, pd.DataFrame], model_name: str, model_variant: str) -> dict[str, pd.DataFrame]:
+    tagged = {key: value.copy() for key, value in result.items()}
+    for frame in tagged.values():
+        frame["model_name"] = model_name
+        frame["model_variant"] = model_variant
+    return tagged
+
+
+def _run_backtest(matches: pd.DataFrame, factory: Any, cutoffs: list[str], model_name: str, model_variant: str) -> dict[str, pd.DataFrame]:
+    return _tag_result(run_chronological_backtest(matches, factory, cutoffs), model_name, model_variant)
+
+
+def _predict_fixture_rows(model: Any, fixtures: pd.DataFrame, model_name: str, model_variant: str) -> pd.DataFrame:
+    if hasattr(model, "predict_fixture_rows"):
+        out = model.predict_fixture_rows(fixtures).copy()
+    else:
+        rows: list[dict[str, Any]] = []
+        for row in fixtures.itertuples(index=False):
+            context = pd.Series(row._asdict())
+            neutral_site = parse_bool(context.get("neutral_site", True))
+            lambda_a, lambda_b = model.predict_score_rates(
+                str(context["team_a"]),
+                str(context["team_b"]),
+                neutral_site=neutral_site,
+                context=context,
+            )
+            probs = model.predict_match_outcome_probs(
+                str(context["team_a"]),
+                str(context["team_b"]),
+                neutral_site=neutral_site,
+                context=context,
+            )
+            rows.append(
+                {
+                    "fixture_id": context.get("fixture_id"),
+                    "date": context.get("date"),
+                    "stage": context.get("stage"),
+                    "group": context.get("group"),
+                    "team_a": context["team_a"],
+                    "team_b": context["team_b"],
+                    "neutral_site": neutral_site,
+                    "lambda_a": lambda_a,
+                    "lambda_b": lambda_b,
+                    "p_team_a_win": probs["team_a_win"],
+                    "p_draw": probs["draw"],
+                    "p_team_b_win": probs["team_b_win"],
+                }
+            )
+        out = pd.DataFrame(rows)
+    out["model_name"] = model_name
+    out["model_variant"] = model_variant
+    return out
+
+
+def _placeholder_fixtures(matches: pd.DataFrame) -> pd.DataFrame:
+    teams = sorted(set(matches["team_a"].astype(str)).union(set(matches["team_b"].astype(str))))
+    extra_needed = max(0, NUM_TEAMS - len(teams))
+    teams.extend([f"Placeholder_{idx:02d}" for idx in range(1, extra_needed + 1)])
+    groups = {label: teams[i * 4 : (i + 1) * 4] for i, label in enumerate(group_labels())}
+    fixtures = create_round_robin_group_fixtures(groups)
+    fixtures["neutral_site"] = True
+    return ensure_fixture_ids(fixtures)
+
+
+def _load_fixtures(config: dict[str, Any], matches: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    inputs = _section(config, "inputs")
+    fixture_path = ROOT / str(inputs.get("fixture_prediction_input", "data/processed/fixture_prediction_input.csv"))
+    notes: list[str] = []
+    if fixture_path.exists():
+        fixtures = load_csv_frame(fixture_path)
+        if "date" in fixtures.columns:
+            fixtures["date"] = pd.to_datetime(fixtures["date"])
+        return ensure_fixture_ids(fixtures), notes
+    if parse_bool(inputs.get("allow_placeholder_fixtures", False)):
+        notes.append("fixture_prediction_input missing; used deterministic placeholder group fixtures")
+        return _placeholder_fixtures(matches), notes
+    raise FileNotFoundError(f"Missing fixture prediction input: {fixture_path}")
+
+
+def _write(df: pd.DataFrame, path: Path, artifact_type: str, config_path: str, params: dict[str, Any], overwrite: bool) -> None:
+    write_csv_artifact(df, path, artifact_type=artifact_type, config_path=config_path, params=params, overwrite=overwrite)
+
+
+def _maybe_bayesian_static(
+    config: dict[str, Any],
+    matches: pd.DataFrame,
+    fixtures: pd.DataFrame,
+    cutoffs: list[str],
+    notes: list[str],
+) -> tuple[dict[str, pd.DataFrame] | None, pd.DataFrame | None]:
+    model_cfg = _section(_section(config, "models"), "bayesian_static")
+    if not parse_bool(model_cfg.get("enabled", False)):
+        return None, None
+    try:
+        from wc26.models.bayesian_static import BayesianStaticPoissonModel
+    except ImportError as exc:
+        if parse_bool(model_cfg.get("require_bayesian", False)):
+            raise
+        notes.append(f"skipped static Bayesian: {exc}")
+        return None, None
+    model_name, model_variant = _model_labels(model_cfg, "bayesian_static_poisson")
+    params = {
+        "draws": int(model_cfg.get("draws", 10)),
+        "tune": int(model_cfg.get("tune", 10)),
+        "chains": int(model_cfg.get("chains", 1)),
+        "target_accept": float(model_cfg.get("target_accept", 0.9)),
+        "random_seed": int(_section(config, "simulation").get("random_seed", 42)),
+    }
+    result = _run_backtest(matches, lambda: BayesianStaticPoissonModel(**params), cutoffs, model_name, model_variant)
+    model = BayesianStaticPoissonModel(**params).fit(matches)
+    posterior_draws = model.sample_score_rates(
+        fixtures,
+        n_draws=int(_section(config, "posterior").get("draws", 10)),
+        random_seed=params["random_seed"],
+    )
+    posterior_draws["model_name"] = model_name
+    posterior_draws["model_variant"] = model_variant
+    return result, posterior_draws
+
+
+def _maybe_bayesian_dynamic(
+    config: dict[str, Any],
+    matches: pd.DataFrame,
+    fixtures: pd.DataFrame,
+    cutoffs: list[str],
+    notes: list[str],
+) -> tuple[dict[str, pd.DataFrame] | None, pd.DataFrame | None]:
+    model_cfg = _section(_section(config, "models"), "bayesian_dynamic")
+    if not parse_bool(model_cfg.get("enabled", False)):
+        return None, None
+    try:
+        from scripts.fit_bayesian_dynamic import _model_params
+        from wc26.models.bayesian_dynamic import DynamicBayesianTeamModel
+    except ImportError as exc:
+        if parse_bool(model_cfg.get("require_bayesian", False)):
+            raise
+        notes.append(f"skipped dynamic Bayesian: {exc}")
+        return None, None
+    dynamic_cfg_path = ROOT / str(model_cfg.get("config", "configs/bayesian_dynamic.yaml"))
+    dynamic_cfg = load_yaml_config(dynamic_cfg_path)
+    args = argparse.Namespace(draws=None, tune=None, chains=None, target_accept=None, seed=None)
+    params = _model_params(args, _section(dynamic_cfg, "bayesian_dynamic"))
+    model_name, model_variant = _model_labels(model_cfg, "dynamic_bayesian_team_model")
+    result = _run_backtest(matches, lambda: DynamicBayesianTeamModel(**params), cutoffs, model_name, model_variant)
+    model = DynamicBayesianTeamModel(**params).fit(matches)
+    posterior_draws = model.sample_score_rates(
+        fixtures,
+        n_draws=int(_section(config, "posterior").get("draws", 10)),
+        random_seed=int(params["random_seed"]),
+    )
+    posterior_draws["model_name"] = model_name
+    posterior_draws["model_variant"] = model_variant
+    return result, posterior_draws
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """Build the final pipeline CLI parser."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default=str(ROOT / "configs" / "final_pipeline.yaml"))
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Run the final Sprint 5 pipeline."""
+    args = build_parser().parse_args(argv)
+
+    def _run() -> None:
+        config = load_yaml_config(args.config)
+        data_out, table_out, figure_out = _report_dirs(config)
+        overwrite = _artifact_overwrite(config)
+        cutoffs = _cutoff_dates(config)
+        if not cutoffs:
+            raise ValueError("final_pipeline.yaml must define at least one evaluation cutoff date")
+        inputs = _section(config, "inputs")
+        matches_path = ROOT / str(inputs.get("match_features", "data/processed/match_features.csv"))
+        matches = load_csv_frame(matches_path, parse_dates=["date"])
+        fixtures, notes = _load_fixtures(config, matches)
+
+        metrics_by_model: dict[str, pd.DataFrame] = {}
+        predictions_by_model: dict[str, pd.DataFrame] = {}
+        fixture_predictions: list[pd.DataFrame] = []
+        simulation_model: Any | None = None
+        posterior_draws_for_sim: pd.DataFrame | None = None
+
+        models_cfg = _section(config, "models")
+        if _enabled(config, "baseline_poisson"):
+            model_cfg = _section(models_cfg, "baseline_poisson")
+            model_name, model_variant = _model_labels(model_cfg, "baseline_poisson")
+            result = _run_backtest(matches, BaselinePoissonModel, cutoffs, model_name, model_variant)
+            metrics_by_model[model_variant] = result["metrics"]
+            predictions_by_model[model_variant] = result["predictions"]
+            model = BaselinePoissonModel().fit(matches)
+            fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
+            simulation_model = model
+
+        if _enabled(config, "feature_baseline"):
+            model_cfg = _section(models_cfg, "feature_baseline")
+            model_name, model_variant = _model_labels(model_cfg, "feature_aware_baseline_v2")
+            result = _run_backtest(matches, FeatureAwareBaselineModel, cutoffs, model_name, model_variant)
+            metrics_by_model[model_variant] = result["metrics"]
+            predictions_by_model[model_variant] = result["predictions"]
+            model = FeatureAwareBaselineModel().fit(matches)
+            fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
+            simulation_model = model
+
+        static_result, static_draws = _maybe_bayesian_static(config, matches, fixtures, cutoffs, notes)
+        if static_result is not None:
+            metrics_by_model["static_bayesian"] = static_result["metrics"]
+            predictions_by_model["static_bayesian"] = static_result["predictions"]
+            posterior_draws_for_sim = static_draws
+
+        dynamic_result, dynamic_draws = _maybe_bayesian_dynamic(config, matches, fixtures, cutoffs, notes)
+        if dynamic_result is not None:
+            metrics_by_model["dynamic_bayesian"] = dynamic_result["metrics"]
+            predictions_by_model["dynamic_bayesian"] = dynamic_result["predictions"]
+            posterior_draws_for_sim = dynamic_draws
+
+        comparison = build_model_comparison_table(metrics_by_model, predictions_by_model)
+        metrics_path = data_out / "final_model_comparison_metrics.csv"
+        predictions_path = data_out / "final_model_comparison_predictions.csv"
+        fixture_predictions_path = data_out / "final_fixture_predictions.csv"
+        _write(comparison["summary"], metrics_path, "final_model_comparison_metrics", args.config, {}, overwrite)
+        _write(comparison["predictions"], predictions_path, "final_model_comparison_predictions", args.config, {}, overwrite)
+        if fixture_predictions:
+            _write(
+                pd.concat(fixture_predictions, ignore_index=True),
+                fixture_predictions_path,
+                "final_fixture_predictions",
+                args.config,
+                {},
+                overwrite,
+            )
+
+        sim_cfg = _section(config, "simulation")
+        n_sims = int(sim_cfg.get("n_sims", 20))
+        random_seed = int(sim_cfg.get("random_seed", 42))
+        if posterior_draws_for_sim is not None:
+            clean_draws = posterior_draws_for_sim[["fixture_id", "draw_id", "lambda_a", "lambda_b"]]
+            knockout_model = build_posterior_knockout_rate_model(fixtures, clean_draws)
+            sim_result = simulate_tournament_from_posterior_draws(
+                fixtures,
+                clean_draws,
+                n_sims=n_sims,
+                rng_seed=random_seed,
+                model=knockout_model,
+            )
+            notes.append(posterior_simulation_consistency_note())
+        else:
+            if simulation_model is None:
+                raise ValueError("No enabled model is available for final simulation")
+            sim_fixtures = _predict_fixture_rows(simulation_model, fixtures, "final_simulation_model", "final")
+            sim_result = simulate_tournament(sim_fixtures, n_sims=n_sims, rng_seed=random_seed, model=simulation_model)
+
+        full_tournament = bool(sim_result.get("last_result", sim_result).get("last_knockout_results") is not None)
+        diagnostics = final_pipeline_diagnostic_summary(
+            predictions=comparison["predictions"],
+            stage_rates=sim_result["stage_rates"],
+            champion_rates=sim_result["champion_rates"],
+            full_tournament=full_tournament,
+            notes=notes,
+        )
+        stage_path = data_out / "final_stage_rates.csv"
+        champion_path = data_out / "final_champion_rates.csv"
+        diagnostics_path = data_out / "final_simulation_diagnostics.csv"
+        params = {"n_sims": n_sims, "random_seed": random_seed}
+        _write(sim_result["stage_rates"], stage_path, "final_stage_rates", args.config, params, overwrite)
+        _write(sim_result["champion_rates"], champion_path, "final_champion_rates", args.config, params, overwrite)
+        _write(diagnostics, diagnostics_path, "final_simulation_diagnostics", args.config, params, overwrite)
+
+        champion_table = champion_probability_table(sim_result["champion_rates"])
+        stage_table = top_stage_probability_table(sim_result["stage_rates"], stage_col="reach_final_rate")
+        metrics_table = metric_comparison_table(comparison["summary"])
+        champion_table.to_csv(table_out / "champion_probability_table.csv", index=False)
+        stage_table.to_csv(table_out / "stage_probability_table.csv", index=False)
+        metrics_table.to_csv(table_out / "model_comparison_table.csv", index=False)
+        diagnostics.to_csv(table_out / "diagnostics_table.csv", index=False)
+
+        champion_probability_bar_plot(sim_result["champion_rates"], figure_out / "champion_probability_bar.png")
+        stage_probability_plot(sim_result["stage_rates"], figure_out / "stage_probability_bar.png")
+        if not comparison["predictions"].empty:
+            calibration = calibration_bins(comparison["predictions"], outcome="team_a_win", n_bins=5)
+            calibration.to_csv(table_out / "calibration_table.csv", index=False)
+            calibration_plot(calibration, figure_out / "calibration_team_a_win.png")
+
+        print(f"wrote final comparison metrics to {metrics_path.resolve()}")
+        print(f"wrote final champion rates to {champion_path.resolve()}")
+        if notes:
+            print("notes: " + " | ".join(notes))
+
+    run_script("wc26.final_pipeline", _run)
+
+
+if __name__ == "__main__":
+    main()

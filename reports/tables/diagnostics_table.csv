@@ -1,0 +1,2 @@
+full_tournament,notes,prediction_rows,probability_sums_valid,stage_rows,monotonic_stage_rates,champion_rows,champion_rate_sum
+True,fixture_prediction_input missing; used deterministic placeholder group fixtures,8,True,48,True,48,1.0000000000000002
