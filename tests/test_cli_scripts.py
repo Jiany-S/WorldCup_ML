@@ -17,6 +17,7 @@ from scripts import (
     run_simulation,
     simulate_bayesian_dynamic,
     simulate_bayesian_static,
+    validate_final_inputs,
 )
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config
 
@@ -45,6 +46,15 @@ def test_run_simulation_parser_accepts_numeric_overrides() -> None:
 def test_run_final_pipeline_parser_accepts_config_override() -> None:
     args = run_final_pipeline.build_parser().parse_args(["--config", "final.yaml"])
     assert args.config == "final.yaml"
+
+
+def test_validate_final_inputs_parser_accepts_overrides() -> None:
+    args = validate_final_inputs.build_parser().parse_args(
+        ["--config", "final.yaml", "--matches", "matches.csv", "--fixtures", "fixtures.csv"]
+    )
+    assert args.config == "final.yaml"
+    assert args.matches == "matches.csv"
+    assert args.fixtures == "fixtures.csv"
 
 
 def test_bayesian_static_fit_parser_accepts_smoke_overrides() -> None:

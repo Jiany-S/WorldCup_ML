@@ -10,7 +10,7 @@ outputs:
   reports_tables_dir: reports/tables
   reports_figures_dir: reports/figures
 reporting:
-  generate_plots: true
+  generate_plots: false
 models:
   baseline_poisson:
     enabled: true

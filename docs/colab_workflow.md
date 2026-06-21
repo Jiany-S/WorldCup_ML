@@ -103,13 +103,14 @@ Outputs are written to:
 - `reports/tables/`
 - `reports/figures/`
 
-Smoke mode may use placeholder fixtures and does not require Bayesian dependencies.
+Smoke mode may use placeholder fixtures, has plots disabled, and does not require Bayesian dependencies or matplotlib.
 
 For credible report runs, provide `data/processed/fixture_prediction_input.csv` and install optional dependencies:
 
 ```bash
 pip install -r requirements-report.txt
 pip install -r requirements-bayes.txt
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
 ```
 

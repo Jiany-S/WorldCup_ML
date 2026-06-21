@@ -29,6 +29,9 @@
    ```
 3. Provide `data/processed/fixture_prediction_input.csv` for real final outputs.
 4. Use placeholder fixtures only for smoke testing. `configs/final_pipeline_report.yaml` disables placeholder fallback.
+5. Use templates only as column guides:
+   - `data/templates/fixture_prediction_input_template.csv`
+   - `data/templates/match_features_minimum_template.csv`
 
 ## Testing
 
@@ -54,6 +57,8 @@ pip install -e .
 python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
 ```
 
+Smoke mode has plots disabled and Bayesian variants disabled. It can run with only `requirements.txt`.
+
 Report run:
 
 ```bash
@@ -61,6 +66,7 @@ pip install -r requirements.txt
 pip install -r requirements-report.txt
 pip install -r requirements-bayes.txt
 pip install -e .
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
 ```
 

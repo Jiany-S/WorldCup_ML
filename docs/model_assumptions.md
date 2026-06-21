@@ -43,4 +43,6 @@
 - Bayesian models are optional MVPs and need stronger data/calibration for final claims.
 - Placeholder fixtures are only for smoke testing.
 - Credible final predictions require real fixture inputs; the report config disables placeholder fallback.
+- Smoke configs have plots disabled and do not require `matplotlib`.
 - Report figures require optional `matplotlib` via `requirements-report.txt`.
+- `scripts/validate_final_inputs.py` checks report-mode fixture and match-feature inputs before expensive model runs.

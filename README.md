@@ -123,6 +123,7 @@ pip install -r requirements.txt
 pip install -r requirements-report.txt
 pip install -r requirements-bayes.txt
 pip install -e .
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
 ```
 
@@ -138,7 +139,14 @@ Core outputs:
 - `reports/tables/`
 - `reports/figures/`
 
-Final report figures require `matplotlib` from `requirements-report.txt`. Set `reporting.generate_plots: false` in a final pipeline config to write tables without figures.
+Smoke configs set `reporting.generate_plots: false`, so they run with only `requirements.txt`. Final report figures require `matplotlib` from `requirements-report.txt`. Set `reporting.generate_plots: false` in a final pipeline config to write tables without figures.
+
+Input templates are provided as starting points only:
+
+- `data/templates/fixture_prediction_input_template.csv`
+- `data/templates/match_features_minimum_template.csv`
+
+Do not use template/example fixture rows for report predictions.
 
 Optional Bayesian variants remain disabled by default in smoke configs. `configs/final_pipeline_report.yaml` enables the dynamic Bayesian model with `require_bayesian: true`, so missing PyMC/ArviZ fails clearly with instructions to install `requirements-bayes.txt`. `configs/bayesian_dynamic_report.yaml` contains report-oriented settings that should be increased further if runtime allows.
 
@@ -155,6 +163,7 @@ Optional Bayesian variants remain disabled by default in smoke configs. `configs
 - `python scripts/predict_bayesian_dynamic.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --posterior-draws 20`
 - `python scripts/evaluate_bayesian_dynamic.py --cutoff-date 2025-06-01 --draws 20 --tune 20 --chains 1`
 - `python scripts/simulate_bayesian_dynamic.py --fixtures data/processed/fixture_prediction_input.csv --posterior-draws data/processed/bayesian_dynamic_posterior_draws.csv --n-sims 100`
+- `python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml`
 - `python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml`
 - `python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml`
 

@@ -23,6 +23,13 @@ The final pipeline expects:
 
 If fixture inputs are missing and `allow_placeholder_fixtures: true`, the final pipeline uses deterministic placeholder group fixtures for smoke testing. Credible final predictions require a real `data/processed/fixture_prediction_input.csv` with teams or seed slots, groups, fixture IDs or enough fields to generate them, and neutral-site context. `configs/final_pipeline_report.yaml` disables placeholder fixtures and fails clearly when fixture inputs are missing.
 
+Input templates live under `data/templates/`:
+
+- `fixture_prediction_input_template.csv`
+- `match_features_minimum_template.csv`
+
+These templates are examples only. Do not use template/example fixture rows for report predictions.
+
 ## Feature Pipeline
 
 Historical match features include:
@@ -73,4 +80,10 @@ For generated knockout matchups, posterior simulations use pair-specific posteri
 
 ## Reporting Dependencies
 
-Report tables require only the default dependencies. Report figures require `matplotlib` from `requirements-report.txt`. Set `reporting.generate_plots: false` to skip figure generation while still writing tables.
+Smoke configs set `reporting.generate_plots: false`, so smoke runs require only the default dependencies. Report tables require only the default dependencies. Report figures require `matplotlib` from `requirements-report.txt`. Set `reporting.generate_plots: false` to skip figure generation while still writing tables.
+
+Before report runs, validate inputs:
+
+```bash
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
+```

@@ -23,6 +23,7 @@ def test_final_pipeline_default_config_is_smoke_safe() -> None:
     assert cfg["models"]["feature_baseline"]["enabled"] is True
     assert cfg["models"]["bayesian_static"]["require_bayesian"] is False
     assert cfg["models"]["bayesian_dynamic"]["require_bayesian"] is False
+    assert cfg["reporting"]["generate_plots"] is False
     assert int(cfg["simulation"]["n_sims"]) <= 50
 
 
@@ -31,6 +32,7 @@ def test_final_pipeline_smoke_config_allows_placeholder_fixtures() -> None:
 
     assert cfg["inputs"]["allow_placeholder_fixtures"] is True
     assert cfg["models"]["bayesian_dynamic"]["enabled"] is False
+    assert cfg["reporting"]["generate_plots"] is False
 
 
 def test_final_pipeline_report_config_disables_placeholder_and_requires_bayes() -> None:
@@ -40,6 +42,7 @@ def test_final_pipeline_report_config_disables_placeholder_and_requires_bayes() 
     assert cfg["models"]["bayesian_dynamic"]["enabled"] is True
     assert cfg["models"]["bayesian_dynamic"]["require_bayesian"] is True
     assert cfg["models"]["bayesian_dynamic"]["config"] == "configs/bayesian_dynamic_report.yaml"
+    assert cfg["reporting"]["generate_plots"] is True
 
 
 def test_required_bayesian_dependency_check_fails_clearly(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,0 +1,4 @@
+fixture_id,match_no,date,stage,group,team_a,team_b,neutral_site,venue
+example_group_a_match_1,1,2026-06-11,group,A,A1,A2,true,Example Venue A
+example_group_a_match_2,2,2026-06-12,group,A,A3,A4,true,Example Venue B
+example_round_of_32_seed,73,2026-06-28,round_of_32,,Winner Group A,Third Place Example,true,Example Knockout Venue

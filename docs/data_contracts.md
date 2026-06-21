@@ -323,6 +323,10 @@ Expected path:
 
 - `data/processed/fixture_prediction_input.csv`
 
+Template path:
+
+- `data/templates/fixture_prediction_input_template.csv`
+
 Expected columns:
 
 - `fixture_id`: stable fixture identifier.
@@ -335,6 +339,44 @@ Expected columns:
 - `neutral_site`: boolean context flag.
 - `venue`: optional venue.
 - Team-state and rating feature columns needed by the selected model.
+
+Final/report rules:
+
+- Report mode requires a real `data/processed/fixture_prediction_input.csv`.
+- Placeholder/template rows are only for smoke testing and must not be used for final claims.
+- Group-stage rows must include non-missing `group`.
+- Missing `fixture_id` can be generated deterministically when enough fixture fields are present.
+- Missing `neutral_site` can default to `true`.
+- Validate report inputs with `python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml`.
+
+### `match_features_minimum_template`
+
+Purpose: a minimal column guide for externally prepared match features.
+
+Template path:
+
+- `data/templates/match_features_minimum_template.csv`
+
+Minimum required columns:
+
+- `date`
+- `team_a`
+- `team_b`
+- `goals_a`
+- `goals_b`
+- `neutral_site`
+
+Supported optional model columns:
+
+- `rating_diff`
+- `rolling_goals_for_a`
+- `rolling_goals_for_b`
+- `rolling_goals_against_a`
+- `rolling_goals_against_b`
+- `opp_adjusted_attack_a`
+- `opp_adjusted_attack_b`
+- `opp_adjusted_defense_a`
+- `opp_adjusted_defense_b`
 
 ### `model_predictions`
 

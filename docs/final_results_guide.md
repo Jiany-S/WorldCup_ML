@@ -54,14 +54,21 @@ When using sample or placeholder data, describe results as workflow validation, 
 Smoke mode:
 
 ```bash
+pip install -r requirements.txt
+pip install -e .
 python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
 ```
 
-Smoke mode may use placeholder fixtures and has Bayesian variants disabled by default.
+Smoke mode may use placeholder fixtures, has plots disabled, and has Bayesian variants disabled by default.
 
 Report mode:
 
 ```bash
+pip install -r requirements.txt
+pip install -r requirements-report.txt
+pip install -r requirements-bayes.txt
+pip install -e .
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
 ```
 
