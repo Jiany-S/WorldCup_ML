@@ -26,13 +26,24 @@ If fixture inputs are missing and `allow_placeholder_fixtures: true`, the final 
 The real-data match workflow is:
 
 ```bash
-python scripts/ingest_international_results.py --input data/raw/international_results.csv --output data/interim/matches_canonical.csv
+python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01
+python scripts/ingest_openfootball_worldcups.py --raw-dir data/raw/openfootball_worldcup --output data/interim/world_cup_matches.csv --allow-missing
 python scripts/build_features.py --input data/interim/matches_canonical.csv --output data/processed/match_features.csv
-python scripts/summarize_match_features.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv
+python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv
 python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
 ```
 
-The raw historical CSV should contain free international results columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`. The fixture CSV is curated static project data. Real prediction quality depends on whether every 2026 fixture team has enough historical coverage; missing teams reported by the summary script should be reviewed before final runs.
+The raw historical CSV should contain free international results columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`. The fixture CSV is curated static project data. Real prediction quality depends on whether every 2026 fixture team has enough historical coverage; missing teams reported by the coverage script should be reviewed before final runs.
+
+Optional player enrichment is separate and coverage-gated:
+
+```bash
+python scripts/validate_player_data.py --squads data/raw/squads/worldcup_2026_squads.csv --season-stats data/interim/player_season_stats.csv --international-stats data/interim/player_international_stats.csv --coverage-output data/processed/data_coverage_report.csv
+python scripts/build_player_feature_aggregates.py --squads data/raw/squads/worldcup_2026_squads.csv --season-stats data/interim/player_season_stats.csv --international-stats data/interim/player_international_stats.csv --output data/processed/player_feature_aggregates.csv --coverage-output data/processed/data_coverage_report.csv
+python scripts/merge_player_features.py --matches data/processed/match_features.csv --player-aggregates data/processed/player_feature_aggregates.csv --output data/processed/match_features_player_enriched.csv
+```
+
+Player features must not be used for final claims unless `data_coverage_report.csv` shows acceptable squad/stat coverage. Missing xG/xA, UCL, or UEL data should remain explicit and optional.
 
 Input templates live under `data/templates/`:
 

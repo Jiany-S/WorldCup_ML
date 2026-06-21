@@ -9,7 +9,19 @@ from wc26.utils.ids import canonical_match_id
 
 
 BASE_COLUMNS = ["team_a", "team_b", "date", "competition", "goals_a", "goals_b"]
-OPTIONAL_CONTEXT_COLUMNS = ["match_id", "neutral_site", "venue", "stage", "source", "source_match_id", "xg_a", "xg_b"]
+OPTIONAL_CONTEXT_COLUMNS = [
+    "match_id",
+    "tournament",
+    "city",
+    "country",
+    "neutral_site",
+    "venue",
+    "stage",
+    "source",
+    "source_match_id",
+    "xg_a",
+    "xg_b",
+]
 
 
 def build_match_features(matches: pd.DataFrame, rolling_window: int = 5) -> pd.DataFrame:

@@ -204,7 +204,7 @@ Purpose: free historical international match results used to build real report-m
 
 Expected raw path:
 
-- `data/raw/international_results.csv`
+- `data/raw/international_results/results.csv`
 
 Supported input columns:
 
@@ -227,8 +227,9 @@ Normalization rules:
 - `tournament` maps to `competition`; missing tournament falls back to `International`.
 - `neutral` maps to `neutral_site`; if the column is missing, `neutral_site` defaults to `false`.
 - Rows with missing dates, teams, or scores are dropped before canonical schema validation.
-- Common aliases such as `USA`, `Korea Republic`, and `IR Iran` are normalized to project-style team names.
-- Build with `python scripts/ingest_international_results.py --input data/raw/international_results.csv --output data/interim/matches_canonical.csv`.
+- Common aliases such as `USA`, `Korea Republic`, `IR Iran`, `Türkiye`, `Côte d'Ivoire`, and `DR Congo` are normalized to project-style team names.
+- Default command filters to the past 10 years from `2016-01-01`; use `--include-all-history` to keep every row.
+- Build with `python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01`.
 
 ### `canonical_matches`
 
@@ -243,6 +244,9 @@ Expected columns:
 - `match_id`: stable internal match identifier.
 - `date`: match date.
 - `competition`: competition or tournament name.
+- `tournament`: source tournament name; usually same as `competition` for international results.
+- `city`: optional city text from the raw source.
+- `country`: optional country text from the raw source.
 - `stage`: optional stage or round label.
 - `team_a`: canonical first team.
 - `team_b`: canonical second team.
@@ -252,6 +256,34 @@ Expected columns:
 - `venue`: optional venue or stadium name.
 - `source`: optional loader/source identifier.
 - `source_match_id`: optional source-system match identifier.
+
+### `world_cup_matches`
+
+Purpose: normalized past completed FIFA World Cup fixture/result context from local OpenFootball snapshots.
+
+Expected path:
+
+- `data/interim/world_cup_matches.csv`
+
+Expected columns:
+
+- `tournament_year`: World Cup year.
+- `date`: match date.
+- `stage`: group, round of 16, quarter-final, semi-final, third-place, final, or source stage label.
+- `group`: group label for group-stage matches, otherwise missing.
+- `team_a`: canonical first team.
+- `team_b`: canonical second team.
+- `goals_a`: team A goals.
+- `goals_b`: team B goals.
+- `neutral_site`: boolean context flag, defaulting to `true`.
+- `source`: loader/source identifier.
+- `source_match_id`: deterministic source match identifier.
+
+Rules:
+
+- The target completed tournaments are 1986, 1990, 1994, 1998, 2002, 2006, 2010, 2014, 2018, and 2022.
+- The ingester reads local files only and does not download data.
+- A normalized fallback CSV at `data/raw/openfootball_worldcup/world_cup_matches_raw.csv` is supported for reproducible tests and manual snapshots.
 
 ### `team_match_long`
 
@@ -346,6 +378,163 @@ Expected columns:
 - `opp_adjusted_defense`: opponent-adjusted defense proxy.
 - `rating`: optional latest rating as of the cutoff.
 - `rating_rank`: optional latest ranking as of the cutoff.
+
+### `player_squads`
+
+Purpose: optional current squad lists for player-enriched features.
+
+Expected path:
+
+- `data/interim/player_squads.csv` or curated raw `data/raw/squads/worldcup_2026_squads.csv`
+
+Required columns:
+
+- `as_of_date`
+- `team`
+- `player_name`
+- `position`
+- `club`
+- `league`
+- `source`
+
+Optional columns:
+
+- `tournament_year`
+- `date_of_birth`
+- `age`
+- `player_id`
+- `fifa_id`
+- `fbref_id`
+- `understat_id`
+- `sportmonks_id`
+- `football_data_id`
+- `footystats_id`
+- `wikidata_id`
+
+### `player_season_stats`
+
+Purpose: optional player club-season production and xG/xA fields where available.
+
+Expected path:
+
+- `data/interim/player_season_stats.csv`
+
+Required columns:
+
+- `player_name`
+- `season`
+- `club`
+- `league`
+- `competition`
+- `minutes`
+- `goals`
+- `assists`
+- `source`
+
+Optional columns:
+
+- `player_id`
+- `shots`
+- `shots_on_target`
+- `xg`
+- `np_xg`
+- `xa`
+- `key_passes`
+- `xg_chain`
+- `xg_buildup`
+- `progressive_passes`
+- `progressive_carries`
+- `tackles`
+- `interceptions`
+- `ucl_minutes`
+- `uel_minutes`
+- `provider_stat_namespace`
+
+### `player_international_stats`
+
+Purpose: optional player international participation aggregates.
+
+Expected path:
+
+- `data/interim/player_international_stats.csv`
+
+Required columns:
+
+- `player_name`
+- `team`
+- `competition`
+- `tournament_year`
+- `matches`
+- `starts`
+- `minutes`
+- `goals`
+- `assists`
+- `source`
+
+Optional columns:
+
+- `xg`
+- `xa`
+- `cards`
+- `penalties`
+- `provider_stat_namespace`
+
+### `player_feature_aggregates`
+
+Purpose: optional team-level features derived from local player/squad/stat files.
+
+Expected path:
+
+- `data/processed/player_feature_aggregates.csv`
+
+Required columns:
+
+- `team`
+- `as_of_date`
+- `squad_size`
+- `avg_player_minutes_last_5_seasons`
+- `total_goals_last_5_seasons`
+- `total_assists_last_5_seasons`
+- `missing_player_stats_rate`
+- `source_coverage_score`
+
+Optional columns:
+
+- `total_xg_last_5_seasons`
+- `total_np_xg_last_5_seasons`
+- `total_xa_last_5_seasons`
+- `ucl_minutes_last_5_seasons`
+- `uel_minutes_last_5_seasons`
+- `top5_league_minutes_last_5_seasons`
+- `avg_player_age`
+- `club_league_strength_index`
+- `provider_mix`
+
+### `data_coverage_report`
+
+Purpose: explicit missing-data report for match history, fixture-team coverage, and optional player features.
+
+Expected path:
+
+- `data/processed/data_coverage_report.csv`
+
+Required columns:
+
+- `entity_type`
+- `entity_name`
+- `source`
+- `expected_fields`
+- `present_fields`
+- `missing_fields`
+- `coverage_score`
+- `blocking_for_report`
+- `notes`
+
+Rules:
+
+- Player data is optional and must not silently enter models when coverage is weak.
+- Template/example player rows are invalid as final inputs.
+- Match-only final predictions remain valid when player data is absent, subject to match-history coverage.
 
 ### `fixture_prediction_input`
 

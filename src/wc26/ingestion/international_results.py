@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 from typing import Mapping
 
@@ -18,6 +19,9 @@ OUTPUT_COLUMNS = [
     "match_id",
     "date",
     "competition",
+    "tournament",
+    "city",
+    "country",
     "team_a",
     "team_b",
     "goals_a",
@@ -28,6 +32,13 @@ OUTPUT_COLUMNS = [
     "source",
     "source_match_id",
 ]
+
+
+def _clean_optional_text(value: object) -> str | None:
+    if pd.isna(value):
+        return None
+    text = str(value).strip()
+    return text or None
 
 
 def _venue_from_row(row: pd.Series) -> str | None:
@@ -45,11 +56,33 @@ def _parse_neutral(value: object) -> bool:
     return parse_bool(value)
 
 
+def _source_match_id(row: pd.Series, source: str) -> str:
+    existing = _clean_optional_text(row.get("source_match_id"))
+    if existing:
+        return existing
+    parts = [
+        source,
+        row.get("date"),
+        row.get("team_a"),
+        row.get("team_b"),
+        row.get("goals_a"),
+        row.get("goals_b"),
+        row.get("tournament"),
+        row.get("city"),
+        row.get("country"),
+    ]
+    digest = hashlib.sha1("|".join("" if pd.isna(part) else str(part) for part in parts).encode("utf-8")).hexdigest()[:16]
+    return f"{source}_{digest}"
+
+
 def normalize_international_results(
     raw: pd.DataFrame,
     *,
     alias_map: Mapping[str, str] | None = None,
     source: str = "international_results_csv",
+    start_date: str | None = None,
+    end_date: str | None = None,
+    include_all_history: bool = False,
 ) -> pd.DataFrame:
     """Normalize common international results columns into canonical match rows.
 
@@ -67,15 +100,24 @@ def normalize_international_results(
     working["team_b"] = working["away_team"]
 
     if "tournament" in working.columns:
-        working["competition"] = working["tournament"]
+        working["tournament"] = working["tournament"].map(_clean_optional_text)
+        working["competition"] = working["tournament"].fillna("International")
     elif "competition" not in working.columns:
+        working["tournament"] = "International"
         working["competition"] = "International"
+    else:
+        working["competition"] = working["competition"].map(_clean_optional_text).fillna("International")
+        working["tournament"] = working["competition"]
 
     if "neutral" in working.columns:
         working["neutral_site"] = working["neutral"].map(_parse_neutral)
     else:
         working["neutral_site"] = False
 
+    for col in ("city", "country"):
+        if col not in working.columns:
+            working[col] = None
+        working[col] = working[col].map(_clean_optional_text)
     working["venue"] = working.apply(_venue_from_row, axis=1)
     working["source"] = source
     if "source_match_id" not in working.columns:
@@ -92,6 +134,14 @@ def normalize_international_results(
     working["goals_a"] = working["goals_a"].astype(int)
     working["goals_b"] = working["goals_b"].astype(int)
     working = normalize_team_columns(working, columns=("team_a", "team_b"), alias_map=alias_map)
+    working["source_match_id"] = working.apply(lambda row: _source_match_id(row, source), axis=1)
+
+    if not include_all_history and start_date:
+        start = pd.to_datetime(start_date, errors="raise").date()
+        working = working[working["date"] >= start]
+    if end_date:
+        end = pd.to_datetime(end_date, errors="raise").date()
+        working = working[working["date"] <= end]
 
     validated_rows: list[dict[str, object]] = []
     for row in working.to_dict(orient="records"):
@@ -108,7 +158,11 @@ def normalize_international_results(
             source=row["source"],
             source_match_id=row["source_match_id"],
         )
-        validated_rows.append(record.model_dump())
+        record_dict = record.model_dump()
+        record_dict["tournament"] = row["tournament"]
+        record_dict["city"] = row["city"]
+        record_dict["country"] = row["country"]
+        validated_rows.append(record_dict)
 
     if not validated_rows:
         return pd.DataFrame(columns=OUTPUT_COLUMNS)
@@ -120,6 +174,16 @@ def load_international_results_csv(
     *,
     alias_map: Mapping[str, str] | None = None,
     source: str = "international_results_csv",
+    start_date: str | None = None,
+    end_date: str | None = None,
+    include_all_history: bool = False,
 ) -> pd.DataFrame:
     """Load and normalize a free historical international results CSV."""
-    return normalize_international_results(pd.read_csv(path), alias_map=alias_map, source=source)
+    return normalize_international_results(
+        pd.read_csv(path),
+        alias_map=alias_map,
+        source=source,
+        start_date=start_date,
+        end_date=end_date,
+        include_all_history=include_all_history,
+    )

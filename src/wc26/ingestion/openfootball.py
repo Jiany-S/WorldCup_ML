@@ -64,13 +64,24 @@ def load_openfootball_csv(
 
     canonical["date"] = pd.to_datetime(canonical["date"], errors="raise").dt.date
     canonical = normalize_team_columns(canonical, columns=("team_a", "team_b"), alias_map=alias_map)
+    if "tournament" not in canonical.columns:
+        canonical["tournament"] = canonical["competition"]
+    if "city" not in canonical.columns:
+        canonical["city"] = None
+    if "country" not in canonical.columns:
+        canonical["country"] = None
     canonical["source"] = source
     if "neutral_site" not in canonical.columns:
         canonical["neutral_site"] = True
 
     validated_rows = []
     for row in canonical.to_dict(orient="records"):
-        validated_rows.append(MatchRecord(**row).model_dump())
+        record = MatchRecord(**{key: value for key, value in row.items() if key not in {"tournament", "city", "country"}})
+        record_dict = record.model_dump()
+        record_dict["tournament"] = row["tournament"]
+        record_dict["city"] = row["city"]
+        record_dict["country"] = row["country"]
+        validated_rows.append(record_dict)
     out = pd.DataFrame(validated_rows)
 
     return out.sort_values("date").reset_index(drop=True)

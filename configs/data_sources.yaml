@@ -20,10 +20,148 @@ openfootball:
 
 international_results:
   enabled: true
-  format: csv
-  source_name: international_results_csv
-  path: data/raw/international_results.csv
-  note: "Free historical international results CSV for report-mode feature builds; expected columns include date, home_team, away_team, home_score, away_score, tournament, city, country, neutral."
+  source_name: martj42_international_results
+  access_method: local_csv
+  raw_dir: data/raw/international_results
+  results_file: results.csv
+  shootouts_file: shootouts.csv
+  goalscorers_file: goalscorers.csv
+  license_note: CC0-1.0 according to upstream repo
+  required_for:
+    - team_match_history
+
+openfootball_worldcup:
+  enabled: true
+  source_name: openfootball_worldcup
+  access_method: local_snapshot
+  raw_dir: data/raw/openfootball_worldcup
+  tournaments:
+    - 1986
+    - 1990
+    - 1994
+    - 1998
+    - 2002
+    - 2006
+    - 2010
+    - 2014
+    - 2018
+    - 2022
+  license_note: CC0-1.0 according to upstream repo
+  required_for:
+    - historical_world_cup_context
+
+fbref_soccerdata:
+  enabled: false
+  source_name: fbref_via_soccerdata
+  access_method: optional_scraper_cache
+  cache_dir: data/raw/soccerdata/fbref
+  optional: true
+  default_leagues:
+    - Big 5 European Leagues Combined
+  default_seasons:
+    - 2021
+    - 2022
+    - 2023
+    - 2024
+    - 2025
+  provides:
+    - player_season_stats
+    - player_match_stats
+    - lineups
+    - schedules
+    - events
+
+understat_soccerdata:
+  enabled: false
+  source_name: understat_via_soccerdata
+  access_method: optional_scraper_cache
+  cache_dir: data/raw/soccerdata/understat
+  optional: true
+  default_leagues:
+    - ENG-Premier League
+    - ESP-La Liga
+    - ITA-Serie A
+    - GER-Bundesliga
+    - FRA-Ligue 1
+  default_seasons:
+    - 2021
+    - 2022
+    - 2023
+    - 2024
+    - 2025
+  provides:
+    - player_xg
+    - player_np_xg
+    - player_xa
+    - shots
+    - key_passes
+    - xg_chain
+    - xg_buildup
+
+sportmonks:
+  enabled: false
+  source_name: sportmonks
+  access_method: api_cache
+  base_url: https://api.sportmonks.com/v3/football
+  token_env_var: SPORTMONKS_API_TOKEN
+  cache_dir: data/raw/sportmonks
+  optional: true
+  provides:
+    - players
+    - squads
+    - clubs
+    - leagues
+    - statistics
+    - xg_if_addon_available
+  notes:
+    - xG requires a Sportmonks add-on
+    - historical coverage must be checked before use
+
+football_data_org:
+  enabled: false
+  source_name: football_data_org
+  access_method: api_cache
+  base_url: https://api.football-data.org/v4
+  token_env_var: FOOTBALL_DATA_API_TOKEN
+  cache_dir: data/raw/football_data_org
+  optional: true
+  provides:
+    - competitions
+    - teams
+    - matches
+    - person_match_participation
+    - ucl_uel_wc_minutes_goals_assists_cards
+
+footystats:
+  enabled: false
+  source_name: footystats
+  access_method: api_cache
+  base_url: https://api.footystats.org
+  token_env_var: FOOTYSTATS_API_TOKEN
+  cache_dir: data/raw/footystats
+  optional: true
+  provides:
+    - broad_league_stats
+    - team_stats
+    - player_stats
+  notes:
+    - verify exact fields before using in model features
+
+manual_squads:
+  enabled: true
+  source_name: curated_manual_squads
+  access_method: csv
+  raw_path: data/raw/squads/worldcup_2026_squads.csv
+  optional: true
+  required_for:
+    - player_layer
+
+manual_player_aliases:
+  enabled: true
+  source_name: curated_player_aliases
+  access_method: csv
+  raw_path: data/raw/player_aliases.csv
+  optional: true
 
 statsbomb:
   enabled: false
@@ -69,6 +207,12 @@ team_aliases:
   United States of America: United States
   Korea Republic: South Korea
   IR Iran: Iran
+  Türkiye: Turkey
+  Turkiye: Turkey
+  Côte d'Ivoire: Ivory Coast
+  Cote d'Ivoire: Ivory Coast
+  Congo DR: Democratic Republic of the Congo
+  DR Congo: Democratic Republic of the Congo
 
 artifacts:
   overwrite: true

@@ -1,0 +1,3 @@
+as_of_date,team,player_name,position,club,league,source,tournament_year,date_of_birth,age,player_id,fifa_id,fbref_id,understat_id,sportmonks_id,football_data_id,footystats_id,wikidata_id
+2026-06-01,Example Team,Example Player One,Forward,Example Club,Example League,template,2026,2000-01-01,26,example_player_1,,,,,,,
+2026-06-01,Example Team,Example Player Two,Midfielder,Example Club,Example League,template,2026,1998-01-01,28,example_player_2,,,,,,,

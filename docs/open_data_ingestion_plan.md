@@ -1,0 +1,70 @@
+# Open Data Ingestion Plan
+
+## Required Sources
+
+Required team-level data is local-file based:
+
+- `martj42/international_results`: men’s international match results in `data/raw/international_results/`.
+- `openfootball/worldcup`: completed World Cup context in `data/raw/openfootball_worldcup/`.
+- Curated 2026 fixtures: `data/processed/fixture_prediction_input.csv`.
+
+The final prediction can run match-only when optional player data is absent. Match-only quality still depends on historical coverage for all 2026 teams.
+
+## Optional Player Sources
+
+Player data is optional because free coverage is uneven:
+
+- FBref via `soccerdata`: player season stats, match stats, lineups, schedules, and events where available.
+- Understat via `soccerdata`: xG, non-penalty xG, xA, shots, key passes, xGChain, and xGBuildup, mostly for top European leagues.
+- Sportmonks: optional API source for squads, players, clubs, statistics, and xG only if the user has the paid add-on.
+- football-data.org: optional API source for competitions, teams, matches, and accessible person-match participation.
+- FootyStats: secondary broad-coverage adapter only after exact fields are verified.
+
+StatsBomb Open Data is useful for event modeling experiments, but it is not the main current player-stat source because open-data coverage is competition-specific and not complete for current World Cup squads.
+
+## Raw Locations
+
+- `data/raw/international_results/results.csv`
+- `data/raw/international_results/shootouts.csv`
+- `data/raw/international_results/goalscorers.csv`
+- `data/raw/openfootball_worldcup/world_cup_matches_raw.csv`
+- `data/raw/squads/worldcup_2026_squads.csv`
+- `data/raw/player_aliases.csv`
+- `data/raw/soccerdata/fbref/`
+- `data/raw/soccerdata/understat/`
+- `data/raw/sportmonks/`
+- `data/raw/football_data_org/`
+- `data/raw/footystats/`
+
+## Processed Locations
+
+- `data/interim/matches_canonical.csv`
+- `data/interim/world_cup_matches.csv`
+- `data/interim/player_squads.csv`
+- `data/interim/player_season_stats.csv`
+- `data/interim/player_international_stats.csv`
+- `data/processed/match_features.csv`
+- `data/processed/player_feature_aggregates.csv`
+- `data/processed/match_features_player_enriched.csv`
+- `data/processed/data_coverage_report.csv`
+
+## Required Team-Level Workflow
+
+```bash
+python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01
+python scripts/ingest_openfootball_worldcups.py --raw-dir data/raw/openfootball_worldcup --output data/interim/world_cup_matches.csv --allow-missing
+python scripts/build_features.py --input data/interim/matches_canonical.csv --output data/processed/match_features.csv
+python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
+```
+
+## Optional Player-Enrichment Workflow
+
+```bash
+pip install -r requirements-player.txt
+python scripts/validate_player_data.py --squads data/raw/squads/worldcup_2026_squads.csv --season-stats data/interim/player_season_stats.csv --international-stats data/interim/player_international_stats.csv --coverage-output data/processed/data_coverage_report.csv
+python scripts/build_player_feature_aggregates.py --squads data/raw/squads/worldcup_2026_squads.csv --season-stats data/interim/player_season_stats.csv --international-stats data/interim/player_international_stats.csv --output data/processed/player_feature_aggregates.csv --coverage-output data/processed/data_coverage_report.csv
+python scripts/merge_player_features.py --matches data/processed/match_features.csv --player-aggregates data/processed/player_feature_aggregates.csv --output data/processed/match_features_player_enriched.csv
+```
+
+Use player-enriched predictions only if coverage reports show acceptable squad and stat coverage. Missing xG/xA or UCL/UEL fields must be visible in `data_coverage_report.csv`; they must not silently enter the model.

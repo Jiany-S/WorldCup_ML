@@ -1,0 +1,3 @@
+player_name,team,competition,tournament_year,matches,starts,minutes,goals,assists,source,xg,xa,cards,penalties,provider_stat_namespace
+Example Player One,Example Team,Example Tournament,2026,3,2,210,1,1,template,0.8,0.4,0,0,template
+Example Player Two,Example Team,Example Tournament,2026,2,1,120,0,1,template,0.2,0.7,1,0,template
