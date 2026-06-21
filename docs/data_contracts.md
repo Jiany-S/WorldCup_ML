@@ -198,6 +198,38 @@ Expected future columns:
 Sprint 2 adds modeling-ready tables while keeping `canonical_matches` as the source-normalized base artifact. Sprint 3 adds an optional static Bayesian posterior draw artifact without changing the default lightweight install.
 Sprint 4 adds optional dynamic Bayesian time-period state modeling.
 
+### `international_results`
+
+Purpose: free historical international match results used to build real report-mode match features.
+
+Expected raw path:
+
+- `data/raw/international_results.csv`
+
+Supported input columns:
+
+- `date`: match date, parseable by pandas.
+- `home_team`: home team name.
+- `away_team`: away team name.
+- `home_score`: home-team goals.
+- `away_score`: away-team goals.
+- `tournament`: optional competition/tournament name; mapped to `competition`.
+- `city`: optional city text.
+- `country`: optional country text.
+- `venue`: optional venue text; takes priority over city/country when present.
+- `neutral`: optional boolean-like neutral-site flag.
+- `source_match_id`: optional source-system row identifier.
+
+Normalization rules:
+
+- `home_team` maps to `team_a`; `away_team` maps to `team_b`.
+- `home_score` maps to `goals_a`; `away_score` maps to `goals_b`.
+- `tournament` maps to `competition`; missing tournament falls back to `International`.
+- `neutral` maps to `neutral_site`; if the column is missing, `neutral_site` defaults to `false`.
+- Rows with missing dates, teams, or scores are dropped before canonical schema validation.
+- Common aliases such as `USA`, `Korea Republic`, and `IR Iran` are normalized to project-style team names.
+- Build with `python scripts/ingest_international_results.py --input data/raw/international_results.csv --output data/interim/matches_canonical.csv`.
+
 ### `canonical_matches`
 
 Purpose: one row per match after source normalization and schema validation.

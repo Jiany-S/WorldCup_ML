@@ -127,7 +127,18 @@ python scripts/validate_final_inputs.py --config configs/final_pipeline_report.y
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
 ```
 
-Credible final predictions require `data/processed/fixture_prediction_input.csv`. Placeholder fixtures are only for smoke testing and are disabled in `configs/final_pipeline_report.yaml`.
+Credible final predictions require `data/processed/fixture_prediction_input.csv` and a real historical `data/processed/match_features.csv`. Placeholder fixtures and the tiny sample match data are only for smoke testing and are disabled or inappropriate for final claims.
+
+To build report-mode match features from a free historical international results CSV, place the raw file at `data/raw/international_results.csv` with columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`, then run:
+
+```bash
+python scripts/ingest_international_results.py --input data/raw/international_results.csv --output data/interim/matches_canonical.csv
+python scripts/build_features.py --input data/interim/matches_canonical.csv --output data/processed/match_features.csv
+python scripts/summarize_match_features.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
+```
+
+The fixture CSV is already curated static data. Prediction quality depends on historical match coverage; review any fixture teams reported as missing before running final report mode.
 
 Core outputs:
 
@@ -152,7 +163,9 @@ Optional Bayesian variants remain disabled by default in smoke configs. `configs
 
 ## Script Usage
 - `python scripts/ingest_sample.py --config <path> --input <csv> --output <csv>`
+- `python scripts/ingest_international_results.py --input data/raw/international_results.csv --output data/interim/matches_canonical.csv`
 - `python scripts/build_features.py --config <path> --input <csv> --output <csv>`
+- `python scripts/summarize_match_features.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv`
 - `python scripts/run_simulation.py --config <path> --input <csv> --output <csv> --n-sims 500 --seed 7`
 - `python scripts/evaluate_baseline.py --input data/processed/match_features.csv --holdout-rows 5`
 - `python scripts/fit_bayesian_static.py --input data/processed/match_features.csv --draws 20 --tune 20 --chains 1`

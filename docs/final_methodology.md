@@ -23,6 +23,17 @@ The final pipeline expects:
 
 If fixture inputs are missing and `allow_placeholder_fixtures: true`, the final pipeline uses deterministic placeholder group fixtures for smoke testing. Credible final predictions require a real `data/processed/fixture_prediction_input.csv` with teams or seed slots, groups, fixture IDs or enough fields to generate them, and neutral-site context. `configs/final_pipeline_report.yaml` disables placeholder fixtures and fails clearly when fixture inputs are missing.
 
+The real-data match workflow is:
+
+```bash
+python scripts/ingest_international_results.py --input data/raw/international_results.csv --output data/interim/matches_canonical.csv
+python scripts/build_features.py --input data/interim/matches_canonical.csv --output data/processed/match_features.csv
+python scripts/summarize_match_features.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
+```
+
+The raw historical CSV should contain free international results columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`. The fixture CSV is curated static project data. Real prediction quality depends on whether every 2026 fixture team has enough historical coverage; missing teams reported by the summary script should be reviewed before final runs.
+
 Input templates live under `data/templates/`:
 
 - `fixture_prediction_input_template.csv`
@@ -41,7 +52,7 @@ Historical match features include:
 - optional xG columns
 - optional rating/ranking and opponent-adjusted features when available
 
-The model layer treats missing advanced features as optional. This keeps the final workflow runnable on the current sample data while preserving interfaces for richer data.
+The model layer treats missing advanced features as optional. This keeps smoke workflows runnable on the current sample data while preserving interfaces for richer data. Final/report claims should use real historical match features, not the six-row sample artifact.
 
 ## Models
 

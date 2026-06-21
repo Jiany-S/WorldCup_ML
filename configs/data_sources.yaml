@@ -18,6 +18,13 @@ openfootball:
     home_xg: xg_a
     away_xg: xg_b
 
+international_results:
+  enabled: true
+  format: csv
+  source_name: international_results_csv
+  path: data/raw/international_results.csv
+  note: "Free historical international results CSV for report-mode feature builds; expected columns include date, home_team, away_team, home_score, away_score, tournament, city, country, neutral."
+
 statsbomb:
   enabled: false
   format: match_metadata_json
