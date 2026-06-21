@@ -56,6 +56,8 @@ data/interim/*
 !data/interim/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
+!data/processed/fixture_prediction_input.csv
+!data/processed/fixture_prediction_input_sources.md
 
 # Translations
 *.mo
