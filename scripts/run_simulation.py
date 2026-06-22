@@ -49,9 +49,55 @@ def build_parser() -> argparse.ArgumentParser:
         default=str(data_dir("processed", "qualification_rates.csv")),
         help="Output CSV for qualification rates.",
     )
+    parser.add_argument(
+        "--fixtures",
+        default=None,
+        help="Optional fixture_prediction_input.csv override. Uses configured real fixtures when available.",
+    )
     parser.add_argument("--n-sims", type=int, default=None, help="Override simulation count.")
     parser.add_argument("--seed", type=int, default=None, help="Override RNG seed.")
     return parser
+
+
+def _load_real_fixtures(path: Path, default_neutral_site: bool) -> pd.DataFrame:
+    fixtures = load_csv_frame(path, parse_dates=["date"] if path.exists() else None)
+    required = {"group", "team_a", "team_b"}
+    missing = required - set(fixtures.columns)
+    if missing:
+        raise ValueError(f"Fixture file missing simulation columns: {sorted(missing)}")
+    out = fixtures.copy()
+    if "stage" in out.columns:
+        out = out[out["stage"].astype(str).str.lower().eq("group")].copy()
+    if out.empty:
+        raise ValueError(f"Fixture file has no group-stage rows: {path}")
+    if "neutral_site" not in out.columns:
+        out["neutral_site"] = default_neutral_site
+    return out.reset_index(drop=True)
+
+
+def _build_simulation_fixtures(
+    *,
+    features: pd.DataFrame,
+    fixture_path: Path,
+    default_neutral_site: bool,
+    allow_placeholder_fixtures: bool,
+    placeholder_prefix: str,
+) -> tuple[pd.DataFrame, str]:
+    if fixture_path.exists():
+        return _load_real_fixtures(fixture_path, default_neutral_site=default_neutral_site), f"real fixtures: {fixture_path}"
+    if not allow_placeholder_fixtures:
+        raise FileNotFoundError(
+            f"Missing fixture input for simulation: {fixture_path}. "
+            "Provide data/processed/fixture_prediction_input.csv or enable placeholder fallback in simulation config."
+        )
+
+    groups = _build_placeholder_groups(
+        sorted(set(features["team_a"]).union(set(features["team_b"]))),
+        placeholder_prefix=placeholder_prefix,
+    )
+    fixtures = create_round_robin_group_fixtures(groups)
+    fixtures["neutral_site"] = default_neutral_site
+    return fixtures, "placeholder fixtures"
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -67,16 +113,20 @@ def main(argv: list[str] | None = None) -> None:
         model_cfg = dict(sim_cfg.get("baseline_model", {}))
         group_cfg = dict(sim_cfg.get("placeholder_groups", {}))
         fixture_cfg = dict(sim_cfg.get("fixtures", {}))
+        fixture_path = Path(args.fixtures or fixture_cfg.get("path", data_dir("processed", "fixture_prediction_input.csv")))
+        if not fixture_path.is_absolute():
+            fixture_path = ROOT / fixture_path
 
         features = load_csv_frame(args.input, parse_dates=["date"])
         model = BaselinePoissonModel(**model_cfg).fit(features)
 
-        groups = _build_placeholder_groups(
-            sorted(set(features["team_a"]).union(set(features["team_b"]))),
+        fixtures, fixture_note = _build_simulation_fixtures(
+            features=features,
+            fixture_path=fixture_path,
+            default_neutral_site=parse_bool(fixture_cfg.get("neutral_site", True)),
+            allow_placeholder_fixtures=parse_bool(fixture_cfg.get("allow_placeholder_fixtures", True)),
             placeholder_prefix=str(group_cfg.get("team_prefix", "Placeholder")),
         )
-        fixtures = create_round_robin_group_fixtures(groups)
-        fixtures["neutral_site"] = parse_bool(fixture_cfg.get("neutral_site", True))
         fixtures[["lambda_a", "lambda_b"]] = fixtures.apply(
             lambda row: pd.Series(
                 model.predict_score_rates(row["team_a"], row["team_b"], neutral_site=parse_bool(row["neutral_site"]))
@@ -91,9 +141,9 @@ def main(argv: list[str] | None = None) -> None:
             out,
             out_path,
             artifact_type="simulation_stage_rates",
-            source_paths=[args.input],
+            source_paths=[args.input, fixture_path],
             config_path=args.config,
-            params={"n_sims": n_sims, "random_seed": random_seed},
+            params={"n_sims": n_sims, "random_seed": random_seed, "fixtures": fixture_note},
             overwrite=parse_bool(artifact_cfg.get("overwrite", True)),
         )
         champion_suffix = str(artifact_cfg.get("champion_rates_suffix", "champion_rates"))
@@ -108,6 +158,7 @@ def main(argv: list[str] | None = None) -> None:
             overwrite=parse_bool(artifact_cfg.get("overwrite", True)),
         )
 
+        logger.info("Simulation fixtures: %s", fixture_note)
         logger.info("Completed %s simulations; wrote stage rates to %s", n_sims, out_path.resolve())
         logger.info("Wrote champion rates to %s", champion_out_path.resolve())
         logger.info("Top 10 champion rates:\n%s", result["champion_rates"].head(10).to_string(index=False))

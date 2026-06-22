@@ -10,7 +10,9 @@ simulation:
   random_seed: 42
 
 fixtures:
+  path: data/processed/fixture_prediction_input.csv
   neutral_site: true
+  allow_placeholder_fixtures: true
 
 placeholder_groups:
   team_prefix: Placeholder
