@@ -78,28 +78,54 @@ Optional fields:
 
 Configured in `configs/data_sources.yaml` under `ratings`.
 
-Required source columns by default:
+Expected raw path:
+
+- `data/raw/team_ratings.csv`
+
+Required source columns:
 
 - `date`
 - `team`
-
-At least one of:
-
 - `rating`
-- `ranking`
+- `rating_rank`
+- `source`
+
+Optional source columns:
+
+- `confederation`
+- `rating_type`
+- `as_of_date`
+
+Accepted `source` values:
+
+- `elo`
+- `fifa`
+- `manual`
+
+Canonical output path:
+
+- `data/interim/team_ratings_canonical.csv`
 
 Canonical output columns:
 
 - `date`: rating snapshot date.
 - `team`: canonical team name.
-- `rating`: optional numeric team strength rating.
-- `rating_rank`: optional integer rank where lower usually means stronger.
+- `rating`: numeric team strength rating.
+- `rating_rank`: integer rank where lower usually means stronger.
+- `source`: one of `elo`, `fifa`, or `manual`.
+- `confederation`: optional confederation label.
+- `rating_type`: optional provider-specific rating type; defaults to `source`.
+- `as_of_date`: optional cutoff date if latest-per-team snapshots are exported.
 
 Rules:
 
 - Team names are normalized through `harmonize.py`.
 - Duplicate `team` and `date` snapshots are invalid unless a future config explicitly defines a resolution strategy.
+- Template/example rows are invalid as final inputs.
+- Rating ingestion with `--as-of-date` keeps the latest snapshot per team with `date <= as_of_date`.
 - Feature joins must use the latest snapshot with `date <= match_date` or `date <= as_of_date`.
+- Build with `python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10`.
+- Merge with `python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10`.
 
 ## 2026 Fixture Config
 

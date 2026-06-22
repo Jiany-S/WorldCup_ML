@@ -177,14 +177,38 @@ statsbomb_events:
   note: "Future optional event aggregation input; not required for Sprint 2 MVP."
 
 ratings:
-  enabled: false
-  format: csv
+  enabled: true
+  source_name: team_ratings
+  access_method: local_csv
   path: data/raw/team_ratings.csv
+  output_path: data/interim/team_ratings_canonical.csv
+  optional: true
+  recommended_for:
+    - team_strength_covariates
+  accepted_sources:
+    - elo
+    - fifa
+    - manual
+  required_columns:
+    - date
+    - team
+    - rating
+    - rating_rank
+    - source
+  optional_columns:
+    - confederation
+    - rating_type
+    - as_of_date
   column_map:
     date: date
     team: team
     rating: rating
     ranking: rating_rank
+    rating_rank: rating_rank
+    source: source
+    confederation: confederation
+    rating_type: rating_type
+    as_of_date: as_of_date
 
 fixtures:
   enabled: false

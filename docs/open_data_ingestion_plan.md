@@ -7,6 +7,7 @@ Required team-level data is local-file based:
 - `martj42/international_results`: men’s international match results in `data/raw/international_results/`.
 - `openfootball/worldcup`: completed World Cup context in `data/raw/openfootball_worldcup/`.
 - Curated 2026 fixtures: `data/processed/fixture_prediction_input.csv`.
+- Optional/recommended team ratings: local `data/raw/team_ratings.csv` from generic `elo`, `fifa`, or `manual` sources.
 
 The final prediction can run match-only when optional player data is absent. Match-only quality still depends on historical coverage for all 2026 teams.
 
@@ -28,6 +29,7 @@ StatsBomb Open Data is useful for event modeling experiments, but it is not the 
 - `data/raw/international_results/shootouts.csv`
 - `data/raw/international_results/goalscorers.csv`
 - `data/raw/openfootball_worldcup/world_cup_matches_raw.csv`
+- `data/raw/team_ratings.csv`
 - `data/raw/squads/worldcup_2026_squads.csv`
 - `data/raw/player_aliases.csv`
 - `data/raw/soccerdata/fbref/`
@@ -40,10 +42,12 @@ StatsBomb Open Data is useful for event modeling experiments, but it is not the 
 
 - `data/interim/matches_canonical.csv`
 - `data/interim/world_cup_matches.csv`
+- `data/interim/team_ratings_canonical.csv`
 - `data/interim/player_squads.csv`
 - `data/interim/player_season_stats.csv`
 - `data/interim/player_international_stats.csv`
 - `data/processed/match_features.csv`
+- `data/processed/match_features_rated.csv`
 - `data/processed/player_feature_aggregates.csv`
 - `data/processed/match_features_player_enriched.csv`
 - `data/processed/data_coverage_report.csv`
@@ -51,12 +55,24 @@ StatsBomb Open Data is useful for event modeling experiments, but it is not the 
 ## Required Team-Level Workflow
 
 ```bash
-python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01
+python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01 --end-date 2026-06-10
 python scripts/ingest_openfootball_worldcups.py --raw-dir data/raw/openfootball_worldcup --output data/interim/world_cup_matches.csv --allow-missing
 python scripts/build_features.py --input data/interim/matches_canonical.csv --output data/processed/match_features.csv
-python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv
+python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --pre-tournament-cutoff 2026-06-10
 python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
 ```
+
+Use `2026-06-10` as the recommended pre-tournament cutoff. If `match_features.csv` includes 2026 World Cup rows and the goal is pre-tournament prediction, the run is leaky. Live or in-tournament prediction should use a different fixture file with only remaining fixtures.
+
+## Optional Team-Rating Workflow
+
+```bash
+python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10
+python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10
+python scripts/summarize_data_coverage.py --matches data/processed/match_features_rated.csv --fixtures data/processed/fixture_prediction_input.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
+```
+
+Ratings are local covariates, not betting odds. Missing fixture-team ratings are reported in `data_coverage_report.csv`; they do not break the match-only pipeline.
 
 ## Optional Player-Enrichment Workflow
 

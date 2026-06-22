@@ -26,14 +26,26 @@ If fixture inputs are missing and `allow_placeholder_fixtures: true`, the final 
 The real-data match workflow is:
 
 ```bash
-python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01
+python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01 --end-date 2026-06-10
 python scripts/ingest_openfootball_worldcups.py --raw-dir data/raw/openfootball_worldcup --output data/interim/world_cup_matches.csv --allow-missing
 python scripts/build_features.py --input data/interim/matches_canonical.csv --output data/processed/match_features.csv
-python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv
+python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --pre-tournament-cutoff 2026-06-10
 python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
 ```
 
 The raw historical CSV should contain free international results columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`. The fixture CSV is curated static project data. Real prediction quality depends on whether every 2026 fixture team has enough historical coverage; missing teams reported by the coverage script should be reviewed before final runs.
+
+For clean pre-tournament predictions, use `2026-06-10` as the cutoff. If `match_features.csv` includes 2026 World Cup rows, the run is leaky for pre-tournament claims. Live or in-tournament mode should use a separate fixture file with only remaining fixtures.
+
+Optional team ratings can be added before player enrichment:
+
+```bash
+python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10
+python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10
+python scripts/summarize_data_coverage.py --matches data/processed/match_features_rated.csv --fixtures data/processed/fixture_prediction_input.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
+```
+
+Ratings must come from local `elo`, `fifa`, or `manual` snapshots. They are not odds or prediction-market data.
 
 Optional player enrichment is separate and coverage-gated:
 

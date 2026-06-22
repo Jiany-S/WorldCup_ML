@@ -132,14 +132,24 @@ Credible final predictions require `data/processed/fixture_prediction_input.csv`
 To build report-mode match features from the free `martj42/international_results` CSV, place `results.csv` at `data/raw/international_results/results.csv` with columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`, then run:
 
 ```bash
-python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01
+python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01 --end-date 2026-06-10
 python scripts/ingest_openfootball_worldcups.py --raw-dir data/raw/openfootball_worldcup --output data/interim/world_cup_matches.csv --allow-missing
 python scripts/build_features.py --input data/interim/matches_canonical.csv --output data/processed/match_features.csv
-python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv
+python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --pre-tournament-cutoff 2026-06-10
 python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
 ```
 
 The fixture CSV is already curated static data. Prediction quality depends on historical match coverage; review any fixture teams reported as missing before running final report mode.
+
+Optional team ratings can be added from local `elo`, `fifa`, or `manual` CSV snapshots:
+
+```bash
+python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10
+python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10
+python scripts/summarize_data_coverage.py --matches data/processed/match_features_rated.csv --fixtures data/processed/fixture_prediction_input.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
+```
+
+`2026-06-10` is the recommended pre-tournament cutoff. If historical match features include 2026 World Cup rows, pre-tournament predictions are leaky.
 
 Optional player enrichment is local-file and coverage-gated. Install `requirements-player.txt` only if using optional FBref/Understat/API adapters, configure tokens locally via `.env` if needed, then validate/aggregate local files before merging:
 
@@ -174,11 +184,13 @@ Optional Bayesian variants remain disabled by default in smoke configs. `configs
 
 ## Script Usage
 - `python scripts/ingest_sample.py --config <path> --input <csv> --output <csv>`
-- `python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01`
+- `python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01 --end-date 2026-06-10`
 - `python scripts/ingest_openfootball_worldcups.py --raw-dir data/raw/openfootball_worldcup --output data/interim/world_cup_matches.csv --allow-missing`
+- `python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10`
 - `python scripts/build_features.py --config <path> --input <csv> --output <csv>`
+- `python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10`
 - `python scripts/summarize_match_features.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv`
-- `python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv`
+- `python scripts/summarize_data_coverage.py --matches data/processed/match_features.csv --fixtures data/processed/fixture_prediction_input.csv --pre-tournament-cutoff 2026-06-10`
 - `python scripts/validate_player_data.py --coverage-output data/processed/data_coverage_report.csv`
 - `python scripts/build_player_feature_aggregates.py --coverage-output data/processed/data_coverage_report.csv`
 - `python scripts/merge_player_features.py --matches data/processed/match_features.csv --player-aggregates data/processed/player_feature_aggregates.csv --output data/processed/match_features_player_enriched.csv`
