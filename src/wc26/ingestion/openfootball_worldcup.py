@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import re
+from datetime import date
 from pathlib import Path
 from typing import Iterable, Mapping
 
@@ -27,6 +29,43 @@ OUTPUT_COLUMNS = [
     "source",
     "source_match_id",
 ]
+MONTHS = {
+    "jan": 1,
+    "january": 1,
+    "feb": 2,
+    "february": 2,
+    "mar": 3,
+    "march": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "jun": 6,
+    "june": 6,
+    "jul": 7,
+    "july": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+}
+DATE_ONLY_RE = re.compile(
+    r"^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?(?:(?P<day1>\d{1,2})\s+(?P<month1>[A-Za-z]+)|(?P<month2>[A-Za-z]+)\s+(?P<day2>\d{1,2}))\s*$",
+    re.IGNORECASE,
+)
+INLINE_DATE_RE = re.compile(
+    r"^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?(?:(?P<day1>\d{1,2})\s+(?P<month1>[A-Za-z]+)|(?P<month2>[A-Za-z]+)\s+(?P<day2>\d{1,2}))\s+",
+    re.IGNORECASE,
+)
+TIME_RE = re.compile(r"^\d{1,2}:\d{2}(?:\s+UTC[+-]\d+)?\s+")
+SCORE_RE = re.compile(r"(?P<goals_a>\d+)\s*-\s*(?P<goals_b>\d+)")
+GROUP_HEADER_RE = re.compile(r"Group\s+(?P<group>[A-Z])(?:\s+\||\b)", re.IGNORECASE)
 
 
 def _empty_world_cup_matches() -> pd.DataFrame:
@@ -66,6 +105,207 @@ def _candidate_files(raw_dir: Path, tournaments: Iterable[int]) -> list[Path]:
             ]
         )
     return candidates
+
+
+def _openfootball_tournament_dirs(raw_dir: Path, tournaments: Iterable[int]) -> list[Path]:
+    years = {int(year) for year in tournaments}
+    if not raw_dir.exists():
+        return []
+    dirs = []
+    for child in raw_dir.iterdir():
+        if not child.is_dir():
+            continue
+        match = re.match(r"(?P<year>\d{4})--", child.name)
+        if match and int(match.group("year")) in years:
+            dirs.append(child)
+    return sorted(dirs)
+
+
+def _parse_year_from_dir(path: Path) -> int:
+    match = re.match(r"(?P<year>\d{4})--", path.name)
+    if not match:
+        raise ValueError(f"Cannot infer tournament year from OpenFootball directory: {path}")
+    return int(match.group("year"))
+
+
+def _parse_date_parts(match: re.Match[str], tournament_year: int) -> date:
+    day_text = match.group("day1") or match.group("day2")
+    month_text = match.group("month1") or match.group("month2")
+    month = MONTHS[month_text.lower()]
+    return date(tournament_year, month, int(day_text))
+
+
+def _strip_inline_date(text: str, tournament_year: int) -> tuple[date | None, str]:
+    match = INLINE_DATE_RE.match(text)
+    if not match:
+        return None, text
+    return _parse_date_parts(match, tournament_year), text[match.end() :].strip()
+
+
+def _date_only(text: str, tournament_year: int) -> date | None:
+    match = DATE_ONLY_RE.match(text)
+    if not match:
+        return None
+    month_text = match.group("month1") or match.group("month2")
+    if month_text.lower() not in MONTHS:
+        return None
+    return _parse_date_parts(match, tournament_year)
+
+
+def _stage_from_header(text: str) -> tuple[str | None, str | None]:
+    clean = text.replace("\u25aa", "").strip()
+    group_match = re.match(r"Group\s+(?P<group>[A-Z])$", clean, re.IGNORECASE)
+    if group_match:
+        return "group", group_match.group("group").upper()
+    normalized = clean.lower().replace("-", " ")
+    if normalized.startswith("round of 16"):
+        return "round_of_16", None
+    if normalized.startswith("quarter"):
+        return "quarter_final", None
+    if normalized.startswith("semi"):
+        return "semi_final", None
+    if "third place" in normalized:
+        return "third_place", None
+    if normalized == "final":
+        return "final", None
+    return None, None
+
+
+def _teams_from_group_definitions(lines: list[str]) -> list[str]:
+    teams: list[str] = []
+    for line in lines:
+        if "|" not in line:
+            continue
+        if not GROUP_HEADER_RE.match(line.strip()):
+            continue
+        _, team_text = line.split("|", 1)
+        teams.extend(part.strip() for part in re.split(r"\s{2,}", team_text.strip()) if part.strip())
+    return list(dict.fromkeys(teams))
+
+
+def _match_candidate_at_end(text: str, candidates: list[str]) -> str | None:
+    clean = " ".join(text.strip().split())
+    for candidate in sorted(candidates, key=len, reverse=True):
+        if clean == candidate or clean.endswith(f" {candidate}"):
+            return candidate
+    return clean or None
+
+
+def _parse_match_line(
+    line: str,
+    *,
+    tournament_year: int,
+    source_file: Path,
+    current_stage: str | None,
+    current_group: str | None,
+    current_date: date | None,
+    team_candidates: list[str],
+) -> dict[str, object] | None:
+    score_match = SCORE_RE.search(line)
+    if not score_match:
+        return None
+
+    parsed_date, left = _strip_inline_date(line[: score_match.start()].strip(), tournament_year)
+    match_date = parsed_date or current_date
+    if match_date is None or current_stage is None:
+        return None
+    left = TIME_RE.sub("", left).strip()
+    team_b_from_left: str | None = None
+    if re.search(r"\s+v\s+", left):
+        team_a_text, team_b_text = re.split(r"\s+v\s+", left, maxsplit=1)
+        team_a = _match_candidate_at_end(team_a_text, team_candidates)
+        team_b_from_left = _match_candidate_at_end(team_b_text, team_candidates)
+    else:
+        team_a = _match_candidate_at_end(left, team_candidates)
+    if not team_a:
+        return None
+
+    right = line[score_match.end() :]
+    before_venue, _, venue = right.partition("@")
+    team_b = team_b_from_left or _match_candidate_at_end(before_venue, team_candidates)
+    if not team_b:
+        return None
+
+    line_digest = hashlib.sha1(f"{source_file.parent.name}/{source_file.name}|{match_date}|{line}".encode("utf-8")).hexdigest()[:16]
+    return {
+        "tournament_year": tournament_year,
+        "date": match_date,
+        "stage": current_stage,
+        "group": current_group if current_stage == "group" else None,
+        "team_a": team_a,
+        "team_b": team_b,
+        "goals_a": int(score_match.group("goals_a")),
+        "goals_b": int(score_match.group("goals_b")),
+        "neutral_site": True,
+        "source": "openfootball_worldcup",
+        "source_match_id": f"{source_file.parent.name}/{source_file.name}:{line_digest}",
+        "venue": venue.strip() or None,
+    }
+
+
+def parse_openfootball_text_file(path: Path, tournament_year: int, team_candidates: list[str]) -> pd.DataFrame:
+    """Parse an OpenFootball cup.txt/cup_finals.txt match file."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    candidates = list(dict.fromkeys(team_candidates + _teams_from_group_definitions(lines)))
+    rows: list[dict[str, object]] = []
+    current_stage: str | None = None
+    current_group: str | None = None
+    current_date: date | None = None
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or line.startswith("=") or line.startswith("#") or line.startswith("("):
+            continue
+        stage, group = _stage_from_header(line)
+        if stage:
+            current_stage = stage
+            current_group = group
+            continue
+        parsed_date = _date_only(line, tournament_year)
+        if parsed_date is not None:
+            current_date = parsed_date
+            continue
+        row = _parse_match_line(
+            line,
+            tournament_year=tournament_year,
+            source_file=path,
+            current_stage=current_stage,
+            current_group=current_group,
+            current_date=current_date,
+            team_candidates=candidates,
+        )
+        if row is not None:
+            rows.append(row)
+
+    return pd.DataFrame(rows)
+
+
+def load_openfootball_text_snapshot(
+    raw_dir: str | Path,
+    *,
+    tournaments: Iterable[int] = DEFAULT_TOURNAMENTS,
+    alias_map: Mapping[str, str] | None = None,
+    source: str = "openfootball_worldcup",
+) -> pd.DataFrame:
+    """Load OpenFootball directory snapshots containing cup.txt files."""
+    frames = []
+    for tournament_dir in _openfootball_tournament_dirs(Path(raw_dir), tournaments):
+        year = _parse_year_from_dir(tournament_dir)
+        group_lines = []
+        cup_path = tournament_dir / "cup.txt"
+        if cup_path.exists():
+            group_lines = cup_path.read_text(encoding="utf-8").splitlines()
+        team_candidates = _teams_from_group_definitions(group_lines)
+        for file_name in ("cup.txt", "cup_finals.txt"):
+            path = tournament_dir / file_name
+            if path.exists():
+                parsed = parse_openfootball_text_file(path, year, team_candidates)
+                if not parsed.empty:
+                    frames.append(parsed)
+    if not frames:
+        return _empty_world_cup_matches()
+    raw = pd.concat(frames, ignore_index=True)
+    return normalize_world_cup_matches(raw, tournaments=tournaments, alias_map=alias_map, source=source)
 
 
 def normalize_world_cup_matches(
@@ -125,9 +365,18 @@ def load_openfootball_worldcup_snapshot(
     raw_path = Path(raw_dir)
     files = [path for path in _candidate_files(raw_path, tournaments) if path.exists()]
     if not files:
+        text_dirs = _openfootball_tournament_dirs(raw_path, tournaments)
+        if text_dirs:
+            return load_openfootball_text_snapshot(
+                raw_path,
+                tournaments=tournaments,
+                alias_map=alias_map,
+                source=source,
+            )
         message = (
             f"Missing OpenFootball World Cup snapshot under {raw_path}. "
-            "Place world_cup_matches_raw.csv there or per-year CSV files such as 2022.csv."
+            "Place world_cup_matches_raw.csv there, per-year CSV files such as 2022.csv, "
+            "or OpenFootball folders such as 2022--qatar/cup.txt."
         )
         if allow_missing:
             return _empty_world_cup_matches()

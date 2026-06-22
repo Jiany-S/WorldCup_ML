@@ -57,6 +57,37 @@ def test_worldcup_missing_raw_fails_unless_allowed(tmp_path: Path) -> None:
     assert "tournament_year" in out.columns
 
 
+def test_worldcup_openfootball_text_snapshot_handles_v_score_variant(tmp_path: Path) -> None:
+    raw_dir = tmp_path / "openfootball_worldcup"
+    tournament = raw_dir / "2014--brazil"
+    tournament.mkdir(parents=True)
+    (tournament / "cup.txt").write_text(
+        "\n".join(
+            [
+                "= World Cup 2014",
+                "Group A  |  Brazil       Croatia              Mexico         Cameroon",
+                "",
+                "\u25aa Group A",
+                "Thu Jun 12",
+                "  17:00 UTC-3  Brazil v Croatia   3-1 (1-1)       @ Arena de Sao Paulo, Sao Paulo",
+                "Fri Jun 13",
+                "  13:00 UTC-3  Mexico v Cameroon  1-0 (0-0)     @ Estadio das Dunas, Natal",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (tournament / "cup_finals.txt").write_text("", encoding="utf-8")
+
+    out = load_openfootball_worldcup_snapshot(raw_dir, tournaments=[2014])
+
+    assert len(out) == 2
+    assert out.loc[0, "team_a"] == "Brazil"
+    assert out.loc[0, "team_b"] == "Croatia"
+    assert out.loc[0, "goals_a"] == 3
+    assert out.loc[1, "team_a"] == "Mexico"
+    assert out.loc[1, "team_b"] == "Cameroon"
+
+
 def test_worldcup_normalizer_rejects_missing_required_columns() -> None:
     raw = pd.DataFrame([{"tournament_year": 2022, "date": "2022-12-18"}])
 
