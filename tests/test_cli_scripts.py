@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from scripts import (
+    build_team_elo_ratings,
     build_features,
     evaluate_bayesian_dynamic,
     evaluate_bayesian_static,
@@ -35,6 +36,28 @@ def test_build_features_parser_accepts_overrides() -> None:
     assert args.config == "custom.yaml"
     assert args.input == "matches.csv"
     assert args.output == "features.csv"
+
+
+def test_build_team_elo_ratings_parser_accepts_cutoffs_and_snapshot_dates() -> None:
+    args = build_team_elo_ratings.build_parser().parse_args(
+        [
+            "--matches",
+            "results.csv",
+            "--output",
+            "team_ratings.csv",
+            "--end-date",
+            "2026-06-10",
+            "--output-start-date",
+            "2016-01-01",
+            "--snapshot-dates",
+            "snapshot_dates.csv",
+        ]
+    )
+    assert args.matches == "results.csv"
+    assert args.output == "team_ratings.csv"
+    assert args.end_date == "2026-06-10"
+    assert args.output_start_date == "2016-01-01"
+    assert args.snapshot_dates == "snapshot_dates.csv"
 
 
 def test_run_simulation_parser_accepts_numeric_overrides() -> None:

@@ -40,12 +40,13 @@ For clean pre-tournament predictions, use `2026-06-10` as the cutoff. If `match_
 Optional team ratings can be added before player enrichment:
 
 ```bash
+python scripts/build_team_elo_ratings.py --matches data/raw/international_results/results.csv --output data/raw/team_ratings.csv --end-date 2026-06-10 --output-start-date 2016-01-01
 python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10
 python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10
 python scripts/summarize_data_coverage.py --matches data/processed/match_features_rated.csv --fixtures data/processed/fixture_prediction_input.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
 ```
 
-Ratings must come from local `elo`, `fifa`, or `manual` snapshots. They are not odds or prediction-market data.
+Ratings must come from the local internal Elo builder or local `elo`, `fifa`, or `manual` snapshots. They are not odds or prediction-market data. The internal Elo builder is reproducible from local match results and is intended as a team-strength feature, not as an exact external Elo provider.
 
 Optional player enrichment is separate and coverage-gated:
 
@@ -61,6 +62,7 @@ Input templates live under `data/templates/`:
 
 - `fixture_prediction_input_template.csv`
 - `match_features_minimum_template.csv`
+- `team_rating_snapshot_dates_template.csv`
 
 These templates are examples only. Do not use template/example fixture rows for report predictions.
 

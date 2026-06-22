@@ -220,12 +220,6 @@ team_context:
   format: csv
   path: data/raw/team_context.csv
 
-odds:
-  enabled: false
-  format: csv
-  path: data/raw/market_odds.csv
-  note: "Future optional benchmark layer; no paid API integration in Sprint 2."
-
 team_aliases:
   USA: United States
   United States of America: United States

@@ -141,9 +141,10 @@ python scripts/validate_final_inputs.py --config configs/final_pipeline_report.y
 
 The fixture CSV is already curated static data. Prediction quality depends on historical match coverage; review any fixture teams reported as missing before running final report mode.
 
-Optional team ratings can be added from local `elo`, `fifa`, or `manual` CSV snapshots:
+Optional team ratings can be generated locally from the same free `international_results` CSV or supplied as local `elo`, `fifa`, or `manual` snapshots. The internal Elo builder is an approximation for team-strength covariates; it is not a replica of any external Elo provider.
 
 ```bash
+python scripts/build_team_elo_ratings.py --matches data/raw/international_results/results.csv --output data/raw/team_ratings.csv --end-date 2026-06-10 --output-start-date 2016-01-01
 python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10
 python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10
 python scripts/summarize_data_coverage.py --matches data/processed/match_features_rated.csv --fixtures data/processed/fixture_prediction_input.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
@@ -177,6 +178,7 @@ Input templates are provided as starting points only:
 
 - `data/templates/fixture_prediction_input_template.csv`
 - `data/templates/match_features_minimum_template.csv`
+- `data/templates/team_rating_snapshot_dates_template.csv`
 
 Do not use template/example fixture rows for report predictions.
 
@@ -186,6 +188,7 @@ Optional Bayesian variants remain disabled by default in smoke configs. `configs
 - `python scripts/ingest_sample.py --config <path> --input <csv> --output <csv>`
 - `python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01 --end-date 2026-06-10`
 - `python scripts/ingest_openfootball_worldcups.py --raw-dir data/raw/openfootball_worldcup --output data/interim/world_cup_matches.csv --allow-missing`
+- `python scripts/build_team_elo_ratings.py --matches data/raw/international_results/results.csv --output data/raw/team_ratings.csv --end-date 2026-06-10 --output-start-date 2016-01-01`
 - `python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10`
 - `python scripts/build_features.py --config <path> --input <csv> --output <csv>`
 - `python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10`

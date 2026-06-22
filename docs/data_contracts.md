@@ -95,6 +95,9 @@ Optional source columns:
 - `confederation`
 - `rating_type`
 - `as_of_date`
+- `matches_played`
+- `last_match_id`
+- `competition`
 
 Accepted `source` values:
 
@@ -124,6 +127,8 @@ Rules:
 - Template/example rows are invalid as final inputs.
 - Rating ingestion with `--as-of-date` keeps the latest snapshot per team with `date <= as_of_date`.
 - Feature joins must use the latest snapshot with `date <= match_date` or `date <= as_of_date`.
+- Internal Elo ratings can be generated from local historical results with `python scripts/build_team_elo_ratings.py --matches data/raw/international_results/results.csv --output data/raw/team_ratings.csv --end-date 2026-06-10 --output-start-date 2016-01-01`.
+- The internal Elo builder writes `source=elo` and `rating_type=elo_internal`. It is a reproducible local strength covariate, not an exact copy of any external Elo provider.
 - Build with `python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10`.
 - Merge with `python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10`.
 
@@ -199,25 +204,6 @@ Rules:
 
 - Missing context tables should not break feature generation.
 - Present context tables should join deterministically by canonical team name or venue.
-
-## Optional Market Odds Layer
-
-Configured in `configs/data_sources.yaml` under `odds`.
-
-This is a future optional benchmark/model-variant input. Sprint 2 should not add paid API integrations.
-
-Expected future columns:
-
-- `fixture_id`
-- `bookmaker`
-- `timestamp_utc`
-- `market_type`
-- `odds_team_a_win`
-- `odds_draw`
-- `odds_team_b_win`
-- `implied_p_team_a_win`
-- `implied_p_draw`
-- `implied_p_team_b_win`
 
 ## Sprint 2 And Sprint 3 Modeling Tables
 
