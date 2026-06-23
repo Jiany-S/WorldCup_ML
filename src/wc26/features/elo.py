@@ -344,6 +344,12 @@ def build_elo_snapshots(
     if not rows:
         return _empty_ratings()
     out = pd.DataFrame(rows)
+    out["_snapshot_order"] = range(len(out))
+    out = (
+        out.sort_values(["date", "team", "_snapshot_order"])
+        .drop_duplicates(["date", "team"], keep="last")
+        .drop(columns=["_snapshot_order"])
+    )
     base_cols = list(RATING_OUTPUT_COLUMNS)
     if "snapshot_label" in out.columns:
         base_cols.append("snapshot_label")

@@ -1,0 +1,34 @@
+{
+  "artifact_type": "team_ratings",
+  "columns": [
+    "date",
+    "team",
+    "rating",
+    "rating_rank",
+    "source",
+    "rating_type",
+    "matches_played",
+    "last_match_id",
+    "competition"
+  ],
+  "config_path": "configs/data_sources.yaml",
+  "created_at_utc": "2026-06-23T11:55:08.201073+00:00",
+  "format": "csv",
+  "overwrite": true,
+  "params": {
+    "end_date": "2026-06-10",
+    "home_advantage": 100.0,
+    "initial_rating": 1500.0,
+    "output_start_date": "2016-01-01",
+    "rating_type": "elo_internal",
+    "snapshot_dates": null,
+    "snapshot_frequency": "changes",
+    "source": "elo",
+    "start_date": null
+  },
+  "path": "data/raw/team_ratings.csv",
+  "rows": 19899,
+  "source_paths": [
+    "data/raw/international_results/results.csv"
+  ]
+}

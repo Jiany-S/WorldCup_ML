@@ -107,6 +107,37 @@ def test_build_elo_change_snapshots_emit_global_ranks_and_skip_missing_scores() 
     assert canada["rating_rank"] < mexico["rating_rank"]
 
 
+def test_build_elo_change_snapshots_keep_one_team_snapshot_per_date() -> None:
+    matches = pd.DataFrame(
+        [
+            {
+                "date": "2025-01-01",
+                "competition": "Friendly",
+                "team_a": "A",
+                "team_b": "B",
+                "goals_a": 1,
+                "goals_b": 0,
+                "neutral_site": True,
+            },
+            {
+                "date": "2025-01-01",
+                "competition": "Friendly",
+                "team_a": "A",
+                "team_b": "C",
+                "goals_a": 0,
+                "goals_b": 1,
+                "neutral_site": True,
+            },
+        ]
+    )
+
+    out = build_elo_snapshots(matches, snapshot_frequency="changes")
+
+    assert not out.duplicated(["date", "team"]).any()
+    assert len(out[out["team"].eq("A")]) == 1
+    assert out.loc[out["team"].eq("A"), "matches_played"].iloc[0] == 2
+
+
 def test_build_elo_output_start_date_warms_up_history_before_writing() -> None:
     out = build_elo_snapshots(_canonical_matches(), output_start_date="2025-01-02")
 

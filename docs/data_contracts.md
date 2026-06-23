@@ -129,7 +129,7 @@ Rules:
 - Feature joins must use the latest snapshot with `date <= match_date` or `date <= as_of_date`.
 - Internal Elo ratings can be generated from local historical results with `python scripts/build_team_elo_ratings.py --matches data/raw/international_results/results.csv --output data/raw/team_ratings.csv --end-date 2026-06-10 --output-start-date 2016-01-01`.
 - The internal Elo builder writes `source=elo` and `rating_type=elo_internal`. It is a reproducible local strength covariate, not an exact copy of any external Elo provider.
-- Build with `python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10`.
+- Build with `python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv`.
 - Merge with `python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --fixture-output data/processed/fixture_prediction_input_rated.csv --fixture-as-of-date 2026-06-10`.
 
 ## 2026 Fixture Config
