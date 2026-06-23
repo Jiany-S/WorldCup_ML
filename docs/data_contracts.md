@@ -1,4 +1,4 @@
-# Data Contracts
+﻿# Data Contracts
 
 Sprint 1 supports deterministic loaders that emit the canonical match schema in `src/wc26/schemas/match.py`.
 
@@ -130,7 +130,7 @@ Rules:
 - Internal Elo ratings can be generated from local historical results with `python scripts/build_team_elo_ratings.py --matches data/raw/international_results/results.csv --output data/raw/team_ratings.csv --end-date 2026-06-10 --output-start-date 2016-01-01`.
 - The internal Elo builder writes `source=elo` and `rating_type=elo_internal`. It is a reproducible local strength covariate, not an exact copy of any external Elo provider.
 - Build with `python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv --as-of-date 2026-06-10`.
-- Merge with `python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --as-of-date 2026-06-10`.
+- Merge with `python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --fixture-output data/processed/fixture_prediction_input_rated.csv --fixture-as-of-date 2026-06-10`.
 
 ## 2026 Fixture Config
 
@@ -239,7 +239,7 @@ Normalization rules:
 - `tournament` maps to `competition`; missing tournament falls back to `International`.
 - `neutral` maps to `neutral_site`; if the column is missing, `neutral_site` defaults to `false`.
 - Rows with missing dates, teams, or scores are dropped before canonical schema validation.
-- Common aliases such as `USA`, `Korea Republic`, `IR Iran`, `Türkiye`, `Côte d'Ivoire`, and `DR Congo` are normalized to project-style team names.
+- Common aliases such as `USA`, `Korea Republic`, `IR Iran`, `TÃ¼rkiye`, `CÃ´te d'Ivoire`, and `DR Congo` are normalized to project-style team names.
 - Default command filters to the past 10 years from `2016-01-01`; use `--include-all-history` to keep every row.
 - Build with `python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01`.
 

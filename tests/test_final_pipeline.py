@@ -45,6 +45,15 @@ def test_final_pipeline_report_config_disables_placeholder_and_requires_bayes() 
     assert cfg["reporting"]["generate_plots"] is True
 
 
+def test_final_pipeline_rated_report_config_points_to_rated_inputs() -> None:
+    cfg = load_yaml_config("configs/final_pipeline_rated_report.yaml")
+
+    assert cfg["inputs"]["match_features"] == "data/processed/match_features_rated.csv"
+    assert cfg["inputs"]["fixture_prediction_input"] == "data/processed/fixture_prediction_input_rated.csv"
+    assert cfg["inputs"]["allow_placeholder_fixtures"] is False
+    assert cfg["models"]["feature_baseline"]["model_variant"] == "baseline_v2_rated"
+
+
 def test_required_bayesian_dependency_check_fails_clearly(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(run_final_pipeline, "_bayesian_dependencies_available", lambda: False)
 

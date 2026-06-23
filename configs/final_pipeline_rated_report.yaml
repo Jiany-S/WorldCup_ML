@@ -1,0 +1,46 @@
+# Sprint 5 report-oriented final pipeline config with rating-enriched inputs.
+# Build these files with scripts/merge_team_ratings.py before running this config.
+inputs:
+  match_features: data/processed/match_features_rated.csv
+  fixture_prediction_input: data/processed/fixture_prediction_input_rated.csv
+  allow_placeholder_fixtures: false
+outputs:
+  data_dir: data/processed
+  reports_tables_dir: reports/tables
+  reports_figures_dir: reports/figures
+reporting:
+  generate_plots: true
+models:
+  baseline_poisson:
+    enabled: true
+    model_name: baseline_poisson
+    model_variant: baseline_v1
+  feature_baseline:
+    enabled: true
+    model_name: feature_aware_baseline_v2
+    model_variant: baseline_v2_rated
+  bayesian_static:
+    enabled: false
+    require_bayesian: false
+    model_name: bayesian_static_poisson
+    model_variant: static_bayesian
+    draws: 500
+    tune: 500
+    chains: 2
+    target_accept: 0.9
+  bayesian_dynamic:
+    enabled: true
+    require_bayesian: true
+    model_name: dynamic_bayesian_team_model
+    model_variant: dynamic_bayesian_rated
+    config: configs/bayesian_dynamic_report.yaml
+evaluation:
+  cutoff_dates:
+    - '2025-06-01'
+simulation:
+  n_sims: 5000
+  random_seed: 42
+posterior:
+  draws: 500
+artifacts:
+  overwrite: true

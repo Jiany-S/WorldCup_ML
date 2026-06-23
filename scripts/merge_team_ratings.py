@@ -18,6 +18,12 @@ from wc26.utils.script_runner import load_csv_frame, run_script
 
 
 RATING_OUTPUT_COLUMNS = [
+    "rating_a",
+    "rating_b",
+    "rating_rank_a",
+    "rating_rank_b",
+    "rating_diff",
+    "rating_rank_diff",
     "team_a_rating",
     "team_b_rating",
     "team_a_rating_rank",
@@ -119,8 +125,14 @@ def merge_team_ratings(matches: pd.DataFrame, ratings: pd.DataFrame, as_of_date:
     out = _merge_static(matches, ratings, as_of_date) if as_of_date else _asof_one_side(matches, ratings, "team_a", "team_a")
     if not as_of_date:
         out = _asof_one_side(out, ratings, "team_b", "team_b")
+    out["rating_a"] = out["team_a_rating"]
+    out["rating_b"] = out["team_b_rating"]
+    out["rating_rank_a"] = out["team_a_rating_rank"]
+    out["rating_rank_b"] = out["team_b_rating_rank"]
     out["rating_diff_a_minus_b"] = out["team_a_rating"] - out["team_b_rating"]
     out["rating_rank_diff_a_minus_b"] = out["team_a_rating_rank"] - out["team_b_rating_rank"]
+    out["rating_diff"] = out["rating_diff_a_minus_b"]
+    out["rating_rank_diff"] = out["rating_rank_diff_a_minus_b"]
     for col in RATING_OUTPUT_COLUMNS:
         if col not in out.columns:
             out[col] = pd.NA
@@ -163,8 +175,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ratings", default=str(data_dir("interim", "team_ratings_canonical.csv")))
     parser.add_argument("--fixtures", default=str(data_dir("processed", "fixture_prediction_input.csv")))
     parser.add_argument("--output", default=str(data_dir("processed", "match_features_rated.csv")))
+    parser.add_argument("--fixture-output", default=str(data_dir("processed", "fixture_prediction_input_rated.csv")))
     parser.add_argument("--coverage-output", default=str(data_dir("processed", "data_coverage_report.csv")))
     parser.add_argument("--as-of-date", default=None)
+    parser.add_argument(
+        "--fixture-as-of-date",
+        default=None,
+        help="Optional static cutoff for future fixture ratings. Defaults to --as-of-date or fixture-date as-of joins.",
+    )
+    parser.add_argument("--skip-fixture-output", action="store_true")
     return parser
 
 
@@ -176,8 +195,14 @@ def main(argv: list[str] | None = None) -> None:
         matches = load_csv_frame(args.matches, parse_dates=["date"])
         ratings = load_csv_frame(args.ratings, parse_dates=["date"])
         fixtures = load_csv_frame(args.fixtures) if Path(args.fixtures).exists() else None
+        fixture_as_of_date = args.fixture_as_of_date or args.as_of_date
         rated = merge_team_ratings(matches, ratings, as_of_date=args.as_of_date)
-        coverage = rating_coverage_report(ratings=ratings, fixtures=fixtures, as_of_date=args.as_of_date)
+        rated_fixtures = (
+            merge_team_ratings(fixtures, ratings, as_of_date=fixture_as_of_date)
+            if fixtures is not None and not args.skip_fixture_output
+            else None
+        )
+        coverage = rating_coverage_report(ratings=ratings, fixtures=fixtures, as_of_date=fixture_as_of_date)
         write_csv_artifact(
             rated,
             args.output,
@@ -186,16 +211,27 @@ def main(argv: list[str] | None = None) -> None:
             params={"as_of_date": args.as_of_date},
             overwrite=True,
         )
+        if rated_fixtures is not None:
+            write_csv_artifact(
+                rated_fixtures,
+                args.fixture_output,
+                artifact_type="fixture_prediction_input_rated",
+                source_paths=[args.fixtures, args.ratings],
+                params={"fixture_as_of_date": fixture_as_of_date},
+                overwrite=True,
+            )
         write_csv_artifact(
             coverage,
             args.coverage_output,
             artifact_type="data_coverage_report",
             source_paths=[args.ratings, args.fixtures],
-            params={"as_of_date": args.as_of_date},
+            params={"fixture_as_of_date": fixture_as_of_date},
             overwrite=True,
         )
         missing_count = int(coverage["missing_fields"].astype(str).str.len().gt(0).sum()) if not coverage.empty else 0
         print(f"wrote rated match features to {Path(args.output).resolve()}")
+        if rated_fixtures is not None:
+            print(f"wrote rated fixture prediction input to {Path(args.fixture_output).resolve()}")
         print(f"wrote rating coverage report to {Path(args.coverage_output).resolve()}")
         print(f"rating coverage rows with missing teams: {missing_count}")
 

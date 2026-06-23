@@ -12,6 +12,7 @@ from scripts import (
     fit_bayesian_dynamic,
     fit_bayesian_static,
     ingest_sample,
+    merge_team_ratings,
     predict_bayesian_dynamic,
     predict_bayesian_static,
     run_final_pipeline,
@@ -58,6 +59,29 @@ def test_build_team_elo_ratings_parser_accepts_cutoffs_and_snapshot_dates() -> N
     assert args.end_date == "2026-06-10"
     assert args.output_start_date == "2016-01-01"
     assert args.snapshot_dates == "snapshot_dates.csv"
+
+
+def test_merge_team_ratings_parser_accepts_fixture_rating_output() -> None:
+    args = merge_team_ratings.build_parser().parse_args(
+        [
+            "--matches",
+            "match_features.csv",
+            "--ratings",
+            "ratings.csv",
+            "--output",
+            "match_features_rated.csv",
+            "--fixture-output",
+            "fixture_prediction_input_rated.csv",
+            "--fixture-as-of-date",
+            "2026-06-10",
+        ]
+    )
+
+    assert args.matches == "match_features.csv"
+    assert args.ratings == "ratings.csv"
+    assert args.output == "match_features_rated.csv"
+    assert args.fixture_output == "fixture_prediction_input_rated.csv"
+    assert args.fixture_as_of_date == "2026-06-10"
 
 
 def test_run_simulation_parser_accepts_numeric_overrides() -> None:
