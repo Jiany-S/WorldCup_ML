@@ -12,7 +12,7 @@
     "competition"
   ],
   "config_path": "configs/data_sources.yaml",
-  "created_at_utc": "2026-06-23T11:55:08.201073+00:00",
+  "created_at_utc": "2026-06-24T08:46:40.484751+00:00",
   "format": "csv",
   "overwrite": true,
   "params": {
