@@ -30,6 +30,7 @@ StatsBomb Open Data is useful for event modeling experiments, but it is not the 
 - `data/raw/international_results/goalscorers.csv`
 - `data/raw/openfootball_worldcup/world_cup_matches_raw.csv`
 - `data/raw/team_ratings.csv`
+- `data/raw/statsbomb_events/`
 - `data/raw/squads/worldcup_2026_squads.csv`
 - `data/raw/player_aliases.csv`
 - `data/raw/soccerdata/fbref/`
@@ -43,11 +44,16 @@ StatsBomb Open Data is useful for event modeling experiments, but it is not the 
 - `data/interim/matches_canonical.csv`
 - `data/interim/world_cup_matches.csv`
 - `data/interim/team_ratings_canonical.csv`
+- `data/interim/events_canonical.csv`
+- `data/interim/shots_with_xg.csv`
 - `data/interim/player_squads.csv`
 - `data/interim/player_season_stats.csv`
 - `data/interim/player_international_stats.csv`
 - `data/processed/match_features.csv`
 - `data/processed/match_features_rated.csv`
+- `data/processed/team_event_features.csv`
+- `data/processed/match_features_event_enriched.csv`
+- `data/processed/fixture_prediction_input_event_enriched.csv`
 - `data/processed/player_feature_aggregates.csv`
 - `data/processed/match_features_player_enriched.csv`
 - `data/processed/data_coverage_report.csv`
@@ -70,10 +76,22 @@ Use `2026-06-10` as the recommended pre-tournament cutoff. If `match_features.cs
 python scripts/build_team_elo_ratings.py --matches data/raw/international_results/results.csv --output data/raw/team_ratings.csv --end-date 2026-06-10 --output-start-date 2016-01-01
 python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv
 python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --fixture-output data/processed/fixture_prediction_input_rated.csv --fixture-as-of-date 2026-06-10
-python scripts/summarize_data_coverage.py --matches data/processed/match_features_rated.csv --fixtures data/processed/fixture_prediction_input.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
+python scripts/summarize_data_coverage.py --matches data/processed/match_features_rated.csv --fixtures data/processed/fixture_prediction_input_rated.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
 ```
 
 Ratings are local covariates, not betting odds. The internal Elo builder is reproducible from local match results and is not an exact external Elo clone. Missing fixture-team ratings are reported in `data_coverage_report.csv`; they do not break the match-only pipeline.
+
+## Optional Event/xG Workflow
+
+Event data is optional and must be supplied as local files. StatsBomb Open Data is the recommended free test source, but `scripts/ingest_statsbomb_open_data.py` only converts local JSON files and never downloads data automatically. `socceraction` and `kloppy` are good future parser options for StatsBomb, Wyscout, Opta, and related formats. Paid providers such as SportRadar should be used only from legally accessible local exports.
+
+```bash
+python scripts/validate_event_data.py --events data/interim/events_canonical.csv --coverage-output data/processed/event_coverage_report.csv
+python scripts/build_xg_features.py --events data/interim/events_canonical.csv --shots-output data/interim/shots_with_xg.csv --team-output data/processed/team_event_features.csv --window-matches 5 --end-date 2026-06-10
+python scripts/merge_event_features.py --matches data/processed/match_features_rated.csv --team-event-features data/processed/team_event_features.csv --output data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_rated.csv --fixture-output data/processed/fixture_prediction_input_event_enriched.csv --fixture-as-of-date 2026-06-10
+```
+
+Event features are rolling/as-of covariates for Bayesian models. Missing event data must not block match-only or Elo-rated predictions.
 
 ## Optional Player-Enrichment Workflow
 

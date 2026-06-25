@@ -7,11 +7,14 @@ import pytest
 from scripts import (
     build_team_elo_ratings,
     build_features,
+    build_xg_features,
     evaluate_bayesian_dynamic,
     evaluate_bayesian_static,
     fit_bayesian_dynamic,
     fit_bayesian_static,
     ingest_sample,
+    ingest_statsbomb_open_data,
+    merge_event_features,
     merge_team_ratings,
     predict_bayesian_dynamic,
     predict_bayesian_static,
@@ -20,6 +23,7 @@ from scripts import (
     simulate_bayesian_dynamic,
     simulate_bayesian_static,
     validate_final_inputs,
+    validate_event_data,
 )
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config
 
@@ -82,6 +86,26 @@ def test_merge_team_ratings_parser_accepts_fixture_rating_output() -> None:
     assert args.output == "match_features_rated.csv"
     assert args.fixture_output == "fixture_prediction_input_rated.csv"
     assert args.fixture_as_of_date == "2026-06-10"
+
+
+def test_event_feature_parsers_accept_expected_overrides() -> None:
+    validate_args = validate_event_data.build_parser().parse_args(
+        ["--events", "events.csv", "--coverage-output", "coverage.csv"]
+    )
+    xg_args = build_xg_features.build_parser().parse_args(
+        ["--events", "events.csv", "--shots-output", "shots.csv", "--team-output", "team_events.csv"]
+    )
+    merge_args = merge_event_features.build_parser().parse_args(
+        ["--matches", "matches.csv", "--team-event-features", "team_events.csv", "--fixture-as-of-date", "2026-06-10"]
+    )
+    statsbomb_args = ingest_statsbomb_open_data.build_parser().parse_args(
+        ["--input", "events_dir", "--output", "events.csv", "--match-date", "2025-01-01"]
+    )
+
+    assert validate_args.events == "events.csv"
+    assert xg_args.shots_output == "shots.csv"
+    assert merge_args.fixture_as_of_date == "2026-06-10"
+    assert statsbomb_args.input == "events_dir"
 
 
 def test_run_simulation_parser_accepts_numeric_overrides() -> None:

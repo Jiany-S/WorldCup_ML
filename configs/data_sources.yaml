@@ -174,7 +174,11 @@ statsbomb_events:
   enabled: false
   format: event_json
   path: data/raw/statsbomb_events/
-  note: "Future optional event aggregation input; not required for Sprint 2 MVP."
+  canonical_output_path: data/interim/events_canonical.csv
+  shots_output_path: data/interim/shots_with_xg.csv
+  team_features_output_path: data/processed/team_event_features.csv
+  optional: true
+  note: "Optional local-file event input. Do not download automatically or require paid providers."
 
 ratings:
   enabled: true

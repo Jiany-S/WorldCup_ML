@@ -162,27 +162,93 @@ Rules:
 - Missing `fixture_id` is generated deterministically.
 - Missing `neutral_site` defaults to `true`.
 
-## Optional StatsBomb Event Aggregates
+## Canonical Event Data
 
 Configured in `configs/data_sources.yaml` under `statsbomb_events`.
 
-Sprint 2 does not require raw event ingestion. A future event aggregation layer should output match/team aggregates such as:
+Expected canonical path:
+
+- `data/interim/events_canonical.csv`
+
+Required columns:
 
 - `match_id`
+- `date`
 - `team`
 - `opponent`
-- `shots`
-- `shots_on_target`
-- `xg_for`
-- `xg_against`
-- `open_play_xg_for`
-- `open_play_xg_against`
-- `set_piece_xg_for`
-- `set_piece_xg_against`
-- `penalty_xg_for`
-- `penalty_xg_against`
+- `player`
+- `event_type`
+- `period`
+- `timestamp_seconds`
+- `x`
+- `y`
+- `end_x`
+- `end_y`
+- `outcome`
+- `body_part`
+- `is_shot`
+- `is_goal`
+- `source`
 
-The current code should treat this as an optional future input and must not block Sprint 2 MVP features.
+Optional columns:
+
+- `shot_type`
+- `assist_type`
+- `under_pressure`
+- `play_pattern`
+- `possession_id`
+- `competition`
+- `provider_match_id`
+- `provider_event_id`
+
+Rules:
+
+- Coordinates are normalized to a 120 by 80 pitch, attacking left-to-right.
+- `x` and `end_x` must be between 0 and 120; `y` and `end_y` must be between 0 and 80.
+- `timestamp_seconds` must be non-negative.
+- `is_shot` and `is_goal` must be boolean-like.
+- Template/example rows are invalid.
+- Validate with `python scripts/validate_event_data.py --events data/interim/events_canonical.csv --coverage-output data/processed/event_coverage_report.csv`.
+- Event data is optional and must not block match-only or Elo-rated workflows.
+
+## Shot xG And Team Event Features
+
+Expected paths:
+
+- `data/interim/shots_with_xg.csv`
+- `data/processed/team_event_features.csv`
+
+`shots_with_xg` contains shot event identifiers plus:
+
+- `xg`
+- `distance_to_goal`
+- `shot_angle`
+- `is_goal`
+
+`team_event_features` contains leakage-safe rolling/as-of rows:
+
+- `date`
+- `team`
+- `event_matches`
+- `xg_for_per90`
+- `xg_against_per90`
+- `shots_for_per90`
+- `shots_against_per90`
+- `goals_for_per90`
+- `goals_against_per90`
+- `xg_diff_per90`
+- `avg_seconds_to_shot`
+- `avg_seconds_to_goal`
+- `directness_score`
+- `event_source_coverage_score`
+
+Rules:
+
+- Build with `python scripts/build_xg_features.py --events data/interim/events_canonical.csv --shots-output data/interim/shots_with_xg.csv --team-output data/processed/team_event_features.csv --window-matches 5 --end-date 2026-06-10`.
+- Team-event features use prior matches only for each team row.
+- Use `--end-date 2026-06-10` for clean pre-tournament features.
+- Merge with `python scripts/merge_event_features.py --matches data/processed/match_features_rated.csv --team-event-features data/processed/team_event_features.csv --output data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_rated.csv --fixture-output data/processed/fixture_prediction_input_event_enriched.csv --fixture-as-of-date 2026-06-10`.
+- Event/xG covariates are optional Bayesian model inputs; missing columns preserve existing model behavior.
 
 ## Optional Team And Host Context
 
@@ -366,6 +432,10 @@ Sprint 2 planned columns:
 - `opp_adjusted_attack_b`
 - `opp_adjusted_defense_a`
 - `opp_adjusted_defense_b`
+- `xg_diff_a_minus_b`
+- `shot_volume_diff_a_minus_b`
+- `tempo_diff_a_minus_b`
+- `event_coverage_diff_a_minus_b`
 - `recency_weight`
 - `match_weight`
 - `time_period`: optional monthly period label used by dynamic Bayesian models.

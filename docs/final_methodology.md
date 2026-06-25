@@ -48,6 +48,16 @@ python scripts/summarize_data_coverage.py --matches data/processed/match_feature
 
 Ratings must come from the local internal Elo builder or local `elo`, `fifa`, or `manual` snapshots. They are not odds or prediction-market data. The internal Elo builder is reproducible from local match results and is intended as a team-strength feature, not as an exact external Elo provider.
 
+Optional event/xG enrichment can be added after rated features when local canonical event data is available:
+
+```bash
+python scripts/validate_event_data.py --events data/interim/events_canonical.csv --coverage-output data/processed/event_coverage_report.csv
+python scripts/build_xg_features.py --events data/interim/events_canonical.csv --shots-output data/interim/shots_with_xg.csv --team-output data/processed/team_event_features.csv --window-matches 5 --end-date 2026-06-10
+python scripts/merge_event_features.py --matches data/processed/match_features_rated.csv --team-event-features data/processed/team_event_features.csv --output data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_rated.csv --fixture-output data/processed/fixture_prediction_input_event_enriched.csv --fixture-as-of-date 2026-06-10
+```
+
+Event/xG features enter the dynamic Bayesian model as optional standardized covariates. They do not change the goal likelihood or make event data mandatory.
+
 Optional player enrichment is separate and coverage-gated:
 
 ```bash
@@ -76,6 +86,7 @@ Historical match features include:
 - rolling goals for/against
 - optional xG columns
 - optional rating/ranking and opponent-adjusted features when available
+- optional event/xG covariates such as `xg_diff_a_minus_b`, shot-volume edge, tempo edge, and event-coverage edge
 
 The model layer treats missing advanced features as optional. This keeps smoke workflows runnable on the current sample data while preserving interfaces for richer data. Final/report claims should use real historical match features, not the six-row sample artifact.
 

@@ -29,6 +29,8 @@ def _model_params(args: argparse.Namespace, cfg: dict[str, object]) -> dict[str,
         "random_seed": args.seed if args.seed is not None else int(cfg.get("random_seed", 42)),
         "time_frequency": str(cfg.get("time_frequency", "monthly")),
         "random_walk_sigma_prior": float(cfg.get("random_walk_sigma_prior", 0.25)),
+        "covariate_beta_prior_sigma": float(cfg.get("covariate_beta_prior_sigma", 0.3)),
+        "event_covariates_enabled": parse_bool(cfg.get("event_covariates_enabled", True)),
         "max_goals": int(cfg.get("max_goals", 10)),
     }
 

@@ -11,6 +11,14 @@ bayesian_dynamic:
   random_seed: 42
   time_frequency: monthly
   random_walk_sigma_prior: 0.25
+  covariate_beta_prior_sigma: 0.3
+  event_covariates_enabled: true
+  optional_covariates:
+    - rating_diff
+    - xg_diff_a_minus_b
+    - shot_volume_diff_a_minus_b
+    - tempo_diff_a_minus_b
+    - event_coverage_diff_a_minus_b
   max_goals: 10
 posterior:
   draws: 500

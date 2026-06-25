@@ -50,6 +50,8 @@ class DynamicBayesianTeamModel:
     random_seed: int = 42
     time_frequency: str = "monthly"
     random_walk_sigma_prior: float = 0.25
+    covariate_beta_prior_sigma: float = 0.3
+    event_covariates_enabled: bool = True
     max_goals: int = 10
     min_rate: float = 0.05
     keep_inference_data: bool = False
@@ -117,7 +119,7 @@ class DynamicBayesianTeamModel:
             defense = pm.Deterministic("defense", defense_raw - defense_raw.mean(axis=1, keepdims=True))
             home_advantage = pm.Normal("home_advantage", mu=0.0, sigma=0.4)
             if x_matrix.shape[1] > 0:
-                beta = pm.Normal("beta", mu=0.0, sigma=0.3, shape=x_matrix.shape[1])
+                beta = pm.Normal("beta", mu=0.0, sigma=self.covariate_beta_prior_sigma, shape=x_matrix.shape[1])
                 covariate_edge = pm.math.dot(x_matrix, beta)
             else:
                 covariate_edge = 0.0
@@ -294,6 +296,15 @@ class DynamicBayesianTeamModel:
         covariates: dict[str, pd.Series] = {}
         if "rating_diff" in frame.columns:
             covariates["rating_diff"] = pd.to_numeric(frame["rating_diff"], errors="coerce")
+        if self.event_covariates_enabled:
+            for col in (
+                "xg_diff_a_minus_b",
+                "shot_volume_diff_a_minus_b",
+                "tempo_diff_a_minus_b",
+                "event_coverage_diff_a_minus_b",
+            ):
+                if col in frame.columns:
+                    covariates[col] = pd.to_numeric(frame[col], errors="coerce")
         if {"rolling_goals_for_a", "rolling_goals_for_b"}.issubset(frame.columns):
             covariates["rolling_attack_edge"] = (
                 pd.to_numeric(frame["rolling_goals_for_a"], errors="coerce")
