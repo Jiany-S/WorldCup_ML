@@ -132,6 +132,57 @@ def _boolean_report(events: pd.DataFrame, column: str) -> dict[str, object]:
     )
 
 
+def _opponent_report(events: pd.DataFrame) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    missing_opponent = int(events["opponent"].isna().sum() + events["opponent"].astype(str).str.strip().eq("").sum())
+    same_team_opponent = int((events["team"].astype(str) == events["opponent"].astype(str)).sum())
+    rows.append(
+        _coverage_row(
+            entity_type="event_opponent_mapping",
+            entity_name="opponent",
+            source="local_csv",
+            expected_fields=["opponent present", "opponent differs from team"],
+            present_fields=[] if missing_opponent or same_team_opponent else ["opponent"],
+            missing_fields=["opponent"] if missing_opponent else [],
+            coverage_score=1.0 if missing_opponent == 0 and same_team_opponent == 0 else 0.0,
+            blocking_for_report=missing_opponent > 0 or same_team_opponent > 0,
+            notes=f"{missing_opponent} missing opponents; {same_team_opponent} rows where opponent equals team",
+        )
+    )
+
+    bad_matches: list[str] = []
+    partial_matches: list[str] = []
+    for match_id, group in events.groupby("match_id"):
+        teams = set(group["team"].dropna().astype(str))
+        opponents = set(group["opponent"].dropna().astype(str))
+        if len(teams) == 2:
+            expected_opponents = {team: next(iter(teams - {team})) for team in teams}
+            invalid = group[
+                group.apply(
+                    lambda row: str(row["opponent"]) != expected_opponents.get(str(row["team"]), str(row["opponent"])),
+                    axis=1,
+                )
+            ]
+            if not invalid.empty:
+                bad_matches.append(str(match_id))
+        else:
+            partial_matches.append(str(match_id))
+    rows.append(
+        _coverage_row(
+            entity_type="event_match_team_mapping",
+            entity_name="two_team_matches",
+            source="local_csv",
+            expected_fields=["each match has two teams when complete", "opponent is the other team"],
+            present_fields=[] if bad_matches else ["team", "opponent"],
+            missing_fields=bad_matches,
+            coverage_score=1.0 if not bad_matches else 0.0,
+            blocking_for_report=bool(bad_matches),
+            notes=f"{len(bad_matches)} matches with invalid opponent mapping; {len(partial_matches)} partial/single-team matches",
+        )
+    )
+    return rows
+
+
 def validate_events_frame(events: pd.DataFrame, *, path: str | Path | None = None, strict: bool = True) -> pd.DataFrame:
     """Validate canonical event rows and return a coverage report."""
     if looks_like_template(events, path):
@@ -171,6 +222,7 @@ def validate_events_frame(events: pd.DataFrame, *, path: str | Path | None = Non
         rows.append(_numeric_range_report(working, col, low, high))
     rows.append(_boolean_report(working, "is_shot"))
     rows.append(_boolean_report(working, "is_goal"))
+    rows.extend(_opponent_report(working))
 
     match_team = working.dropna(subset=["match_id", "team"]).drop_duplicates(["match_id", "team"])
     rows.append(

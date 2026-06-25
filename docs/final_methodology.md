@@ -51,12 +51,17 @@ Ratings must come from the local internal Elo builder or local `elo`, `fifa`, or
 Optional event/xG enrichment can be added after rated features when local canonical event data is available:
 
 ```bash
+python scripts/ingest_statsbomb_open_data.py --input data/raw/statsbomb_open/events --output data/interim/events_canonical.csv --match-metadata data/raw/statsbomb_matches.csv
 python scripts/validate_event_data.py --events data/interim/events_canonical.csv --coverage-output data/processed/event_coverage_report.csv
 python scripts/build_xg_features.py --events data/interim/events_canonical.csv --shots-output data/interim/shots_with_xg.csv --team-output data/processed/team_event_features.csv --window-matches 5 --end-date 2026-06-10
 python scripts/merge_event_features.py --matches data/processed/match_features_rated.csv --team-event-features data/processed/team_event_features.csv --output data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_rated.csv --fixture-output data/processed/fixture_prediction_input_event_enriched.csv --fixture-as-of-date 2026-06-10
+python scripts/summarize_data_coverage.py --matches data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_event_enriched.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report_event.yaml
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_event.yaml
 ```
 
 Event/xG features enter the dynamic Bayesian model as optional standardized covariates. They do not change the goal likelihood or make event data mandatory.
+Event coverage must be reviewed before making event-enriched claims. StatsBomb Open Data is useful for tests/examples but may not cover all 2026 teams or qualifiers; paid providers should only enter as legally exported local files.
 
 Optional player enrichment is separate and coverage-gated:
 

@@ -86,12 +86,16 @@ Ratings are local covariates, not betting odds. The internal Elo builder is repr
 Event data is optional and must be supplied as local files. StatsBomb Open Data is the recommended free test source, but `scripts/ingest_statsbomb_open_data.py` only converts local JSON files and never downloads data automatically. `socceraction` and `kloppy` are good future parser options for StatsBomb, Wyscout, Opta, and related formats. Paid providers such as SportRadar should be used only from legally accessible local exports.
 
 ```bash
+python scripts/ingest_statsbomb_open_data.py --input data/raw/statsbomb_open/events --output data/interim/events_canonical.csv --match-metadata data/raw/statsbomb_matches.csv
 python scripts/validate_event_data.py --events data/interim/events_canonical.csv --coverage-output data/processed/event_coverage_report.csv
 python scripts/build_xg_features.py --events data/interim/events_canonical.csv --shots-output data/interim/shots_with_xg.csv --team-output data/processed/team_event_features.csv --window-matches 5 --end-date 2026-06-10
 python scripts/merge_event_features.py --matches data/processed/match_features_rated.csv --team-event-features data/processed/team_event_features.csv --output data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_rated.csv --fixture-output data/processed/fixture_prediction_input_event_enriched.csv --fixture-as-of-date 2026-06-10
+python scripts/summarize_data_coverage.py --matches data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_event_enriched.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report_event.yaml
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_event.yaml
 ```
 
-Event features are rolling/as-of covariates for Bayesian models. Missing event data must not block match-only or Elo-rated predictions.
+Event features are rolling/as-of covariates for Bayesian models. Missing event data must not block match-only or Elo-rated predictions. Review event coverage before making claims; StatsBomb Open Data is useful for tests but may not cover all 2026 teams/qualifiers.
 
 ## Optional Player-Enrichment Workflow
 

@@ -209,6 +209,8 @@ Rules:
 - `is_shot` and `is_goal` must be boolean-like.
 - Template/example rows are invalid.
 - Validate with `python scripts/validate_event_data.py --events data/interim/events_canonical.csv --coverage-output data/processed/event_coverage_report.csv`.
+- Convert local StatsBomb event JSON with `python scripts/ingest_statsbomb_open_data.py --input data/raw/statsbomb_open/events --output data/interim/events_canonical.csv --match-metadata data/raw/statsbomb_matches.csv`.
+- StatsBomb match metadata CSV must include `match_id`, `date`, `home_team`, and `away_team` so opponents can be mapped correctly.
 - Event data is optional and must not block match-only or Elo-rated workflows.
 
 ## Shot xG And Team Event Features

@@ -110,6 +110,18 @@ def test_event_schema_validation_rejects_bad_coordinates_and_template_rows() -> 
         validate_events_frame(template, strict=True)
 
 
+def test_event_schema_validation_rejects_missing_or_self_opponents() -> None:
+    missing = _events().copy()
+    missing.loc[0, "opponent"] = pd.NA
+    with pytest.raises(ValueError, match="Event data validation failed"):
+        validate_events_frame(missing, strict=True)
+
+    same = _events().copy()
+    same.loc[0, "opponent"] = "A"
+    with pytest.raises(ValueError, match="Event data validation failed"):
+        validate_events_frame(same, strict=True)
+
+
 def test_xg_distance_angle_and_probability_range() -> None:
     assert distance_to_goal(120, 40) == pytest.approx(0.0)
     assert shot_angle(110, 40) > shot_angle(80, 40)

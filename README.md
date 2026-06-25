@@ -153,12 +153,17 @@ python scripts/summarize_data_coverage.py --matches data/processed/match_feature
 Optional event/xG features are local-file only and coverage-gated. Provide provider-neutral `data/interim/events_canonical.csv`, then build transparent shot xG and rolling team-event covariates:
 
 ```bash
+python scripts/ingest_statsbomb_open_data.py --input data/raw/statsbomb_open/events --output data/interim/events_canonical.csv --match-metadata data/raw/statsbomb_matches.csv
 python scripts/validate_event_data.py --events data/interim/events_canonical.csv --coverage-output data/processed/event_coverage_report.csv
 python scripts/build_xg_features.py --events data/interim/events_canonical.csv --shots-output data/interim/shots_with_xg.csv --team-output data/processed/team_event_features.csv --window-matches 5 --end-date 2026-06-10
 python scripts/merge_event_features.py --matches data/processed/match_features_rated.csv --team-event-features data/processed/team_event_features.csv --output data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_rated.csv --fixture-output data/processed/fixture_prediction_input_event_enriched.csv --fixture-as-of-date 2026-06-10
+python scripts/summarize_data_coverage.py --matches data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_event_enriched.csv --ratings data/interim/team_ratings_canonical.csv --pre-tournament-cutoff 2026-06-10
+python scripts/validate_final_inputs.py --config configs/final_pipeline_report_event.yaml
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_event.yaml
 ```
 
 `DynamicBayesianTeamModel` can use event covariates such as `xg_diff_a_minus_b`, `shot_volume_diff_a_minus_b`, `tempo_diff_a_minus_b`, and `event_coverage_diff_a_minus_b` when those columns exist. Missing event columns preserve the match-only/Elo-rated behavior.
+Review `data/processed/event_coverage_report.csv` before making event-enriched claims. StatsBomb Open Data is useful for tests and examples but may not cover every 2026 team or qualifier; SportRadar or other providers should only be used from legally exported local files.
 
 `2026-06-10` is the recommended pre-tournament cutoff. If historical match features include 2026 World Cup rows, pre-tournament predictions are leaky.
 
@@ -202,6 +207,7 @@ Optional Bayesian variants remain disabled by default in smoke configs. `configs
 - `python scripts/ingest_team_ratings.py --input data/raw/team_ratings.csv --output data/interim/team_ratings_canonical.csv`
 - `python scripts/build_features.py --config <path> --input <csv> --output <csv>`
 - `python scripts/merge_team_ratings.py --matches data/processed/match_features.csv --ratings data/interim/team_ratings_canonical.csv --output data/processed/match_features_rated.csv --fixture-output data/processed/fixture_prediction_input_rated.csv --fixture-as-of-date 2026-06-10`
+- `python scripts/ingest_statsbomb_open_data.py --input data/raw/statsbomb_open/events --output data/interim/events_canonical.csv --match-metadata data/raw/statsbomb_matches.csv`
 - `python scripts/validate_event_data.py --events data/interim/events_canonical.csv --coverage-output data/processed/event_coverage_report.csv`
 - `python scripts/build_xg_features.py --events data/interim/events_canonical.csv --shots-output data/interim/shots_with_xg.csv --team-output data/processed/team_event_features.csv --window-matches 5 --end-date 2026-06-10`
 - `python scripts/merge_event_features.py --matches data/processed/match_features_rated.csv --team-event-features data/processed/team_event_features.csv --output data/processed/match_features_event_enriched.csv --fixtures data/processed/fixture_prediction_input_rated.csv --fixture-output data/processed/fixture_prediction_input_event_enriched.csv --fixture-as-of-date 2026-06-10`

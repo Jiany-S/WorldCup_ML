@@ -99,13 +99,29 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
         ["--matches", "matches.csv", "--team-event-features", "team_events.csv", "--fixture-as-of-date", "2026-06-10"]
     )
     statsbomb_args = ingest_statsbomb_open_data.build_parser().parse_args(
-        ["--input", "events_dir", "--output", "events.csv", "--match-date", "2025-01-01"]
+        [
+            "--input",
+            "events_dir",
+            "--output",
+            "events.csv",
+            "--match-date",
+            "2025-01-01",
+            "--home-team",
+            "A",
+            "--away-team",
+            "B",
+            "--match-metadata",
+            "matches.csv",
+        ]
     )
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
     assert merge_args.fixture_as_of_date == "2026-06-10"
     assert statsbomb_args.input == "events_dir"
+    assert statsbomb_args.home_team == "A"
+    assert statsbomb_args.away_team == "B"
+    assert statsbomb_args.match_metadata == "matches.csv"
 
 
 def test_run_simulation_parser_accepts_numeric_overrides() -> None:
