@@ -20,6 +20,11 @@ models:
     enabled: true
     model_name: feature_aware_baseline_v2
     model_variant: baseline_v2
+    form_weight: 0.10
+    defense_weight: 0.06
+    rating_weight: 0.08
+    rank_weight: 0.0
+    max_log_adjustment: 0.35
   bayesian_static:
     enabled: false
     require_bayesian: false

@@ -54,6 +54,45 @@ def test_final_pipeline_rated_report_config_points_to_rated_inputs() -> None:
     assert cfg["models"]["feature_baseline"]["model_variant"] == "baseline_v2_rated"
 
 
+def test_final_pipeline_rated_fast_config_disables_bayes_and_calibrates_feature_baseline() -> None:
+    cfg = load_yaml_config("configs/final_pipeline_report_rated_fast.yaml")
+    feature_cfg = cfg["models"]["feature_baseline"]
+
+    assert cfg["inputs"]["match_features"] == "data/processed/match_features_rated.csv"
+    assert cfg["inputs"]["fixture_prediction_input"] == "data/processed/fixture_prediction_input_rated.csv"
+    assert cfg["models"]["baseline_poisson"]["enabled"] is True
+    assert feature_cfg["enabled"] is True
+    assert feature_cfg["form_weight"] == 0.10
+    assert feature_cfg["defense_weight"] == 0.06
+    assert feature_cfg["rating_weight"] == 0.08
+    assert feature_cfg["rank_weight"] == 0.0
+    assert feature_cfg["max_log_adjustment"] == 0.35
+    assert cfg["models"]["bayesian_static"]["enabled"] is False
+    assert cfg["models"]["bayesian_dynamic"]["enabled"] is False
+    assert cfg["reporting"]["generate_plots"] is False
+
+
+def test_feature_baseline_params_are_read_from_final_pipeline_config() -> None:
+    params = run_final_pipeline._feature_baseline_params(
+        {
+            "form_weight": 0.1,
+            "defense_weight": 0.06,
+            "rating_weight": 0.08,
+            "rank_weight": 0.0,
+            "max_log_adjustment": 0.35,
+            "enabled": True,
+        }
+    )
+
+    assert params == {
+        "form_weight": 0.1,
+        "defense_weight": 0.06,
+        "rating_weight": 0.08,
+        "rank_weight": 0.0,
+        "max_log_adjustment": 0.35,
+    }
+
+
 def test_final_pipeline_event_report_config_points_to_event_enriched_inputs() -> None:
     cfg = load_yaml_config("configs/final_pipeline_report_event.yaml")
 

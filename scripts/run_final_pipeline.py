@@ -87,6 +87,12 @@ def _model_labels(model_cfg: dict[str, Any], fallback: str) -> tuple[str, str]:
     return model_name, model_variant
 
 
+def _feature_baseline_params(model_cfg: dict[str, Any]) -> dict[str, float]:
+    """Extract optional FeatureAwareBaselineModel calibration parameters."""
+    param_names = ("form_weight", "defense_weight", "rating_weight", "rank_weight", "max_log_adjustment")
+    return {name: float(model_cfg[name]) for name in param_names if name in model_cfg}
+
+
 def _tag_result(result: dict[str, pd.DataFrame], model_name: str, model_variant: str) -> dict[str, pd.DataFrame]:
     tagged = {key: value.copy() for key, value in result.items()}
     for frame in tagged.values():
@@ -321,10 +327,17 @@ def main(argv: list[str] | None = None) -> None:
         if _enabled(config, "feature_baseline"):
             model_cfg = _section(models_cfg, "feature_baseline")
             model_name, model_variant = _model_labels(model_cfg, "feature_aware_baseline_v2")
-            result = _run_backtest(matches, FeatureAwareBaselineModel, cutoffs, model_name, model_variant)
+            feature_params = _feature_baseline_params(model_cfg)
+            result = _run_backtest(
+                matches,
+                lambda: FeatureAwareBaselineModel(**feature_params),
+                cutoffs,
+                model_name,
+                model_variant,
+            )
             metrics_by_model[model_variant] = result["metrics"]
             predictions_by_model[model_variant] = result["predictions"]
-            model = FeatureAwareBaselineModel().fit(matches)
+            model = FeatureAwareBaselineModel(**feature_params).fit(matches)
             fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
             simulation_model = model
 
