@@ -70,6 +70,8 @@ def test_final_pipeline_rated_fast_config_disables_bayes_and_calibrates_feature_
     assert cfg["models"]["bayesian_static"]["enabled"] is False
     assert cfg["models"]["bayesian_dynamic"]["enabled"] is False
     assert cfg["reporting"]["generate_plots"] is False
+    assert cfg["simulation"]["model_variant"] == "baseline_v2"
+    assert cfg["simulation"]["save_per_model_outputs"] is True
 
 
 def test_feature_baseline_params_are_read_from_final_pipeline_config() -> None:
@@ -154,6 +156,96 @@ def test_tiny_synthetic_smoke_final_pipeline_run_succeeds_with_plots_disabled(tm
     assert not list(figure_out.glob("*.png"))
 
 
+def test_final_pipeline_respects_explicit_simulation_model_variant(tmp_path: Path) -> None:
+    match_path = tmp_path / "match_features.csv"
+    config_path = tmp_path / "final_pipeline_selected_model.yaml"
+    data_out = tmp_path / "processed"
+    table_out = tmp_path / "tables"
+    figure_out = tmp_path / "figures"
+    _write_tiny_matches(match_path)
+    config_path.write_text(
+        _tiny_config_text(
+            match_path,
+            data_out,
+            table_out,
+            figure_out,
+            feature_enabled=True,
+            simulation_model_variant="baseline_v1",
+            save_per_model_outputs=True,
+        ),
+        encoding="utf-8",
+    )
+
+    run_final_pipeline.main(["--config", str(config_path)])
+
+    diagnostics = pd.read_csv(data_out / "final_simulation_diagnostics.csv")
+    by_model = pd.read_csv(data_out / "final_champion_rates_by_model.csv")
+    final_champions = pd.read_csv(data_out / "final_champion_rates.csv").sort_values("team").reset_index(drop=True)
+    selected_champions = (
+        by_model[by_model["model_variant"] == "baseline_v1"][["team", "champion_rate"]]
+        .sort_values("team")
+        .reset_index(drop=True)
+    )
+
+    assert diagnostics.loc[0, "model_variant"] == "baseline_v1"
+    pd.testing.assert_frame_equal(final_champions, selected_champions)
+
+
+def test_final_pipeline_missing_simulation_model_variant_fails_clearly(tmp_path: Path) -> None:
+    match_path = tmp_path / "match_features.csv"
+    config_path = tmp_path / "final_pipeline_missing_model.yaml"
+    data_out = tmp_path / "processed"
+    table_out = tmp_path / "tables"
+    figure_out = tmp_path / "figures"
+    _write_tiny_matches(match_path)
+    config_path.write_text(
+        _tiny_config_text(
+            match_path,
+            data_out,
+            table_out,
+            figure_out,
+            feature_enabled=False,
+            simulation_model_variant="baseline_v2",
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="simulation.model_variant requested `baseline_v2`"):
+        run_final_pipeline.main(["--config", str(config_path)])
+
+
+def test_final_pipeline_writes_per_model_simulation_outputs(tmp_path: Path) -> None:
+    match_path = tmp_path / "match_features.csv"
+    config_path = tmp_path / "final_pipeline_by_model.yaml"
+    data_out = tmp_path / "processed"
+    table_out = tmp_path / "tables"
+    figure_out = tmp_path / "figures"
+    _write_tiny_matches(match_path)
+    config_path.write_text(
+        _tiny_config_text(
+            match_path,
+            data_out,
+            table_out,
+            figure_out,
+            feature_enabled=True,
+            simulation_model_variant="baseline_v2",
+            save_per_model_outputs=True,
+        ),
+        encoding="utf-8",
+    )
+
+    run_final_pipeline.main(["--config", str(config_path)])
+
+    stage_by_model = pd.read_csv(data_out / "final_stage_rates_by_model.csv")
+    champion_by_model = pd.read_csv(data_out / "final_champion_rates_by_model.csv")
+    diagnostics_by_model = pd.read_csv(data_out / "final_simulation_diagnostics_by_model.csv")
+
+    assert {"model_name", "model_variant", "team", "champion_rate"}.issubset(champion_by_model.columns)
+    assert {"model_name", "model_variant", "team", "qualify_rate", "champion_rate"}.issubset(stage_by_model.columns)
+    assert {"model_name", "model_variant"}.issubset(diagnostics_by_model.columns)
+    assert set(champion_by_model["model_variant"]) == {"baseline_v1", "baseline_v2"}
+
+
 def _write_tiny_matches(path: Path) -> None:
     rows = [
         {"date": "2025-01-01", "team_a": "A", "team_b": "B", "goals_a": 2, "goals_b": 0, "neutral_site": True},
@@ -185,7 +277,12 @@ def _tiny_config_text(
     table_out: Path,
     figure_out: Path,
     generate_plots: bool = False,
+    feature_enabled: bool = False,
+    simulation_model_variant: str | None = None,
+    save_per_model_outputs: bool = False,
 ) -> str:
+    model_variant_line = f"  model_variant: {simulation_model_variant}\n" if simulation_model_variant else ""
+    per_model_line = f"  save_per_model_outputs: {str(save_per_model_outputs).lower()}\n"
     return f"""
 inputs:
   match_features: {match_path.as_posix()}
@@ -203,7 +300,9 @@ models:
     model_name: baseline_poisson
     model_variant: baseline_v1
   feature_baseline:
-    enabled: false
+    enabled: {str(feature_enabled).lower()}
+    model_name: feature_aware_baseline_v2
+    model_variant: baseline_v2
   bayesian_static:
     enabled: false
     require_bayesian: false
@@ -216,6 +315,7 @@ evaluation:
 simulation:
   n_sims: 1
   random_seed: 42
+{model_variant_line}{per_model_line.rstrip()}
 posterior:
   draws: 2
 artifacts:

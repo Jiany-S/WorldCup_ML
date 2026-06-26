@@ -14,7 +14,7 @@ sys.path.append(str(ROOT / "src"))
 
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.utils.paths import data_dir
-from wc26.utils.script_runner import load_csv_frame, run_script
+from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
 
 
 def _latest_ratings(ratings: pd.DataFrame, as_of_date: str) -> pd.DataFrame:
@@ -106,6 +106,25 @@ def _sample_hydrated_contexts(
     return pd.DataFrame(rows)
 
 
+def _per_model_champion_summary(champion_rates_by_model: pd.DataFrame) -> list[str]:
+    if champion_rates_by_model.empty or "model_variant" not in champion_rates_by_model.columns:
+        return ["- Per-model champion outputs are not available."]
+    lines: list[str] = []
+    top_sets: dict[str, set[str]] = {}
+    for variant, frame in champion_rates_by_model.groupby("model_variant"):
+        top = frame.sort_values("champion_rate", ascending=False).head(10)
+        teams = top["team"].astype(str).tolist()
+        top_sets[str(variant)] = set(teams)
+        lines.append(f"- `{variant}` top 10: {', '.join(teams)}")
+    if {"baseline_v1", "baseline_v2"}.issubset(top_sets):
+        overlap = top_sets["baseline_v1"] & top_sets["baseline_v2"]
+        lines.append(f"- baseline_v1/baseline_v2 top-10 overlap: {len(overlap)}/10 ({', '.join(sorted(overlap))})")
+        for team in ["Argentina", "Morocco", "Belgium"]:
+            present = [variant for variant, teams in top_sets.items() if team in teams]
+            lines.append(f"- `{team}` appears in top 10 for: {', '.join(present) if present else 'none'}")
+    return lines
+
+
 def build_tournament_path_markdown(
     *,
     matches: pd.DataFrame,
@@ -113,6 +132,7 @@ def build_tournament_path_markdown(
     fixture_predictions: pd.DataFrame,
     stage_rates: pd.DataFrame,
     champion_rates: pd.DataFrame,
+    champion_rates_by_model: pd.DataFrame,
     ratings: pd.DataFrame,
     model_variant: str,
     as_of_date: str,
@@ -133,9 +153,12 @@ def build_tournament_path_markdown(
     lines = [
         "# Tournament Path Diagnostics",
         "",
-        f"- model_variant requested for simulation audit: `{model_variant}`",
+        f"- selected legacy final simulation model_variant: `{model_variant}`",
         f"- fixture prediction variants present: {', '.join(variants) if variants else 'none'}",
         f"- as_of_date: `{as_of_date}`",
+        "",
+        "## Per-Model Champion Comparison",
+        *_per_model_champion_summary(champion_rates_by_model),
         "",
         "## Knockout Context Warning",
         _knockout_context_warning(fixtures, matches, model_variant).rstrip(),
@@ -184,13 +207,18 @@ def build_tournament_path_markdown(
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser for tournament path diagnostics."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", default=str(ROOT / "configs" / "final_pipeline_report_rated_fast.yaml"))
     parser.add_argument("--matches", default=str(data_dir("processed", "match_features_rated.csv")))
     parser.add_argument("--fixtures", default=str(data_dir("processed", "fixture_prediction_input_rated.csv")))
     parser.add_argument("--fixture-predictions", default=str(data_dir("processed", "final_fixture_predictions.csv")))
     parser.add_argument("--stage-rates", default=str(data_dir("processed", "final_stage_rates.csv")))
     parser.add_argument("--champion-rates", default=str(data_dir("processed", "final_champion_rates.csv")))
+    parser.add_argument(
+        "--champion-rates-by-model",
+        default=str(data_dir("processed", "final_champion_rates_by_model.csv")),
+    )
     parser.add_argument("--ratings", default=str(data_dir("interim", "team_ratings_canonical.csv")))
-    parser.add_argument("--model-variant", default="baseline_v2")
+    parser.add_argument("--model-variant", default=None)
     parser.add_argument("--as-of-date", default="2026-06-10")
     parser.add_argument("--output", default=str(ROOT / "reports" / "tables" / "tournament_path_diagnostics.md"))
     return parser
@@ -206,15 +234,23 @@ def main(argv: list[str] | None = None) -> None:
         fixture_predictions = load_csv_frame(args.fixture_predictions)
         stage_rates = load_csv_frame(args.stage_rates)
         champion_rates = load_csv_frame(args.champion_rates)
+        champion_rates_by_model = (
+            load_csv_frame(args.champion_rates_by_model)
+            if Path(args.champion_rates_by_model).exists()
+            else pd.DataFrame()
+        )
         ratings = load_csv_frame(args.ratings, parse_dates=["date"])
+        config = load_yaml_config(args.config) if Path(args.config).exists() else {}
+        selected_variant = args.model_variant or str(dict(config.get("simulation", {})).get("model_variant", "baseline_v2"))
         markdown = build_tournament_path_markdown(
             matches=matches,
             fixtures=fixtures,
             fixture_predictions=fixture_predictions,
             stage_rates=stage_rates,
             champion_rates=champion_rates,
+            champion_rates_by_model=champion_rates_by_model,
             ratings=ratings,
-            model_variant=args.model_variant,
+            model_variant=selected_variant,
             as_of_date=args.as_of_date,
         )
         output = Path(args.output)

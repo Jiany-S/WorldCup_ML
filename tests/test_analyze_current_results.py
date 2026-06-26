@@ -37,6 +37,8 @@ def test_analyze_current_results_writes_report_without_controls(tmp_path: Path) 
     predictions = tmp_path / "final_fixture_predictions.csv"
     stage_rates = tmp_path / "final_stage_rates.csv"
     champions = tmp_path / "final_champion_rates.csv"
+    stage_by_model = tmp_path / "final_stage_rates_by_model.csv"
+    champions_by_model = tmp_path / "final_champion_rates_by_model.csv"
     ratings = tmp_path / "team_ratings_canonical.csv"
     output = tmp_path / "current_results_forensic_analysis.md"
     tables_output = tmp_path / "current_results_forensic_tables.csv"
@@ -56,6 +58,7 @@ models:
 simulation:
   n_sims: 5
   random_seed: 42
+  model_variant: baseline_v2
 """.strip(),
         encoding="utf-8",
     )
@@ -132,6 +135,35 @@ simulation:
     )
     pd.DataFrame(
         [
+            {"model_name": "baseline_poisson", "model_variant": "baseline_v1", "team": "A", "champion_rate": 0.08},
+            {"model_name": "baseline_poisson", "model_variant": "baseline_v1", "team": "B", "champion_rate": 0.04},
+            {
+                "model_name": "feature_aware_baseline_v2",
+                "model_variant": "baseline_v2",
+                "team": "A",
+                "champion_rate": 0.1,
+            },
+            {
+                "model_name": "feature_aware_baseline_v2",
+                "model_variant": "baseline_v2",
+                "team": "B",
+                "champion_rate": 0.05,
+            },
+        ]
+    ).to_csv(champions_by_model, index=False)
+    pd.DataFrame(
+        [
+            {
+                "model_name": "feature_aware_baseline_v2",
+                "model_variant": "baseline_v2",
+                "team": "A",
+                "qualify_rate": 0.8,
+                "champion_rate": 0.1,
+            }
+        ]
+    ).to_csv(stage_by_model, index=False)
+    pd.DataFrame(
+        [
             {"date": "2026-06-01", "team": "A", "rating": 1800, "rating_rank": 1},
             {"date": "2026-06-01", "team": "B", "rating": 1700, "rating_rank": 2},
         ]
@@ -151,6 +183,10 @@ simulation:
             str(stage_rates),
             "--champion-rates",
             str(champions),
+            "--stage-rates-by-model",
+            str(stage_by_model),
+            "--champion-rates-by-model",
+            str(champions_by_model),
             "--ratings",
             str(ratings),
             "--output",
@@ -163,6 +199,8 @@ simulation:
     text = output.read_text(encoding="utf-8")
     assert "# Current Results Forensic Analysis" in text
     assert "Model Routing" in text
-    assert "Proposed Fixes" in text
+    assert "baseline_v2" in text
+    assert "Per-Model Champion Top 10" in text
+    assert "Proposed Next Fixes" in text
     tables = pd.read_csv(tables_output)
     assert "stage_conditionals" in set(tables["table"])

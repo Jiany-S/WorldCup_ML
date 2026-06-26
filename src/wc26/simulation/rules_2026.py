@@ -196,10 +196,43 @@ def _head_to_head_metrics(group_results: pd.DataFrame, teams: list[str]) -> pd.D
     if subset.empty:
         return _empty_tiebreak_metrics(teams)
 
-    table = empty_group_table(teams)
+    stats = {
+        team: {
+            "points": 0,
+            "goal_difference": 0,
+            "goals_for": 0,
+            "goals_against": 0,
+        }
+        for team in teams
+    }
     for row in subset.itertuples(index=False):
-        table = apply_match_result(table, row.team_a, row.team_b, int(row.goals_a), int(row.goals_b))
+        team_a = str(row.team_a)
+        team_b = str(row.team_b)
+        goals_a = int(row.goals_a)
+        goals_b = int(row.goals_b)
+        stats[team_a]["goals_for"] += goals_a
+        stats[team_a]["goals_against"] += goals_b
+        stats[team_b]["goals_for"] += goals_b
+        stats[team_b]["goals_against"] += goals_a
+        if goals_a > goals_b:
+            stats[team_a]["points"] += 3
+        elif goals_b > goals_a:
+            stats[team_b]["points"] += 3
+        else:
+            stats[team_a]["points"] += 1
+            stats[team_b]["points"] += 1
 
+    rows = []
+    for team, values in stats.items():
+        rows.append(
+            {
+                "team": team,
+                "points": values["points"],
+                "goal_difference": values["goals_for"] - values["goals_against"],
+                "goals_for": values["goals_for"],
+            }
+        )
+    table = pd.DataFrame(rows)
     return table[["team", "points", "goal_difference", "goals_for"]].rename(
         columns={
             "points": "head_to_head_points",
@@ -219,21 +252,22 @@ def rank_group_table(
     ranked = table.copy()
     ranked["conduct_score"] = ranked["team"].map(dict(conduct_scores or {})).fillna(0.0)
     ranked["fifa_ranking_score"] = ranked["team"].map(dict(fifa_rankings or {})).fillna(0.0)
-    ranked = ranked.merge(_empty_tiebreak_metrics(ranked["team"]), on="team", how="left")
+    ranked["head_to_head_points"] = 0
+    ranked["head_to_head_goal_difference"] = 0
+    ranked["head_to_head_goals_for"] = 0
 
     if group_results is not None and not group_results.empty:
         results = group_results.copy()
-        metrics_by_team = _empty_tiebreak_metrics(ranked["team"])
         for _, tied_group in ranked.groupby("points"):
             teams = tied_group["team"].tolist()
             if len(teams) <= 1:
                 continue
             metrics = _head_to_head_metrics(results, teams)
-            metrics_by_team = metrics_by_team[~metrics_by_team["team"].isin(teams)]
-            metrics_by_team = pd.concat([metrics_by_team, metrics], ignore_index=True)
-        ranked = ranked.drop(
-            columns=["head_to_head_points", "head_to_head_goal_difference", "head_to_head_goals_for"]
-        ).merge(metrics_by_team, on="team", how="left")
+            for metric_row in metrics.itertuples(index=False):
+                mask = ranked["team"] == metric_row.team
+                ranked.loc[mask, "head_to_head_points"] = int(metric_row.head_to_head_points)
+                ranked.loc[mask, "head_to_head_goal_difference"] = int(metric_row.head_to_head_goal_difference)
+                ranked.loc[mask, "head_to_head_goals_for"] = int(metric_row.head_to_head_goals_for)
 
     ranking_cols = [
         "points",
@@ -345,6 +379,9 @@ def build_round_of_32_bracket(advancers: dict[str, pd.DataFrame]) -> pd.DataFram
         rows.append(
             {
                 "match_no": match_no,
+                "stage": KNOCKOUT_MATCH_INFO[match_no]["stage"],
+                "date": KNOCKOUT_MATCH_INFO[match_no]["date"],
+                "venue": KNOCKOUT_MATCH_INFO[match_no]["venue"],
                 "team_a_slot": home_seed,
                 "team_a": seeds[home_seed]["team"],
                 "team_b_slot": away_seed,
@@ -369,13 +406,7 @@ def build_round_of_32_bracket(advancers: dict[str, pd.DataFrame]) -> pd.DataFram
             }
         )
 
-    bracket = pd.DataFrame(rows).sort_values("match_no").reset_index(drop=True)
-    for match_no, match_info in KNOCKOUT_MATCH_INFO.items():
-        mask = bracket["match_no"] == match_no
-        bracket.loc[mask, "stage"] = match_info["stage"]
-        bracket.loc[mask, "date"] = match_info["date"]
-        bracket.loc[mask, "venue"] = match_info["venue"]
-    return bracket
+    return pd.DataFrame(rows).sort_values("match_no").reset_index(drop=True)
 
 
 def build_full_knockout_bracket(advancers: dict[str, pd.DataFrame]) -> pd.DataFrame:

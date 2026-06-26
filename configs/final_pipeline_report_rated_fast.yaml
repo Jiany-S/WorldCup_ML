@@ -46,6 +46,8 @@ evaluation:
 simulation:
   n_sims: 5000
   random_seed: 42
+  model_variant: baseline_v2
+  save_per_model_outputs: true
 posterior:
   draws: 500
 artifacts:

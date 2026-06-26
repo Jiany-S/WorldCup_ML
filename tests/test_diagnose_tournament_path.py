@@ -13,6 +13,8 @@ def test_diagnose_tournament_path_writes_hydration_report(tmp_path: Path) -> Non
     predictions = tmp_path / "final_fixture_predictions.csv"
     stage_rates = tmp_path / "final_stage_rates.csv"
     champions = tmp_path / "final_champion_rates.csv"
+    champions_by_model = tmp_path / "final_champion_rates_by_model.csv"
+    config = tmp_path / "config.yaml"
     ratings = tmp_path / "team_ratings_canonical.csv"
     output = tmp_path / "tournament_path_diagnostics.md"
 
@@ -85,6 +87,25 @@ def test_diagnose_tournament_path_writes_hydration_report(tmp_path: Path) -> Non
     )
     pd.DataFrame(
         [
+            {"model_name": "baseline_poisson", "model_variant": "baseline_v1", "team": "A", "champion_rate": 0.5},
+            {"model_name": "baseline_poisson", "model_variant": "baseline_v1", "team": "B", "champion_rate": 0.5},
+            {
+                "model_name": "feature_aware_baseline_v2",
+                "model_variant": "baseline_v2",
+                "team": "A",
+                "champion_rate": 0.6,
+            },
+            {
+                "model_name": "feature_aware_baseline_v2",
+                "model_variant": "baseline_v2",
+                "team": "B",
+                "champion_rate": 0.4,
+            },
+        ]
+    ).to_csv(champions_by_model, index=False)
+    config.write_text("simulation:\n  model_variant: baseline_v2\n", encoding="utf-8")
+    pd.DataFrame(
+        [
             {"date": "2026-06-01", "team": "A", "rating": 1800, "rating_rank": 1, "source": "elo"},
             {"date": "2026-06-01", "team": "B", "rating": 1200, "rating_rank": 30, "source": "elo"},
         ]
@@ -92,6 +113,8 @@ def test_diagnose_tournament_path_writes_hydration_report(tmp_path: Path) -> Non
 
     diagnose_tournament_path.main(
         [
+            "--config",
+            str(config),
             "--matches",
             str(matches),
             "--fixtures",
@@ -102,6 +125,8 @@ def test_diagnose_tournament_path_writes_hydration_report(tmp_path: Path) -> Non
             str(stage_rates),
             "--champion-rates",
             str(champions),
+            "--champion-rates-by-model",
+            str(champions_by_model),
             "--ratings",
             str(ratings),
             "--output",
@@ -111,6 +136,8 @@ def test_diagnose_tournament_path_writes_hydration_report(tmp_path: Path) -> Non
 
     text = output.read_text(encoding="utf-8")
     assert "# Tournament Path Diagnostics" in text
+    assert "selected legacy final simulation model_variant: `baseline_v2`" in text
+    assert "Per-Model Champion Comparison" in text
     assert "Knockout Context Warning" in text
     assert "Sample Hydrated Knockout Contexts" in text
     assert "rating_diff" in text

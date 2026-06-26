@@ -10,11 +10,14 @@ import pandas as pd
 from wc26.models.interface import MatchPredictionModel
 from wc26.simulation.outputs import simulation_diagnostics
 from wc26.simulation.rules_2026 import (
+    BEST_THIRD_SLOTS,
+    KNOCKOUT_MATCH_INFO,
+    KNOCKOUT_PROGRESSIONS,
+    ROUND_OF_32_FIXED_MATCHES,
+    ROUND_OF_32_THIRD_PLACE_HOSTS,
     advance_from_groups,
-    apply_match_result,
     build_full_knockout_bracket,
-    empty_group_table,
-    rank_group_table,
+    _load_third_place_combination_map,
 )
 from wc26.utils.parsing import parse_bool
 
@@ -87,6 +90,136 @@ def _has_fixture_prediction_columns(row: pd.Series) -> bool:
         "p_draw",
         "p_team_b_win",
     }.issubset(row.index)
+
+
+def _empty_group_stats(teams: list[str]) -> dict[str, dict[str, int]]:
+    return {
+        team: {
+            "played": 0,
+            "won": 0,
+            "drawn": 0,
+            "lost": 0,
+            "goals_for": 0,
+            "goals_against": 0,
+            "goal_difference": 0,
+            "points": 0,
+        }
+        for team in teams
+    }
+
+
+def _apply_direct_match_result(
+    stats: dict[str, dict[str, int]],
+    *,
+    team_a: str,
+    team_b: str,
+    goals_a: int,
+    goals_b: int,
+) -> None:
+    for team, goals_for, goals_against in ((team_a, goals_a, goals_b), (team_b, goals_b, goals_a)):
+        row = stats[team]
+        row["played"] += 1
+        row["goals_for"] += int(goals_for)
+        row["goals_against"] += int(goals_against)
+        row["goal_difference"] = row["goals_for"] - row["goals_against"]
+
+    if goals_a > goals_b:
+        stats[team_a]["won"] += 1
+        stats[team_a]["points"] += 3
+        stats[team_b]["lost"] += 1
+    elif goals_b > goals_a:
+        stats[team_b]["won"] += 1
+        stats[team_b]["points"] += 3
+        stats[team_a]["lost"] += 1
+    else:
+        stats[team_a]["drawn"] += 1
+        stats[team_b]["drawn"] += 1
+        stats[team_a]["points"] += 1
+        stats[team_b]["points"] += 1
+
+
+def _head_to_head_values(group_results: list[dict[str, Any]], teams: list[str]) -> dict[str, dict[str, int]]:
+    values = {
+        team: {
+            "head_to_head_points": 0,
+            "head_to_head_goal_difference": 0,
+            "head_to_head_goals_for": 0,
+            "_head_to_head_goals_against": 0,
+        }
+        for team in teams
+    }
+    team_set = set(teams)
+    for result in group_results:
+        team_a = str(result["team_a"])
+        team_b = str(result["team_b"])
+        if team_a not in team_set or team_b not in team_set:
+            continue
+        goals_a = int(result["goals_a"])
+        goals_b = int(result["goals_b"])
+        values[team_a]["head_to_head_goals_for"] += goals_a
+        values[team_a]["_head_to_head_goals_against"] += goals_b
+        values[team_b]["head_to_head_goals_for"] += goals_b
+        values[team_b]["_head_to_head_goals_against"] += goals_a
+        if goals_a > goals_b:
+            values[team_a]["head_to_head_points"] += 3
+        elif goals_b > goals_a:
+            values[team_b]["head_to_head_points"] += 3
+        else:
+            values[team_a]["head_to_head_points"] += 1
+            values[team_b]["head_to_head_points"] += 1
+
+    for team, row in values.items():
+        row["head_to_head_goal_difference"] = row["head_to_head_goals_for"] - row["_head_to_head_goals_against"]
+        row.pop("_head_to_head_goals_against", None)
+    return values
+
+
+def _rank_group_stats_rows(stats: dict[str, dict[str, int]], group_results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows = []
+    h2h_by_team = {
+        team: {
+            "head_to_head_points": 0,
+            "head_to_head_goal_difference": 0,
+            "head_to_head_goals_for": 0,
+        }
+        for team in stats
+    }
+    points_to_teams: dict[int, list[str]] = {}
+    for team, values in stats.items():
+        points_to_teams.setdefault(values["points"], []).append(team)
+    for teams in points_to_teams.values():
+        if len(teams) > 1:
+            h2h_by_team.update(_head_to_head_values(group_results, teams))
+
+    for team, values in stats.items():
+        rows.append(
+            {
+                "team": team,
+                **values,
+                "conduct_score": 0.0,
+                "fifa_ranking_score": 0.0,
+                **h2h_by_team[team],
+            }
+        )
+
+    rows.sort(
+        key=lambda row: (
+            -row["points"],
+            -row["head_to_head_points"],
+            -row["head_to_head_goal_difference"],
+            -row["head_to_head_goals_for"],
+            -row["goal_difference"],
+            -row["goals_for"],
+            -row["conduct_score"],
+            -row["fifa_ranking_score"],
+            row["team"],
+        )
+    )
+    return rows
+
+
+def _rank_group_stats(stats: dict[str, dict[str, int]], group_results: list[dict[str, Any]]) -> pd.DataFrame:
+    return pd.DataFrame(_rank_group_stats_rows(stats, group_results))
 
 
 def _penalty_winner(
@@ -193,12 +326,12 @@ def simulate_group_stage(
         raise ValueError(f"Missing fixture columns: {sorted(missing)}")
 
     rng = rng or np.random.default_rng()
-    group_tables: dict[str, pd.DataFrame] = {}
+    group_stats: dict[str, dict[str, dict[str, int]]] = {}
     group_results: dict[str, list[dict[str, Any]]] = {}
 
     for group, group_df in fixtures.groupby("group"):
         teams = sorted(set(group_df["team_a"]).union(set(group_df["team_b"])))
-        group_tables[group] = empty_group_table(teams)
+        group_stats[group] = _empty_group_stats(teams)
         group_results[group] = []
 
     for row in fixtures.itertuples(index=False):
@@ -209,8 +342,12 @@ def simulate_group_stage(
             goals_a, goals_b = _fixture_goals_from_model(row_series, model=model, rng=rng)
         else:
             goals_a, goals_b = _resolve_fixture_goals(row_series, rng=rng)
-        group_tables[row.group] = apply_match_result(
-            group_tables[row.group], team_a=row.team_a, team_b=row.team_b, goals_a=goals_a, goals_b=goals_b
+        _apply_direct_match_result(
+            group_stats[row.group],
+            team_a=row.team_a,
+            team_b=row.team_b,
+            goals_a=goals_a,
+            goals_b=goals_b,
         )
         group_results[row.group].append(
             {
@@ -222,8 +359,334 @@ def simulate_group_stage(
         )
 
     return {
-        group: rank_group_table(table, group_results=pd.DataFrame(group_results[group]))
-        for group, table in group_tables.items()
+        group: _rank_group_stats(stats, group_results[group])
+        for group, stats in group_stats.items()
+    }
+
+
+def _can_use_fast_full_tournament(fixtures: pd.DataFrame, model: MatchPredictionModel | None) -> bool:
+    if model is None or not {"group", "team_a", "team_b", "lambda_a", "lambda_b"}.issubset(fixtures.columns):
+        return False
+    teams = set(fixtures["team_a"].astype(str)).union(set(fixtures["team_b"].astype(str)))
+    return len(teams) == 48 and fixtures["group"].nunique() == 12
+
+
+def _fixture_rows_by_group(fixtures: pd.DataFrame) -> dict[str, list[dict[str, Any]]]:
+    rows_by_group: dict[str, list[dict[str, Any]]] = {}
+    for row in fixtures.to_dict(orient="records"):
+        rows_by_group.setdefault(str(row["group"]), []).append(row)
+    return rows_by_group
+
+
+def _simulate_group_rows(
+    rows: list[dict[str, Any]],
+    rng: np.random.Generator,
+) -> list[dict[str, Any]]:
+    teams = sorted({str(row["team_a"]) for row in rows} | {str(row["team_b"]) for row in rows})
+    stats = _empty_group_stats(teams)
+    results: list[dict[str, Any]] = []
+    for row in rows:
+        team_a = str(row["team_a"])
+        team_b = str(row["team_b"])
+        if "lambda_a" in row and "lambda_b" in row:
+            goals_a, goals_b = _sample_goals_from_rates(float(row["lambda_a"]), float(row["lambda_b"]), rng)
+        else:
+            goals_a, goals_b = _sample_goals_from_outcome_probs(
+                float(row["p_team_a_win"]),
+                float(row["p_draw"]),
+                float(row["p_team_b_win"]),
+                rng,
+            )
+        _apply_direct_match_result(stats, team_a=team_a, team_b=team_b, goals_a=goals_a, goals_b=goals_b)
+        results.append({"team_a": team_a, "team_b": team_b, "goals_a": goals_a, "goals_b": goals_b})
+    return _rank_group_stats_rows(stats, results)
+
+
+def _advance_from_ranked_rows(ranked_groups: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    top_two: list[dict[str, Any]] = []
+    third_rows: list[dict[str, Any]] = []
+    for group, rows in ranked_groups.items():
+        for place, row in enumerate(rows[:2], start=1):
+            out = dict(row)
+            out["group"] = group
+            out["group_place"] = place
+            top_two.append(out)
+        if len(rows) >= 3:
+            third = dict(rows[2])
+            third["group"] = group
+            third_rows.append(third)
+
+    third_rows.sort(
+        key=lambda row: (
+            -row["points"],
+            -row["goal_difference"],
+            -row["goals_for"],
+            -row.get("conduct_score", 0.0),
+            -row.get("fifa_ranking_score", 0.0),
+            row["team"],
+        )
+    )
+    best_third = third_rows[:BEST_THIRD_SLOTS]
+    for idx, row in enumerate(best_third, start=1):
+        row["third_place_rank"] = idx
+        row["group_place"] = 3
+    return {"top_two": top_two, "best_third": best_third}
+
+
+def _seed_lookup_rows(advancers: dict[str, list[dict[str, Any]]]) -> dict[str, dict[str, Any]]:
+    return {f"{row['group']}{int(row['group_place'])}": row for row in advancers["top_two"]}
+
+
+def _build_full_knockout_rows(advancers: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    seeds = _seed_lookup_rows(advancers)
+    best_third = advancers["best_third"]
+    if len(best_third) != BEST_THIRD_SLOTS:
+        raise ValueError(f"Expected {BEST_THIRD_SLOTS} best third-placed teams, got {len(best_third)}")
+    combination_key = "".join(sorted(str(row["group"]) for row in best_third))
+    combination_map = _load_third_place_combination_map()
+    if combination_key not in combination_map:
+        raise ValueError(f"Unsupported third-place combination for bracket mapping: {combination_key}")
+    third_assignment = combination_map[combination_key]
+    third_lookup = {
+        str(row["group"]): {
+            "slot": f"{row['group']}3",
+            "team": row["team"],
+            "group": row["group"],
+            "group_place": 3,
+            "third_place_rank": row["third_place_rank"],
+        }
+        for row in best_third
+    }
+
+    rows: list[dict[str, Any]] = []
+    for match_no, (home_seed, away_seed) in ROUND_OF_32_FIXED_MATCHES.items():
+        info = KNOCKOUT_MATCH_INFO[match_no]
+        rows.append(
+            {
+                "match_no": match_no,
+                "stage": info["stage"],
+                "date": info["date"],
+                "venue": info["venue"],
+                "team_a_slot": home_seed,
+                "team_a": seeds[home_seed]["team"],
+                "team_b_slot": away_seed,
+                "team_b": seeds[away_seed]["team"],
+            }
+        )
+    for match_no, host_seed in ROUND_OF_32_THIRD_PLACE_HOSTS.items():
+        group = third_assignment[host_seed]
+        info = KNOCKOUT_MATCH_INFO[match_no]
+        rows.append(
+            {
+                "match_no": match_no,
+                "stage": info["stage"],
+                "date": info["date"],
+                "venue": info["venue"],
+                "team_a_slot": host_seed,
+                "team_a": seeds[host_seed]["team"],
+                "team_b_slot": third_lookup[group]["slot"],
+                "team_b": third_lookup[group]["team"],
+                "third_place_combination": combination_key,
+            }
+        )
+    for match_no, (stage, source_a, source_b) in KNOCKOUT_PROGRESSIONS.items():
+        team_a_slot = f"W{source_a}"
+        team_b_slot = f"W{source_b}"
+        if match_no == 103:
+            team_a_slot = f"L{source_a}"
+            team_b_slot = f"L{source_b}"
+        rows.append(
+            {
+                "match_no": match_no,
+                "stage": stage,
+                "date": KNOCKOUT_MATCH_INFO[match_no]["date"],
+                "venue": KNOCKOUT_MATCH_INFO[match_no]["venue"],
+                "team_a_slot": team_a_slot,
+                "team_a": None,
+                "team_b_slot": team_b_slot,
+                "team_b": None,
+            }
+        )
+    return sorted(rows, key=lambda row: int(row["match_no"]))
+
+
+def _predict_cached_rates(
+    model: MatchPredictionModel,
+    team_a: str,
+    team_b: str,
+    context: dict[str, Any],
+    cache: dict[tuple[str, str], tuple[float, float]],
+) -> tuple[float, float]:
+    key = (team_a, team_b)
+    if key not in cache:
+        try:
+            cache[key] = model.predict_score_rates(team_a, team_b, neutral_site=True, context=context)
+        except TypeError as exc:
+            if "context" not in str(exc):
+                raise
+            cache[key] = model.predict_score_rates(team_a, team_b, neutral_site=True)
+    return cache[key]
+
+
+def _simulate_knockout_rows(
+    bracket_rows: list[dict[str, Any]],
+    model: MatchPredictionModel,
+    rng: np.random.Generator,
+    rate_cache: dict[tuple[str, str], tuple[float, float]],
+) -> list[dict[str, Any]]:
+    outcomes: dict[int, dict[str, Any]] = {}
+    for raw in bracket_rows:
+        current = dict(raw)
+        team_a = current["team_a"]
+        team_b = current["team_b"]
+        if team_a is None or pd.isna(team_a):
+            source_match = int(str(current["team_a_slot"])[1:])
+            source_outcome = outcomes[source_match]
+            team_a = source_outcome["winner"] if str(current["team_a_slot"]).startswith("W") else source_outcome["loser"]
+            current["team_a"] = team_a
+        if team_b is None or pd.isna(team_b):
+            source_match = int(str(current["team_b_slot"])[1:])
+            source_outcome = outcomes[source_match]
+            team_b = source_outcome["winner"] if str(current["team_b_slot"]).startswith("W") else source_outcome["loser"]
+            current["team_b"] = team_b
+
+        team_a = str(team_a)
+        team_b = str(team_b)
+        lambda_a, lambda_b = _predict_cached_rates(model, team_a, team_b, current, rate_cache)
+        regular_goals_a, regular_goals_b = _sample_goals_from_rates(lambda_a, lambda_b, rng)
+        extra_goals_a = 0
+        extra_goals_b = 0
+        total_goals_a = regular_goals_a
+        total_goals_b = regular_goals_b
+        decided_by = "regular_time"
+        if total_goals_a == total_goals_b:
+            extra_goals_a, extra_goals_b = _sample_goals_from_rates(lambda_a / 3.0, lambda_b / 3.0, rng)
+            total_goals_a += extra_goals_a
+            total_goals_b += extra_goals_b
+            decided_by = "extra_time"
+        if total_goals_a == total_goals_b:
+            winner, loser = _penalty_winner(team_a, team_b, lambda_a, lambda_b, rng)
+            decided_by = "penalties"
+        elif total_goals_a > total_goals_b:
+            winner, loser = team_a, team_b
+        else:
+            winner, loser = team_b, team_a
+
+        outcomes[int(current["match_no"])] = {
+            "match_no": int(current["match_no"]),
+            "stage": str(current["stage"]),
+            "date": str(current["date"]),
+            "venue": str(current["venue"]),
+            "team_a": team_a,
+            "team_b": team_b,
+            "regular_goals_a": regular_goals_a,
+            "regular_goals_b": regular_goals_b,
+            "extra_goals_a": extra_goals_a,
+            "extra_goals_b": extra_goals_b,
+            "goals_a": total_goals_a,
+            "goals_b": total_goals_b,
+            "winner": winner,
+            "loser": loser,
+            "decided_by": decided_by,
+        }
+    return [outcomes[match_no] for match_no in sorted(outcomes)]
+
+
+def _simulate_tournament_fast(
+    fixtures: pd.DataFrame,
+    *,
+    n_sims: int,
+    rng_seed: int,
+    model: MatchPredictionModel,
+) -> dict[str, Any]:
+    rng = np.random.default_rng(rng_seed)
+    rows_by_group = _fixture_rows_by_group(fixtures)
+    teams = sorted(set(fixtures["team_a"].astype(str)).union(set(fixtures["team_b"].astype(str))))
+    qualification_counts = {team: 0 for team in teams}
+    reach_round_of_16_counts = {team: 0 for team in teams}
+    reach_quarter_final_counts = {team: 0 for team in teams}
+    reach_semi_final_counts = {team: 0 for team in teams}
+    reach_final_counts = {team: 0 for team in teams}
+    champion_counts = {team: 0 for team in teams}
+    last_advancers_rows: dict[str, list[dict[str, Any]]] | None = None
+    last_knockout_rows: list[dict[str, Any]] | None = None
+    last_bracket_rows: list[dict[str, Any]] | None = None
+    rate_cache: dict[tuple[str, str], tuple[float, float]] = {}
+
+    for _ in range(n_sims):
+        ranked_groups = {
+            group: _simulate_group_rows(group_rows, rng)
+            for group, group_rows in rows_by_group.items()
+        }
+        advancers = _advance_from_ranked_rows(ranked_groups)
+        last_advancers_rows = advancers
+        qualified_teams = {row["team"] for row in advancers["top_two"]} | {row["team"] for row in advancers["best_third"]}
+        for team in qualified_teams:
+            qualification_counts[str(team)] += 1
+
+        if len(advancers["top_two"]) >= 24 and len(advancers["best_third"]) >= 8:
+            bracket_rows = _build_full_knockout_rows(advancers)
+            knockout_rows = _simulate_knockout_rows(bracket_rows, model=model, rng=rng, rate_cache=rate_cache)
+            last_knockout_rows = knockout_rows
+            last_bracket_rows = bracket_rows
+            for result in knockout_rows:
+                if result["stage"] == "round_of_32":
+                    reach_round_of_16_counts[result["winner"]] += 1
+                elif result["stage"] == "round_of_16":
+                    reach_quarter_final_counts[result["winner"]] += 1
+                elif result["stage"] == "quarter_final":
+                    reach_semi_final_counts[result["winner"]] += 1
+                elif result["stage"] == "semi_final":
+                    reach_final_counts[result["winner"]] += 1
+                elif result["stage"] == "final":
+                    champion_counts[result["winner"]] += 1
+
+    qual_df = pd.DataFrame(
+        {
+            "team": list(qualification_counts.keys()),
+            "qualify_rate": [count / n_sims for count in qualification_counts.values()],
+        }
+    ).sort_values("qualify_rate", ascending=False, ignore_index=True)
+    stage_rates = pd.DataFrame(
+        {
+            "team": teams,
+            "qualify_rate": [qualification_counts[team] / n_sims for team in teams],
+            "reach_round_of_16_rate": [reach_round_of_16_counts[team] / n_sims for team in teams],
+            "reach_quarter_final_rate": [reach_quarter_final_counts[team] / n_sims for team in teams],
+            "reach_semi_final_rate": [reach_semi_final_counts[team] / n_sims for team in teams],
+            "reach_final_rate": [reach_final_counts[team] / n_sims for team in teams],
+            "champion_rate": [champion_counts[team] / n_sims for team in teams],
+        }
+    ).sort_values(["champion_rate", "reach_final_rate", "qualify_rate"], ascending=False, ignore_index=True)
+    champion_rates = stage_rates[["team", "champion_rate"]].sort_values(
+        "champion_rate", ascending=False, ignore_index=True
+    )
+    full_tournament = last_knockout_rows is not None
+    diagnostics = simulation_diagnostics(stage_rates, champion_rates, full_tournament=full_tournament)
+    full_bracket = pd.DataFrame(last_bracket_rows) if last_bracket_rows is not None else None
+    return {
+        "qualification_rates": qual_df,
+        "stage_rates": stage_rates,
+        "champion_rates": champion_rates,
+        "diagnostics": diagnostics,
+        "last_advancers": {
+            "top_two": pd.DataFrame(last_advancers_rows["top_two"]),
+            "best_third": pd.DataFrame(last_advancers_rows["best_third"]),
+        }
+        if last_advancers_rows is not None
+        else None,
+        "round_of_32_bracket": full_bracket[full_bracket["stage"] == "round_of_32"].reset_index(drop=True)
+        if full_bracket is not None
+        else None,
+        "full_knockout_bracket": full_bracket,
+        "last_knockout_results": pd.DataFrame(last_knockout_rows).reset_index(drop=True)
+        if last_knockout_rows is not None
+        else None,
+        "knockout_note": (
+            "Full knockout simulation uses extra time and penalties on neutral-site baseline rates."
+            if last_knockout_rows is not None
+            else "Full knockout simulation requires a 12-group bracket and a fitted protocol-compatible model."
+        ),
     }
 
 
@@ -240,6 +703,8 @@ def simulate_tournament(
     """
     if n_sims <= 0:
         raise ValueError("n_sims must be positive")
+    if _can_use_fast_full_tournament(fixtures, model):
+        return _simulate_tournament_fast(fixtures, n_sims=n_sims, rng_seed=rng_seed, model=model)
 
     rng = np.random.default_rng(rng_seed)
     teams = sorted(set(fixtures["team_a"]).union(set(fixtures["team_b"])))

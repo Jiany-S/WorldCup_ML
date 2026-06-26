@@ -50,6 +50,10 @@ REPORT_DEPENDENCY_MESSAGE = (
     "Install it with `pip install -r requirements-report.txt` or set reporting.generate_plots: false."
 )
 
+SIMULATION_VARIANT_ALIASES = {
+    "bayesian_dynamic": "dynamic_bayesian",
+}
+
 
 def _section(config: dict[str, Any], name: str) -> dict[str, Any]:
     return dict(config.get(name, {}))
@@ -190,6 +194,100 @@ def _write(df: pd.DataFrame, path: Path, artifact_type: str, config_path: str, p
     write_csv_artifact(df, path, artifact_type=artifact_type, config_path=config_path, params=params, overwrite=overwrite)
 
 
+def _select_simulation_candidate(
+    candidates: dict[str, dict[str, Any]],
+    requested_variant: str | None,
+    notes: list[str],
+) -> dict[str, Any]:
+    """Select the final tournament simulation model candidate."""
+    if requested_variant:
+        normalized = SIMULATION_VARIANT_ALIASES.get(str(requested_variant), str(requested_variant))
+        if normalized not in candidates:
+            available = ", ".join(sorted(candidates)) or "none"
+            raise ValueError(
+                f"simulation.model_variant requested `{requested_variant}`, but it was not fitted/enabled. "
+                f"Available simulation variants: {available}"
+            )
+        return candidates[normalized]
+
+    if not candidates:
+        raise ValueError("No enabled model is available for final simulation")
+    selected = next(reversed(candidates.values()))
+    notes.append(
+        "simulation.model_variant missing; using backward-compatible final simulation model: "
+        f"{selected['model_variant']}"
+    )
+    return selected
+
+
+def _simulate_candidate(
+    candidate: dict[str, Any],
+    fixtures: pd.DataFrame,
+    *,
+    n_sims: int,
+    random_seed: int,
+) -> dict[str, Any]:
+    """Run tournament simulation for one fitted model candidate."""
+    if candidate.get("posterior_draws") is not None:
+        clean_draws = candidate["posterior_draws"][["fixture_id", "draw_id", "lambda_a", "lambda_b"]]
+        knockout_model = build_posterior_knockout_rate_model(fixtures, clean_draws)
+        return simulate_tournament_from_posterior_draws(
+            fixtures,
+            clean_draws,
+            n_sims=n_sims,
+            rng_seed=random_seed,
+            model=knockout_model,
+        )
+
+    model = candidate.get("model")
+    if model is None:
+        raise ValueError(f"Simulation candidate `{candidate['model_variant']}` has no fitted model")
+    sim_fixtures = _predict_fixture_rows(
+        model,
+        fixtures,
+        str(candidate["model_name"]),
+        str(candidate["model_variant"]),
+    )
+    return simulate_tournament(sim_fixtures, n_sims=n_sims, rng_seed=random_seed, model=model)
+
+
+def _tag_simulation_frame(frame: pd.DataFrame, candidate: dict[str, Any]) -> pd.DataFrame:
+    out = frame.copy()
+    out.insert(0, "model_variant", str(candidate["model_variant"]))
+    out.insert(0, "model_name", str(candidate["model_name"]))
+    return out
+
+
+def _simulation_diagnostics_frame(
+    result: dict[str, Any],
+    candidate: dict[str, Any],
+    *,
+    n_sims: int,
+    random_seed: int,
+) -> pd.DataFrame:
+    record = dict(result.get("diagnostics", {}))
+    record["n_sims"] = int(n_sims)
+    record["random_seed"] = int(random_seed)
+    out = pd.DataFrame([record])
+    out.insert(0, "model_variant", str(candidate["model_variant"]))
+    out.insert(0, "model_name", str(candidate["model_name"]))
+    return out
+
+
+def _tagged_simulation_outputs(
+    result: dict[str, Any],
+    candidate: dict[str, Any],
+    *,
+    n_sims: int,
+    random_seed: int,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    return (
+        _tag_simulation_frame(result["stage_rates"], candidate),
+        _tag_simulation_frame(result["champion_rates"], candidate),
+        _simulation_diagnostics_frame(result, candidate, n_sims=n_sims, random_seed=random_seed),
+    )
+
+
 def _bayesian_dependencies_available() -> bool:
     return importlib.util.find_spec("pymc") is not None and importlib.util.find_spec("arviz") is not None
 
@@ -310,8 +408,7 @@ def main(argv: list[str] | None = None) -> None:
         metrics_by_model: dict[str, pd.DataFrame] = {}
         predictions_by_model: dict[str, pd.DataFrame] = {}
         fixture_predictions: list[pd.DataFrame] = []
-        simulation_model: Any | None = None
-        posterior_draws_for_sim: pd.DataFrame | None = None
+        simulation_candidates: dict[str, dict[str, Any]] = {}
 
         models_cfg = _section(config, "models")
         if _enabled(config, "baseline_poisson"):
@@ -322,7 +419,12 @@ def main(argv: list[str] | None = None) -> None:
             predictions_by_model[model_variant] = result["predictions"]
             model = BaselinePoissonModel().fit(matches)
             fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
-            simulation_model = model
+            simulation_candidates[model_variant] = {
+                "model_name": model_name,
+                "model_variant": model_variant,
+                "model": model,
+                "posterior_draws": None,
+            }
 
         if _enabled(config, "feature_baseline"):
             model_cfg = _section(models_cfg, "feature_baseline")
@@ -339,19 +441,38 @@ def main(argv: list[str] | None = None) -> None:
             predictions_by_model[model_variant] = result["predictions"]
             model = FeatureAwareBaselineModel(**feature_params).fit(matches)
             fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
-            simulation_model = model
+            simulation_candidates[model_variant] = {
+                "model_name": model_name,
+                "model_variant": model_variant,
+                "model": model,
+                "posterior_draws": None,
+            }
 
         static_result, static_draws = _maybe_bayesian_static(config, matches, fixtures, cutoffs, notes)
         if static_result is not None:
-            metrics_by_model["static_bayesian"] = static_result["metrics"]
-            predictions_by_model["static_bayesian"] = static_result["predictions"]
-            posterior_draws_for_sim = static_draws
+            static_variant = str(static_result["metrics"]["model_variant"].iloc[0])
+            static_name = str(static_result["metrics"]["model_name"].iloc[0])
+            metrics_by_model[static_variant] = static_result["metrics"]
+            predictions_by_model[static_variant] = static_result["predictions"]
+            simulation_candidates[static_variant] = {
+                "model_name": static_name,
+                "model_variant": static_variant,
+                "model": None,
+                "posterior_draws": static_draws,
+            }
 
         dynamic_result, dynamic_draws = _maybe_bayesian_dynamic(config, matches, fixtures, cutoffs, notes)
         if dynamic_result is not None:
-            metrics_by_model["dynamic_bayesian"] = dynamic_result["metrics"]
-            predictions_by_model["dynamic_bayesian"] = dynamic_result["predictions"]
-            posterior_draws_for_sim = dynamic_draws
+            dynamic_variant = str(dynamic_result["metrics"]["model_variant"].iloc[0])
+            dynamic_name = str(dynamic_result["metrics"]["model_name"].iloc[0])
+            metrics_by_model[dynamic_variant] = dynamic_result["metrics"]
+            predictions_by_model[dynamic_variant] = dynamic_result["predictions"]
+            simulation_candidates[dynamic_variant] = {
+                "model_name": dynamic_name,
+                "model_variant": dynamic_variant,
+                "model": None,
+                "posterior_draws": dynamic_draws,
+            }
 
         comparison = build_model_comparison_table(metrics_by_model, predictions_by_model)
         metrics_path = data_out / "final_model_comparison_metrics.csv"
@@ -372,22 +493,37 @@ def main(argv: list[str] | None = None) -> None:
         sim_cfg = _section(config, "simulation")
         n_sims = int(sim_cfg.get("n_sims", 20))
         random_seed = int(sim_cfg.get("random_seed", 42))
-        if posterior_draws_for_sim is not None:
-            clean_draws = posterior_draws_for_sim[["fixture_id", "draw_id", "lambda_a", "lambda_b"]]
-            knockout_model = build_posterior_knockout_rate_model(fixtures, clean_draws)
-            sim_result = simulate_tournament_from_posterior_draws(
-                fixtures,
-                clean_draws,
-                n_sims=n_sims,
-                rng_seed=random_seed,
-                model=knockout_model,
-            )
-            notes.append(posterior_simulation_consistency_note())
+        requested_variant = sim_cfg.get("model_variant")
+        selected_candidate = _select_simulation_candidate(
+            simulation_candidates,
+            str(requested_variant) if requested_variant is not None else None,
+            notes,
+        )
+        selected_variant = str(selected_candidate["model_variant"])
+        notes.append(f"final legacy simulation outputs use model_variant={selected_variant}")
+
+        save_per_model_outputs = parse_bool(sim_cfg.get("save_per_model_outputs", False))
+        sim_results_by_variant: dict[str, dict[str, Any]] = {}
+        if save_per_model_outputs:
+            for variant, candidate in simulation_candidates.items():
+                sim_results_by_variant[variant] = _simulate_candidate(
+                    candidate,
+                    fixtures,
+                    n_sims=n_sims,
+                    random_seed=random_seed,
+                )
+            sim_result = sim_results_by_variant[selected_variant]
         else:
-            if simulation_model is None:
-                raise ValueError("No enabled model is available for final simulation")
-            sim_fixtures = _predict_fixture_rows(simulation_model, fixtures, "final_simulation_model", "final")
-            sim_result = simulate_tournament(sim_fixtures, n_sims=n_sims, rng_seed=random_seed, model=simulation_model)
+            sim_result = _simulate_candidate(
+                selected_candidate,
+                fixtures,
+                n_sims=n_sims,
+                random_seed=random_seed,
+            )
+            sim_results_by_variant[selected_variant] = sim_result
+
+        if selected_candidate.get("posterior_draws") is not None:
+            notes.append(posterior_simulation_consistency_note())
 
         full_tournament = bool(sim_result.get("last_result", sim_result).get("last_knockout_results") is not None)
         diagnostics = final_pipeline_diagnostic_summary(
@@ -397,13 +533,54 @@ def main(argv: list[str] | None = None) -> None:
             full_tournament=full_tournament,
             notes=notes,
         )
+        diagnostics.insert(0, "model_variant", str(selected_candidate["model_variant"]))
+        diagnostics.insert(0, "model_name", str(selected_candidate["model_name"]))
         stage_path = data_out / "final_stage_rates.csv"
         champion_path = data_out / "final_champion_rates.csv"
         diagnostics_path = data_out / "final_simulation_diagnostics.csv"
-        params = {"n_sims": n_sims, "random_seed": random_seed}
+        params = {"n_sims": n_sims, "random_seed": random_seed, "model_variant": selected_variant}
         _write(sim_result["stage_rates"], stage_path, "final_stage_rates", args.config, params, overwrite)
         _write(sim_result["champion_rates"], champion_path, "final_champion_rates", args.config, params, overwrite)
         _write(diagnostics, diagnostics_path, "final_simulation_diagnostics", args.config, params, overwrite)
+
+        if save_per_model_outputs:
+            stage_by_model: list[pd.DataFrame] = []
+            champion_by_model: list[pd.DataFrame] = []
+            diagnostics_by_model: list[pd.DataFrame] = []
+            for variant, result in sim_results_by_variant.items():
+                stage_frame, champion_frame, diagnostics_frame = _tagged_simulation_outputs(
+                    result,
+                    simulation_candidates[variant],
+                    n_sims=n_sims,
+                    random_seed=random_seed,
+                )
+                stage_by_model.append(stage_frame)
+                champion_by_model.append(champion_frame)
+                diagnostics_by_model.append(diagnostics_frame)
+            _write(
+                pd.concat(stage_by_model, ignore_index=True),
+                data_out / "final_stage_rates_by_model.csv",
+                "final_stage_rates_by_model",
+                args.config,
+                params,
+                overwrite,
+            )
+            _write(
+                pd.concat(champion_by_model, ignore_index=True),
+                data_out / "final_champion_rates_by_model.csv",
+                "final_champion_rates_by_model",
+                args.config,
+                params,
+                overwrite,
+            )
+            _write(
+                pd.concat(diagnostics_by_model, ignore_index=True),
+                data_out / "final_simulation_diagnostics_by_model.csv",
+                "final_simulation_diagnostics_by_model",
+                args.config,
+                params,
+                overwrite,
+            )
 
         champion_table = champion_probability_table(sim_result["champion_rates"])
         stage_table = top_stage_probability_table(sim_result["stage_rates"], stage_col="reach_final_rate")

@@ -1,8 +1,16 @@
 # Tournament Path Diagnostics
 
-- model_variant requested for simulation audit: `baseline_v2`
+- selected legacy final simulation model_variant: `baseline_v2`
 - fixture prediction variants present: baseline_v1, baseline_v2
 - as_of_date: `2026-06-10`
+
+## Per-Model Champion Comparison
+- `baseline_v1` top 10: Morocco, Spain, England, Iran, Brazil, Argentina, Portugal, Belgium, Senegal, Algeria
+- `baseline_v2` top 10: Argentina, Morocco, Belgium, Portugal, Spain, Brazil, Iran, England, Germany, France
+- baseline_v1/baseline_v2 top-10 overlap: 8/10 (Argentina, Belgium, Brazil, England, Iran, Morocco, Portugal, Spain)
+- `Argentina` appears in top 10 for: baseline_v1, baseline_v2
+- `Morocco` appears in top 10 for: baseline_v1, baseline_v2
+- `Belgium` appears in top 10 for: baseline_v1, baseline_v2
 
 ## Knockout Context Warning
 - OK: fixture rows are rated and match features contain ratings. Generated knockout rows should rely on FeatureAwareBaselineModel hydration because bracket rows do not carry fixture feature columns.
@@ -10,26 +18,26 @@
 ## Top Champion Rates
 | team | champion_rate |
 | --- | --- |
-| Argentina | 0.2064 |
-| Morocco | 0.1318 |
-| Belgium | 0.0896 |
-| Spain | 0.0802 |
-| Portugal | 0.0778 |
-| Brazil | 0.0648 |
-| Iran | 0.0546 |
-| England | 0.0514 |
-| Germany | 0.0436 |
-| France | 0.0434 |
-| Algeria | 0.0298 |
-| Japan | 0.0254 |
-| Senegal | 0.0194 |
-| Ivory Coast | 0.016 |
-| Norway | 0.0076 |
-| United States | 0.0064 |
-| Mexico | 0.0056 |
-| Netherlands | 0.0054 |
-| Switzerland | 0.005 |
-| Australia | 0.0046 |
+| Argentina | 0.1948 |
+| Morocco | 0.1332 |
+| Belgium | 0.0952 |
+| Portugal | 0.0898 |
+| Spain | 0.0778 |
+| Brazil | 0.0708 |
+| Iran | 0.0556 |
+| England | 0.0478 |
+| Germany | 0.0478 |
+| France | 0.0372 |
+| Algeria | 0.029 |
+| Japan | 0.0288 |
+| Senegal | 0.016 |
+| Ivory Coast | 0.0134 |
+| Norway | 0.0074 |
+| Netherlands | 0.0058 |
+| Colombia | 0.0056 |
+| Canada | 0.0054 |
+| Switzerland | 0.0052 |
+| Mexico | 0.0046 |
 
 ## Top Elo Teams
 | rating_rank | team | rating | date | source |
@@ -58,40 +66,40 @@
 ## Champion / Elo Mismatch
 | team | champion_rank | champion_rate | rating_rank | rating | rank_gap_champion_minus_elo |
 | --- | --- | --- | --- | --- | --- |
-| Argentina | 1.0 | 0.2064 | 2 | 2191 | -1.0 |
-| Morocco | 2.0 | 0.1318 | 14 | 1986 | -12.0 |
-| Belgium | 3.0 | 0.0896 | 19 | 1946 | -16.0 |
-| Spain | 4.0 | 0.0802 | 1 | 2227 | 3.0 |
-| Portugal | 5.0 | 0.0778 | 7 | 2062 | -2.0 |
-| Brazil | 6.0 | 0.0648 | 5 | 2072 | 1.0 |
-| Iran | 7.0 | 0.0546 | 26 | 1894 | -19.0 |
-| England | 8.0 | 0.0514 | 4 | 2094 | 4.0 |
-| Germany | 9.0 | 0.0436 | 10 | 1999 | -1.0 |
-| France | 10.0 | 0.0434 | 3 | 2131 | 7.0 |
-| Algeria | 11.0 | 0.0298 | 27 | 1886 | -16.0 |
-| Japan | 12.0 | 0.0254 | 11 | 1994 | 1.0 |
-| Senegal | 13.0 | 0.0194 | 23 | 1914 | -10.0 |
-| Ivory Coast | 14.0 | 0.016 | 41 | 1815 | -27.0 |
-| Norway | 15.0 | 0.0076 | 12 | 1987 | 3.0 |
-| United States | 16.0 | 0.0064 | 36 | 1830 | -20.0 |
-| Mexico | 17.0 | 0.0056 | 13 | 1986 | 4.0 |
-| Netherlands | 18.0 | 0.0054 | 9 | 2011 | 9.0 |
-| Switzerland | 19.0 | 0.005 | 18 | 1953 | 1.0 |
-| Australia | 20.0 | 0.0046 | 25 | 1904 | -5.0 |
+| Argentina | 1.0 | 0.1948 | 2 | 2191 | -1.0 |
+| Morocco | 2.0 | 0.1332 | 14 | 1986 | -12.0 |
+| Belgium | 3.0 | 0.0952 | 19 | 1946 | -16.0 |
+| Portugal | 4.0 | 0.0898 | 7 | 2062 | -3.0 |
+| Spain | 5.0 | 0.0778 | 1 | 2227 | 4.0 |
+| Brazil | 6.0 | 0.0708 | 5 | 2072 | 1.0 |
+| Iran | 7.0 | 0.0556 | 26 | 1894 | -19.0 |
+| England | 8.0 | 0.0478 | 4 | 2094 | 4.0 |
+| Germany | 9.0 | 0.0478 | 10 | 1999 | -1.0 |
+| France | 10.0 | 0.0372 | 3 | 2131 | 7.0 |
+| Algeria | 11.0 | 0.029 | 27 | 1886 | -16.0 |
+| Japan | 12.0 | 0.0288 | 11 | 1994 | 1.0 |
+| Senegal | 13.0 | 0.016 | 23 | 1914 | -10.0 |
+| Ivory Coast | 14.0 | 0.0134 | 41 | 1815 | -27.0 |
+| Norway | 15.0 | 0.0074 | 12 | 1987 | 3.0 |
+| Netherlands | 16.0 | 0.0058 | 9 | 2011 | 7.0 |
+| Colombia | 17.0 | 0.0056 | 6 | 2066 | 11.0 |
+| Canada | 18.0 | 0.0054 | 24 | 1905 | -6.0 |
+| Switzerland | 19.0 | 0.0052 | 18 | 1953 | 1.0 |
+| Mexico | 20.0 | 0.0046 | 13 | 1986 | 7.0 |
 
 ## Stage Rates For Top Elo Teams
 | team | rating_rank | rating | qualify_rate | reach_round_of_16_rate | reach_quarter_final_rate | reach_semi_final_rate | reach_final_rate | champion_rate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Spain | 1 | 2227 | 0.9864 | 0.6018 | 0.432 | 0.2714 | 0.1492 | 0.0802 |
-| Argentina | 2 | 2191 | 0.9624 | 0.7778 | 0.6152 | 0.4332 | 0.3112 | 0.2064 |
-| France | 3 | 2131 | 0.8944 | 0.605 | 0.3962 | 0.1996 | 0.097 | 0.0434 |
-| England | 4 | 2094 | 0.9702 | 0.6414 | 0.4086 | 0.2496 | 0.1126 | 0.0514 |
-| Brazil | 5 | 2072 | 0.9384 | 0.6398 | 0.3386 | 0.2046 | 0.1174 | 0.0648 |
-| Colombia | 6 | 2066 | 0.6876 | 0.3758 | 0.1426 | 0.0534 | 0.0122 | 0.004 |
-| Portugal | 7 | 2062 | 0.9456 | 0.7542 | 0.4736 | 0.266 | 0.1648 | 0.0778 |
-| Ecuador | 8 | 2031 | 0.4644 | 0.1556 | 0.045 | 0.014 | 0.0034 | 0.0004 |
-| Netherlands | 9 | 2011 | 0.8306 | 0.3006 | 0.1108 | 0.0434 | 0.0164 | 0.0054 |
-| Germany | 10 | 1999 | 0.9416 | 0.6554 | 0.4174 | 0.2132 | 0.098 | 0.0436 |
+| Spain | 1 | 2227 | 0.9852 | 0.5982 | 0.429 | 0.2776 | 0.1474 | 0.0778 |
+| Argentina | 2 | 2191 | 0.967 | 0.772 | 0.6026 | 0.4176 | 0.2962 | 0.1948 |
+| France | 3 | 2131 | 0.8826 | 0.5988 | 0.3848 | 0.1948 | 0.09 | 0.0372 |
+| England | 4 | 2094 | 0.9662 | 0.6436 | 0.4074 | 0.2482 | 0.1108 | 0.0478 |
+| Brazil | 5 | 2072 | 0.9408 | 0.6392 | 0.341 | 0.2142 | 0.1264 | 0.0708 |
+| Colombia | 6 | 2066 | 0.6854 | 0.37 | 0.139 | 0.0538 | 0.0162 | 0.0056 |
+| Portugal | 7 | 2062 | 0.9426 | 0.7488 | 0.4674 | 0.2718 | 0.1658 | 0.0898 |
+| Ecuador | 8 | 2031 | 0.4736 | 0.1578 | 0.0538 | 0.0154 | 0.0034 | 0.0 |
+| Netherlands | 9 | 2011 | 0.8352 | 0.3186 | 0.1204 | 0.0462 | 0.016 | 0.0058 |
+| Germany | 10 | 1999 | 0.944 | 0.6566 | 0.4178 | 0.2088 | 0.1044 | 0.0478 |
 
 ## Sample Hydrated Knockout Contexts
 | team_a | team_b | feature_context_source | team_a_rating | team_b_rating | rating_diff | rating_rank_diff |
