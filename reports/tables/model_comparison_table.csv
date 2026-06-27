@@ -1,3 +1,3 @@
 model_name,model_variant,n_splits,n_predictions,log_loss,brier_score
-feature_aware_baseline_v2,baseline_v2,1,1099,0.8895864613677121,0.5258972338747465
-baseline_poisson,baseline_v1,1,1099,0.9254479445829882,0.547614817412541
+feature_aware_baseline_v2,baseline_v2,1,4,0.6969565909631625,0.38513875246921675
+baseline_poisson,baseline_v1,1,4,0.7420299891584956,0.4168496286716299

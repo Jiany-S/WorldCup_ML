@@ -433,6 +433,49 @@ def _advance_from_ranked_rows(ranked_groups: dict[str, list[dict[str, Any]]]) ->
     return {"top_two": top_two, "best_third": best_third}
 
 
+def _initial_path_traces(
+    ranked_groups: dict[str, list[dict[str, Any]]],
+    *,
+    qualified_teams: set[str],
+    best_third_teams: set[str],
+    sim_id: int,
+    model_variant: str,
+) -> dict[str, dict[str, Any]]:
+    traces: dict[str, dict[str, Any]] = {}
+    knockout_columns = [
+        "round_of_32_opponent",
+        "round_of_16_opponent",
+        "quarter_final_opponent",
+        "semi_final_opponent",
+        "final_opponent",
+    ]
+    for group, rows in ranked_groups.items():
+        for idx, row in enumerate(rows, start=1):
+            team = str(row["team"])
+            if idx == 1:
+                qualified_as = "group_winner"
+            elif idx == 2:
+                qualified_as = "group_runner_up"
+            elif team in best_third_teams:
+                qualified_as = "best_third"
+            else:
+                qualified_as = "eliminated_group"
+            trace = {
+                "sim_id": int(sim_id),
+                "model_variant": model_variant,
+                "team": team,
+                "group": group,
+                "group_finish_position": int(idx),
+                "qualified_as": qualified_as,
+                "eliminated_stage": None if team in qualified_teams else "group",
+                "champion": False,
+            }
+            for col in knockout_columns:
+                trace[col] = None
+            traces[team] = trace
+    return traces
+
+
 def _seed_lookup_rows(advancers: dict[str, list[dict[str, Any]]]) -> dict[str, dict[str, Any]]:
     return {f"{row['group']}{int(row['group_place'])}": row for row in advancers["top_two"]}
 
@@ -533,8 +576,16 @@ def _simulate_knockout_rows(
     model: MatchPredictionModel,
     rng: np.random.Generator,
     rate_cache: dict[tuple[str, str], tuple[float, float]],
+    traces_by_team: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     outcomes: dict[int, dict[str, Any]] = {}
+    opponent_columns = {
+        "round_of_32": "round_of_32_opponent",
+        "round_of_16": "round_of_16_opponent",
+        "quarter_final": "quarter_final_opponent",
+        "semi_final": "semi_final_opponent",
+        "final": "final_opponent",
+    }
     for raw in bracket_rows:
         current = dict(raw)
         team_a = current["team_a"]
@@ -572,6 +623,17 @@ def _simulate_knockout_rows(
         else:
             winner, loser = team_b, team_a
 
+        stage = str(current["stage"])
+        if traces_by_team is not None and stage in opponent_columns:
+            traces_by_team[team_a][opponent_columns[stage]] = team_b
+            traces_by_team[team_b][opponent_columns[stage]] = team_a
+            if stage == "final":
+                traces_by_team[winner]["champion"] = True
+                traces_by_team[winner]["eliminated_stage"] = "champion"
+                traces_by_team[loser]["eliminated_stage"] = "final"
+            else:
+                traces_by_team[loser]["eliminated_stage"] = stage
+
         outcomes[int(current["match_no"])] = {
             "match_no": int(current["match_no"]),
             "stage": str(current["stage"]),
@@ -598,6 +660,8 @@ def _simulate_tournament_fast(
     n_sims: int,
     rng_seed: int,
     model: MatchPredictionModel,
+    collect_traces: bool = False,
+    model_variant: str | None = None,
 ) -> dict[str, Any]:
     rng = np.random.default_rng(rng_seed)
     rows_by_group = _fixture_rows_by_group(fixtures)
@@ -612,8 +676,9 @@ def _simulate_tournament_fast(
     last_knockout_rows: list[dict[str, Any]] | None = None
     last_bracket_rows: list[dict[str, Any]] | None = None
     rate_cache: dict[tuple[str, str], tuple[float, float]] = {}
+    trace_rows: list[dict[str, Any]] = []
 
-    for _ in range(n_sims):
+    for sim_idx in range(n_sims):
         ranked_groups = {
             group: _simulate_group_rows(group_rows, rng)
             for group, group_rows in rows_by_group.items()
@@ -621,12 +686,29 @@ def _simulate_tournament_fast(
         advancers = _advance_from_ranked_rows(ranked_groups)
         last_advancers_rows = advancers
         qualified_teams = {row["team"] for row in advancers["top_two"]} | {row["team"] for row in advancers["best_third"]}
+        traces_by_team = (
+            _initial_path_traces(
+                ranked_groups,
+                qualified_teams=qualified_teams,
+                best_third_teams={row["team"] for row in advancers["best_third"]},
+                sim_id=sim_idx,
+                model_variant=str(model_variant or "unknown"),
+            )
+            if collect_traces
+            else None
+        )
         for team in qualified_teams:
             qualification_counts[str(team)] += 1
 
         if len(advancers["top_two"]) >= 24 and len(advancers["best_third"]) >= 8:
             bracket_rows = _build_full_knockout_rows(advancers)
-            knockout_rows = _simulate_knockout_rows(bracket_rows, model=model, rng=rng, rate_cache=rate_cache)
+            knockout_rows = _simulate_knockout_rows(
+                bracket_rows,
+                model=model,
+                rng=rng,
+                rate_cache=rate_cache,
+                traces_by_team=traces_by_team,
+            )
             last_knockout_rows = knockout_rows
             last_bracket_rows = bracket_rows
             for result in knockout_rows:
@@ -640,6 +722,8 @@ def _simulate_tournament_fast(
                     reach_final_counts[result["winner"]] += 1
                 elif result["stage"] == "final":
                     champion_counts[result["winner"]] += 1
+        if traces_by_team is not None:
+            trace_rows.extend(traces_by_team[team] for team in sorted(traces_by_team))
 
     qual_df = pd.DataFrame(
         {
@@ -687,6 +771,7 @@ def _simulate_tournament_fast(
             if last_knockout_rows is not None
             else "Full knockout simulation requires a 12-group bracket and a fitted protocol-compatible model."
         ),
+        "path_traces": pd.DataFrame(trace_rows) if collect_traces else None,
     }
 
 
@@ -695,6 +780,8 @@ def simulate_tournament(
     n_sims: int = 200,
     rng_seed: int = 42,
     model: MatchPredictionModel | None = None,
+    collect_traces: bool = False,
+    model_variant: str | None = None,
 ) -> dict[str, Any]:
     """Run tournament-level Monte Carlo simulation.
 
@@ -704,7 +791,14 @@ def simulate_tournament(
     if n_sims <= 0:
         raise ValueError("n_sims must be positive")
     if _can_use_fast_full_tournament(fixtures, model):
-        return _simulate_tournament_fast(fixtures, n_sims=n_sims, rng_seed=rng_seed, model=model)
+        return _simulate_tournament_fast(
+            fixtures,
+            n_sims=n_sims,
+            rng_seed=rng_seed,
+            model=model,
+            collect_traces=collect_traces,
+            model_variant=model_variant,
+        )
 
     rng = np.random.default_rng(rng_seed)
     teams = sorted(set(fixtures["team_a"]).union(set(fixtures["team_b"])))
@@ -782,4 +876,5 @@ def simulate_tournament(
             if last_knockout_results is not None
             else "Full knockout simulation requires a 12-group bracket and a fitted protocol-compatible model."
         ),
+        "path_traces": None,
     }
