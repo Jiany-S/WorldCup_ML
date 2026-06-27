@@ -811,18 +811,41 @@ def simulate_tournament(
     last_advancers: dict[str, pd.DataFrame] | None = None
     last_knockout_results: pd.DataFrame | None = None
     last_full_bracket: pd.DataFrame | None = None
+    rate_cache: dict[tuple[str, str], tuple[float, float]] = {}
+    trace_rows: list[dict[str, Any]] = []
 
-    for _ in range(n_sims):
+    for sim_idx in range(n_sims):
         ranked_groups = simulate_group_stage(fixtures, rng=rng, model=model)
         advancers = advance_from_groups(ranked_groups)
         last_advancers = advancers
         qualified_teams = set(advancers["top_two"]["team"]).union(set(advancers["best_third"]["team"]))
+        traces_by_team = (
+            _initial_path_traces(
+                {group: ranking.to_dict(orient="records") for group, ranking in ranked_groups.items()},
+                qualified_teams={str(team) for team in qualified_teams},
+                best_third_teams=set(advancers["best_third"]["team"].astype(str)),
+                sim_id=sim_idx,
+                model_variant=str(model_variant or "unknown"),
+            )
+            if collect_traces
+            else None
+        )
         for team in qualified_teams:
             qualification_counts[team] += 1
 
         if model is not None and len(advancers["top_two"]) >= 24 and len(advancers["best_third"]) >= 8:
             full_bracket = build_full_knockout_bracket(advancers)
-            knockout_results = simulate_knockout_bracket(full_bracket, model=model, rng=rng)
+            if traces_by_team is not None:
+                knockout_rows = _simulate_knockout_rows(
+                    full_bracket.to_dict(orient="records"),
+                    model=model,
+                    rng=rng,
+                    rate_cache=rate_cache,
+                    traces_by_team=traces_by_team,
+                )
+                knockout_results = pd.DataFrame(knockout_rows).reset_index(drop=True)
+            else:
+                knockout_results = simulate_knockout_bracket(full_bracket, model=model, rng=rng)
             last_knockout_results = knockout_results
             last_full_bracket = full_bracket
             for result in knockout_results.itertuples(index=False):
@@ -836,6 +859,8 @@ def simulate_tournament(
                     reach_final_counts[result.winner] += 1
                 elif result.stage == "final":
                     champion_counts[result.winner] += 1
+        if traces_by_team is not None:
+            trace_rows.extend(traces_by_team[team] for team in sorted(traces_by_team))
 
     qual_df = pd.DataFrame(
         {
@@ -876,5 +901,5 @@ def simulate_tournament(
             if last_knockout_results is not None
             else "Full knockout simulation requires a 12-group bracket and a fitted protocol-compatible model."
         ),
-        "path_traces": None,
+        "path_traces": pd.DataFrame(trace_rows) if collect_traces else None,
     }

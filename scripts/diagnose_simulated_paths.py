@@ -43,6 +43,15 @@ OPPONENT_STAGE_COLUMNS = {
     "semi_final": "semi_final_opponent",
     "final": "final_opponent",
 }
+OPPONENT_FREQUENCY_COLUMNS = [
+    "model_variant",
+    "team",
+    "stage",
+    "opponent",
+    "count",
+    "rate_among_stage_appearances",
+    "stage_appearances",
+]
 DEFAULT_TEAMS = "Argentina,Morocco,Belgium,Spain,Portugal,Brazil,Iran,England,Germany,France,Netherlands,Colombia"
 
 
@@ -152,7 +161,7 @@ def opponent_frequencies(traces: pd.DataFrame, teams: list[str]) -> pd.DataFrame
                         "stage_appearances": total,
                     }
                 )
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=OPPONENT_FREQUENCY_COLUMNS)
 
 
 def _frequency_table(traces: pd.DataFrame, teams: list[str], column: str, label: str) -> pd.DataFrame:

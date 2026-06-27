@@ -41,10 +41,22 @@ def test_prediction_table_can_drive_group_stage_and_protocol_model_drives_knocko
         index=predictions.index,
     )
 
-    result = simulate_tournament(predictions, n_sims=2, rng_seed=11, model=FakeProtocolModel())
+    result = simulate_tournament(
+        predictions,
+        n_sims=2,
+        rng_seed=11,
+        model=FakeProtocolModel(),
+        collect_traces=True,
+        model_variant="fake",
+    )
 
     validate_stage_rates(result["stage_rates"])
     assert abs(result["champion_rates"]["champion_rate"].sum() - 1.0) < 1e-9
+    traces = result["path_traces"]
+    assert traces is not None
+    assert len(traces) == NUM_TEAMS * 2
+    assert {"fake"} == set(traces["model_variant"])
+    assert len(traces[traces["champion"].astype(bool)]) == 2
 
 
 def test_feature_baseline_hydrates_generated_knockout_context() -> None:
