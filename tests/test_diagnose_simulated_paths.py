@@ -7,6 +7,27 @@ import pandas as pd
 from scripts import diagnose_simulated_paths
 from wc26.simulation.rules_2026 import create_round_robin_group_fixtures, group_labels
 
+OPPONENT_COLUMNS_BY_STAGE = {
+    "group_stage": [
+        "round_of_32_opponent",
+        "round_of_16_opponent",
+        "quarter_final_opponent",
+        "semi_final_opponent",
+        "final_opponent",
+    ],
+    "round_of_32": [
+        "round_of_16_opponent",
+        "quarter_final_opponent",
+        "semi_final_opponent",
+        "final_opponent",
+    ],
+    "round_of_16": ["quarter_final_opponent", "semi_final_opponent", "final_opponent"],
+    "quarter_final": ["semi_final_opponent", "final_opponent"],
+    "semi_final": ["final_opponent"],
+    "final": [],
+    "champion": [],
+}
+
 
 def _write_inputs(tmp_path: Path) -> tuple[Path, Path, Path]:
     matches = tmp_path / "match_features.csv"
@@ -48,21 +69,30 @@ simulation:
 
 def test_simulated_path_traces_have_required_columns_and_consistency(tmp_path: Path) -> None:
     config, fixtures, matches = _write_inputs(tmp_path)
+    num_sims = 5
     traces, _ = diagnose_simulated_paths.run_trace_simulations(
         config=diagnose_simulated_paths.load_yaml_config(config),
         fixtures=pd.read_csv(fixtures),
         matches=pd.read_csv(matches),
         model_variant="baseline_v2",
-        n_sims=2,
-        random_seed=1,
+        n_sims=num_sims,
+        random_seed=42,
     )
 
-    assert set(diagnose_simulated_paths.TRACE_COLUMNS).issubset(traces.columns)
-    assert len(traces) == 96
+    assert list(traces.columns) == diagnose_simulated_paths.TRACE_COLUMNS
+    assert len(traces) == num_sims * 48
     champions = traces[traces["champion"].astype(bool)]
-    assert len(champions) == 2
+    assert len(champions) == num_sims
+    assert champions.groupby("sim_id")["champion"].sum().eq(1).all()
     assert set(champions["eliminated_stage"]) == {"champion"}
     assert traces.loc[~traces["champion"].astype(bool), "eliminated_stage"].notna().all()
+    group_exits = traces[traces["qualified_as"].isna()]
+    assert not group_exits.empty
+    assert set(group_exits["eliminated_stage"]) == {"group_stage"}
+    assert traces.loc[traces["qualified_as"].notna(), "qualified_as"].str.match(r"^[A-L][123]$").all()
+    for row in traces.itertuples(index=False):
+        for column in OPPONENT_COLUMNS_BY_STAGE[str(row.eliminated_stage)]:
+            assert pd.isna(getattr(row, column))
 
 
 def test_diagnose_simulated_paths_cli_writes_report_and_opponents(tmp_path: Path) -> None:
@@ -83,15 +113,15 @@ def test_diagnose_simulated_paths_cli_writes_report_and_opponents(tmp_path: Path
             "T01,T02,T03",
             "--model-variant",
             "all",
-            "--n-sims",
-            "2",
-            "--random-seed",
-            "1",
-            "--output",
+            "--num-sims",
+            "5",
+            "--seed",
+            "42",
+            "--report-output",
             str(report),
-            "--traces-output",
+            "--trace-output",
             str(traces),
-            "--opponents-output",
+            "--freq-output",
             str(opponents),
         ]
     )
@@ -103,4 +133,9 @@ def test_diagnose_simulated_paths_cli_writes_report_and_opponents(tmp_path: Path
     assert traces.exists()
     assert opponents.exists()
     out = pd.read_csv(traces)
+    freq = pd.read_csv(opponents)
+    assert list(out.columns) == diagnose_simulated_paths.TRACE_COLUMNS
+    assert list(freq.columns) == diagnose_simulated_paths.OPPONENT_FREQUENCY_COLUMNS
+    assert len(out) == 5 * 48 * 2
+    assert out.groupby(["model_variant", "sim_id"])["champion"].sum().eq(1).all()
     assert {"baseline_v1", "baseline_v2"} == set(out["model_variant"])

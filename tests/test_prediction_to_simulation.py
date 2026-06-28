@@ -58,6 +58,9 @@ def test_prediction_table_can_drive_group_stage_and_protocol_model_drives_knocko
     assert {"fake"} == set(traces["model_variant"])
     assert len(traces[traces["champion"].astype(bool)]) == 2
 
+    default_result = simulate_tournament(predictions, n_sims=1, rng_seed=11, model=FakeProtocolModel())
+    assert default_result["path_traces"] is None
+
 
 def test_feature_baseline_hydrates_generated_knockout_context() -> None:
     training = pd.DataFrame(

@@ -1,2 +1,2 @@
 model_name,model_variant,full_tournament,notes,prediction_rows,probability_sums_valid,stage_rows,monotonic_stage_rates,champion_rows,champion_rate_sum
-feature_aware_baseline_v2,baseline_v2,True,simulation.model_variant missing; using backward-compatible final simulation model: baseline_v2; final legacy simulation outputs use model_variant=baseline_v2,8,True,48,True,48,1.0
+feature_aware_baseline_v2,baseline_v2,True,final legacy simulation outputs use model_variant=baseline_v2,2198,True,48,True,48,1.0

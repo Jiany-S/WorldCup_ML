@@ -452,14 +452,10 @@ def _initial_path_traces(
     for group, rows in ranked_groups.items():
         for idx, row in enumerate(rows, start=1):
             team = str(row["team"])
-            if idx == 1:
-                qualified_as = "group_winner"
-            elif idx == 2:
-                qualified_as = "group_runner_up"
-            elif team in best_third_teams:
-                qualified_as = "best_third"
+            if idx in (1, 2) or team in best_third_teams:
+                qualified_as = f"{group}{idx}"
             else:
-                qualified_as = "eliminated_group"
+                qualified_as = None
             trace = {
                 "sim_id": int(sim_id),
                 "model_variant": model_variant,
@@ -467,7 +463,7 @@ def _initial_path_traces(
                 "group": group,
                 "group_finish_position": int(idx),
                 "qualified_as": qualified_as,
-                "eliminated_stage": None if team in qualified_teams else "group",
+                "eliminated_stage": None if team in qualified_teams else "group_stage",
                 "champion": False,
             }
             for col in knockout_columns:

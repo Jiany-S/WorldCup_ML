@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +11,8 @@ import pandas as pd
 
 from wc26.utils.io import ensure_parent_dir
 from wc26.utils.paths import project_root
+
+UTC = timezone.utc
 
 
 def metadata_path_for(path: str | Path) -> Path:

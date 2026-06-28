@@ -46,13 +46,14 @@ OPPONENT_STAGE_COLUMNS = {
 OPPONENT_FREQUENCY_COLUMNS = [
     "model_variant",
     "team",
-    "stage",
+    "round",
     "opponent",
     "count",
-    "rate_among_stage_appearances",
-    "stage_appearances",
+    "frequency_over_all_sims",
+    "reached_round_count",
+    "frequency_given_reached_round",
 ]
-DEFAULT_TEAMS = "Argentina,Morocco,Belgium,Spain,Portugal,Brazil,Iran,England,Germany,France,Netherlands,Colombia"
+DEFAULT_TEAMS = "Argentina,Morocco,Iran,Belgium,Portugal,Spain,Brazil,France,Germany,England"
 
 
 def _parse_teams(raw: str) -> list[str]:
@@ -141,24 +142,28 @@ def run_trace_simulations(
     return pd.concat(trace_frames, ignore_index=True), pd.concat(stage_frames, ignore_index=True)
 
 
-def opponent_frequencies(traces: pd.DataFrame, teams: list[str]) -> pd.DataFrame:
-    """Summarize most common knockout opponents by team/stage."""
+def opponent_frequencies(traces: pd.DataFrame, teams: list[str], *, num_sims: int) -> pd.DataFrame:
+    """Summarize most common knockout opponents by team and round."""
     selected = traces[traces["team"].isin(teams)].copy()
     rows: list[dict[str, Any]] = []
     for (variant, team), team_df in selected.groupby(["model_variant", "team"]):
-        for stage, col in OPPONENT_STAGE_COLUMNS.items():
-            opponents = team_df[col].dropna().astype(str)
-            total = int(len(opponents))
+        for round_name, col in OPPONENT_STAGE_COLUMNS.items():
+            opponents = team_df[col].dropna().astype(str).str.strip()
+            opponents = opponents[opponents.ne("")]
+            reached_round_count = int(len(opponents))
             for opponent, count in opponents.value_counts().items():
                 rows.append(
                     {
                         "model_variant": variant,
                         "team": team,
-                        "stage": stage,
+                        "round": round_name,
                         "opponent": opponent,
                         "count": int(count),
-                        "rate_among_stage_appearances": float(count / total) if total else 0.0,
-                        "stage_appearances": total,
+                        "frequency_over_all_sims": float(count / num_sims),
+                        "reached_round_count": reached_round_count,
+                        "frequency_given_reached_round": float(count / reached_round_count)
+                        if reached_round_count
+                        else 0.0,
                     }
                 )
     return pd.DataFrame(rows, columns=OPPONENT_FREQUENCY_COLUMNS)
@@ -189,7 +194,7 @@ def conditional_title_probabilities(traces: pd.DataFrame, teams: list[str]) -> p
     rows = []
     for (variant, team), team_df in selected.groupby(["model_variant", "team"]):
         champion = int(team_df["champion"].astype(bool).sum())
-        qualified = int(team_df["qualified_as"].ne("eliminated_group").sum())
+        qualified = int(team_df["qualified_as"].fillna("").astype(str).str.strip().ne("").sum())
         qf = int(team_df["quarter_final_opponent"].notna().sum())
         sf = int(team_df["semi_final_opponent"].notna().sum())
         final = int(team_df["final_opponent"].notna().sum())
@@ -215,7 +220,7 @@ def _top_opponents(opponents: pd.DataFrame, stage: str) -> pd.DataFrame:
     if opponents.empty:
         return opponents
     return (
-        opponents[opponents["stage"].eq(stage)]
+        opponents[opponents["round"].eq(stage)]
         .sort_values(["model_variant", "team", "count"], ascending=[True, True, False])
         .groupby(["model_variant", "team"], as_index=False)
         .head(3)
@@ -224,75 +229,70 @@ def _top_opponents(opponents: pd.DataFrame, stage: str) -> pd.DataFrame:
 
 def build_markdown_report(
     *,
+    config_path: str,
+    model_variant: str,
     traces: pd.DataFrame,
-    stage_rates: pd.DataFrame,
     opponents: pd.DataFrame,
     teams: list[str],
-    n_sims: int,
-    random_seed: int,
+    num_sims: int,
+    seed: int,
+    trace_output: str,
+    freq_output: str,
+    report_output: str,
 ) -> str:
     """Build simulated path diagnostics markdown."""
-    selected_stage = stage_rates[stage_rates["team"].isin(teams)].sort_values(
-        ["model_variant", "champion_rate"],
-        ascending=[True, False],
+    variants = sorted(traces["model_variant"].astype(str).unique())
+    expected_rows = num_sims * 48 * max(len(variants), 1)
+    champion_rates = (
+        traces.groupby(["model_variant", "team"], as_index=False)["champion"]
+        .mean()
+        .rename(columns={"champion": "champion_rate"})
+        .sort_values(["model_variant", "champion_rate", "team"], ascending=[True, False, True])
     )
-    group_finish = _frequency_table(traces, teams, "group_finish_position", "group_finish_position")
-    qual_type = _frequency_table(traces, teams, "qualified_as", "qualified_as")
     elimination = _frequency_table(traces, teams, "eliminated_stage", "eliminated_stage")
-    conditionals = conditional_title_probabilities(traces, teams)
-    direct_teams = ["Argentina", "Morocco", "Belgium", "Spain", "France", "Germany", "Netherlands", "Colombia"]
-    direct = conditionals[conditionals["team"].isin(direct_teams)]
+    selected_opponents = opponents[opponents["team"].isin(teams)].sort_values(
+        ["model_variant", "team", "round", "count"],
+        ascending=[True, True, True, False],
+    )
 
     lines = [
         "# Simulated Path Diagnostics",
         "",
-        f"- n_sims: `{n_sims}`",
-        f"- random_seed: `{random_seed}`",
-        f"- model variants: {', '.join(sorted(traces['model_variant'].astype(str).unique()))}",
+        "## Run Metadata",
+        f"- config path: `{config_path}`",
+        f"- model variant: `{model_variant}`",
+        f"- resolved model variants: {', '.join(variants)}",
+        f"- number of simulations: `{num_sims}`",
+        f"- seed: `{seed}`",
+        f"- trace output: `{trace_output}`",
+        f"- frequency output: `{freq_output}`",
+        f"- report output: `{report_output}`",
+        "- diagnostic only: no model, bracket, qualification, raw-data, or tuning changes were performed.",
+        "",
+        "## Trace Row Count Sanity Check",
+        f"- trace rows: `{len(traces)}`",
+        f"- expected rows: `{expected_rows}`",
+        f"- status: `{'pass' if len(traces) == expected_rows else 'check'}`",
         "",
         "## Champion Rates From Trace Run",
-        _markdown_table(selected_stage, ["model_variant", "team", "champion_rate", "reach_final_rate", "qualify_rate"], max_rows=40),
-        "## Group Finish Frequencies",
-        _markdown_table(group_finish, ["model_variant", "team", "group_finish_position", "count", "rate"], max_rows=60),
-        "## Qualification Type Frequencies",
-        _markdown_table(qual_type, ["model_variant", "team", "qualified_as", "count", "rate"], max_rows=60),
-        "## Most Common Round Of 32 Opponents",
-        _markdown_table(_top_opponents(opponents, "round_of_32"), ["model_variant", "team", "opponent", "count", "rate_among_stage_appearances"], max_rows=60),
-        "## Most Common Round Of 16 Opponents",
-        _markdown_table(_top_opponents(opponents, "round_of_16"), ["model_variant", "team", "opponent", "count", "rate_among_stage_appearances"], max_rows=60),
-        "## Most Common Quarter-Final Opponents",
-        _markdown_table(_top_opponents(opponents, "quarter_final"), ["model_variant", "team", "opponent", "count", "rate_among_stage_appearances"], max_rows=60),
-        "## Most Common Semi-Final Opponents",
-        _markdown_table(_top_opponents(opponents, "semi_final"), ["model_variant", "team", "opponent", "count", "rate_among_stage_appearances"], max_rows=60),
-        "## Most Common Final Opponents",
-        _markdown_table(_top_opponents(opponents, "final"), ["model_variant", "team", "opponent", "count", "rate_among_stage_appearances"], max_rows=60),
-        "## Elimination Stage Frequencies",
+        _markdown_table(champion_rates, ["model_variant", "team", "champion_rate"], max_rows=20),
+        "## Stage Elimination Counts And Rates For Notable Teams",
         _markdown_table(elimination, ["model_variant", "team", "eliminated_stage", "count", "rate"], max_rows=80),
-        "## Conditional Title Probabilities",
+        "## Opponent-Frequency Summaries For Notable Teams",
         _markdown_table(
-            conditionals,
+            selected_opponents,
             [
                 "model_variant",
                 "team",
-                "champion_rate",
-                "champion_given_qualified",
-                "champion_given_qf",
-                "champion_given_sf",
-                "champion_given_final",
+                "round",
+                "opponent",
+                "count",
+                "frequency_over_all_sims",
+                "reached_round_count",
+                "frequency_given_reached_round",
             ],
-            max_rows=60,
+            max_rows=120,
         ),
-        "## Direct Comparison",
-        _markdown_table(
-            direct,
-            ["model_variant", "team", "champion_rate", "qualified_rate", "qf_rate", "sf_rate", "final_rate", "champion_given_final"],
-            max_rows=40,
-        ),
-        "## Interpretation Guide",
-        "- Easy group: high `group_winner` or `group_runner_up` rates and high `qualified_rate`.",
-        "- Easy R32/R16: repeated lower-strength or lower-seeded opponents in early-stage opponent frequency tables.",
-        "- Avoiding top teams until late: QF/SF/final opponent tables show whether elite teams appear late rather than early.",
-        "- High win rate once in final: compare `champion_given_final` across teams.",
     ]
     return "\n".join(lines).rstrip() + "\n"
 
@@ -305,12 +305,24 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--matches", default=str(data_dir("processed", "match_features_rated.csv")))
     parser.add_argument("--teams", default=DEFAULT_TEAMS)
     parser.add_argument("--model-variant", default="baseline_v2")
-    parser.add_argument("--n-sims", type=int, default=2000)
-    parser.add_argument("--random-seed", type=int, default=42)
-    parser.add_argument("--output", default=str(ROOT / "reports" / "tables" / "simulated_path_diagnostics.md"))
-    parser.add_argument("--traces-output", default=str(data_dir("processed", "simulated_path_traces.csv")))
+    parser.add_argument("--num-sims", "--n-sims", dest="num_sims", type=int, default=2000)
+    parser.add_argument("--seed", "--random-seed", dest="seed", type=int, default=42)
     parser.add_argument(
+        "--report-output",
+        "--output",
+        dest="report_output",
+        default=str(ROOT / "reports" / "tables" / "simulated_path_diagnostics.md"),
+    )
+    parser.add_argument(
+        "--trace-output",
+        "--traces-output",
+        dest="trace_output",
+        default=str(data_dir("processed", "simulated_path_traces.csv")),
+    )
+    parser.add_argument(
+        "--freq-output",
         "--opponents-output",
+        dest="freq_output",
         default=str(data_dir("processed", "simulated_path_opponent_frequencies.csv")),
     )
     return parser
@@ -330,21 +342,25 @@ def main(argv: list[str] | None = None) -> None:
             fixtures=fixtures,
             matches=matches,
             model_variant=args.model_variant,
-            n_sims=args.n_sims,
-            random_seed=args.random_seed,
+            n_sims=args.num_sims,
+            random_seed=args.seed,
         )
-        opponents = opponent_frequencies(traces, teams)
+        opponents = opponent_frequencies(traces, teams, num_sims=args.num_sims)
         report = build_markdown_report(
+            config_path=args.config,
+            model_variant=args.model_variant,
             traces=traces,
-            stage_rates=stage_rates,
             opponents=opponents,
             teams=teams,
-            n_sims=args.n_sims,
-            random_seed=args.random_seed,
+            num_sims=args.num_sims,
+            seed=args.seed,
+            trace_output=args.trace_output,
+            freq_output=args.freq_output,
+            report_output=args.report_output,
         )
-        traces_path = Path(args.traces_output)
-        opponents_path = Path(args.opponents_output)
-        report_path = Path(args.output)
+        traces_path = Path(args.trace_output)
+        opponents_path = Path(args.freq_output)
+        report_path = Path(args.report_output)
         traces_path.parent.mkdir(parents=True, exist_ok=True)
         opponents_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.parent.mkdir(parents=True, exist_ok=True)
