@@ -71,6 +71,15 @@ def _markdown_table(frame: pd.DataFrame, columns: list[str], *, max_rows: int = 
     return "\n".join(lines) + "\n"
 
 
+def _display_path(path: str | Path) -> str:
+    raw = Path(path)
+    resolved = raw if raw.is_absolute() else (ROOT / raw)
+    try:
+        return resolved.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return raw.as_posix()
+
+
 def _build_model_candidates(config: dict[str, Any], matches: pd.DataFrame) -> dict[str, dict[str, Any]]:
     models_cfg = _section(config, "models")
     candidates: dict[str, dict[str, Any]] = {}
@@ -264,9 +273,9 @@ def build_markdown_report(
         f"- resolved model variants: {', '.join(variants)}",
         f"- number of simulations: `{num_sims}`",
         f"- seed: `{seed}`",
-        f"- trace output: `{trace_output}`",
-        f"- frequency output: `{freq_output}`",
-        f"- report output: `{report_output}`",
+        f"- trace output: `{_display_path(trace_output)}`",
+        f"- frequency output: `{_display_path(freq_output)}`",
+        f"- report output: `{_display_path(report_output)}`",
         "- diagnostic only: no model, bracket, qualification, raw-data, or tuning changes were performed.",
         "",
         "## Trace Row Count Sanity Check",
