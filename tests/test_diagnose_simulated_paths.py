@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import argparse
 import pandas as pd
 
+from scripts import analyze_simulated_path_traces
 from scripts import diagnose_simulated_paths
 from wc26.simulation.rules_2026 import create_round_robin_group_fixtures, group_labels
 
@@ -172,3 +174,40 @@ simulation:
     assert list(traces.columns) == diagnose_simulated_paths.TRACE_COLUMNS
     assert len(traces) == 2 * 48
     assert traces.groupby("sim_id")["champion"].sum().eq(1).all()
+
+
+def test_dynamic_path_default_outputs_are_config_specific(tmp_path: Path) -> None:
+    config = {
+        "outputs": {
+            "data_dir": str(tmp_path / "processed" / "dynamic"),
+            "reports_tables_dir": str(tmp_path / "reports" / "dynamic"),
+        },
+        "inputs": {"fixture_prediction_input": str(tmp_path / "fixtures.csv")},
+    }
+
+    trace_output, freq_output, report_output = diagnose_simulated_paths._default_output_paths(config)
+    args = argparse.Namespace(
+        traces=None,
+        opponent_frequencies=None,
+        fixture_input=None,
+        team_features=None,
+        stage_rates=None,
+        champion_rates=None,
+        report_output=None,
+        summary_output=None,
+        team_round_output=None,
+        slot_output=None,
+        elite_exposure_output=None,
+        path_by_sim_output=None,
+        path_summary_output=None,
+        group_finish_output=None,
+        intervals_output=None,
+        variant_comparison_output=None,
+    )
+    analyze_simulated_path_traces._resolve_default_paths(args, config)
+
+    assert Path(trace_output).parent == tmp_path / "processed" / "dynamic"
+    assert Path(freq_output).parent == tmp_path / "processed" / "dynamic"
+    assert Path(report_output).parent == tmp_path / "reports" / "dynamic"
+    assert Path(args.report_output).parent == tmp_path / "reports" / "dynamic"
+    assert Path(args.summary_output).parent == tmp_path / "processed" / "dynamic"

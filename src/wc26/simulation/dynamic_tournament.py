@@ -37,12 +37,22 @@ class TournamentDynamicState:
         self.knockout_update_weight = knockout_update_weight
         self.max_state_delta_per_match = max_state_delta_per_match
 
-    def update_after_match(self, result: dict[str, Any], *, stage: str) -> None:
+    def update_after_match(
+        self,
+        result: dict[str, Any],
+        *,
+        stage: str,
+        trace_meta: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
         """Update team states from one simulated match payload."""
         payload = result.get("state_update_payload", {})
         weight = self.knockout_update_weight if stage != "group" else self.group_update_weight
+        trace_rows: list[dict[str, Any]] = []
         for team, values in payload.items():
             state = self.lookup.setdefault(str(team), {})
+            pre_attack = float(state.get("attack_score", 0.5))
+            pre_defense = float(state.get("defense_score", 0.5))
+            pre_form = float(state.get("form_score", 0.5))
             xg_for = float(values.get("xg_for", 1.2))
             xg_against = float(values.get("xg_against", 1.2))
             goals_for = float(values.get("goals_for", 0.0))
@@ -58,6 +68,31 @@ class TournamentDynamicState:
                 np.clip((state.get("attack_score", 0.5) + state.get("defense_score", 0.5) + state.get("form_score", 0.5)) / 3.0, 0.0, 1.0)
             )
             state["uncertainty_score"] = float(np.clip(state.get("uncertainty_score", 1.0) * 0.98, 0.0, 1.0))
+            if trace_meta is not None:
+                team_a = str(result.get("team_a"))
+                team_b = str(result.get("team_b"))
+                trace_rows.append(
+                    {
+                        "sim_id": trace_meta.get("sim_id"),
+                        "model_variant": trace_meta.get("model_variant"),
+                        "match_no": trace_meta.get("match_no"),
+                        "stage": stage,
+                        "team": str(team),
+                        "opponent": team_b if str(team) == team_a else team_a,
+                        "pre_attack_score": pre_attack,
+                        "post_attack_score": float(state.get("attack_score", 0.5)),
+                        "pre_defense_score": pre_defense,
+                        "post_defense_score": float(state.get("defense_score", 0.5)),
+                        "pre_form_score": pre_form,
+                        "post_form_score": float(state.get("form_score", 0.5)),
+                        "xg_for": xg_for,
+                        "xg_against": xg_against,
+                        "goals_for": goals_for,
+                        "goals_against": goals_against,
+                        "state_update_weight": weight,
+                    }
+                )
+        return trace_rows
 
 
 def simulate_dynamic_tournament(
@@ -71,6 +106,7 @@ def simulate_dynamic_tournament(
     group_update_weight: float = 0.08,
     knockout_update_weight: float = 0.12,
     max_state_delta_per_match: float = 0.06,
+    collect_state_traces: bool = False,
 ) -> dict[str, Any]:
     """Run a dynamic World Cup simulation with per-simulation state updates."""
     if n_sims <= 0:
@@ -79,6 +115,7 @@ def simulate_dynamic_tournament(
     teams = sorted(set(fixtures["team_a"].astype(str)).union(set(fixtures["team_b"].astype(str))))
     counts = {name: {team: 0 for team in teams} for name in ["qualify", "r16", "qf", "sf", "final", "champion"]}
     trace_rows: list[dict[str, Any]] = []
+    state_trace_rows: list[dict[str, Any]] = []
     last_knockout_rows: list[dict[str, Any]] | None = None
     last_bracket_rows: list[dict[str, Any]] | None = None
     last_advancers_rows: dict[str, list[dict[str, Any]]] | None = None
@@ -92,7 +129,16 @@ def simulate_dynamic_tournament(
                 max_state_delta_per_match=max_state_delta_per_match,
             )
             model.team_state_lookup_ = state.lookup
-            ranked_groups = _simulate_dynamic_groups(fixtures, model=model, rng=rng, state=state)
+            ranked_groups = _simulate_dynamic_groups(
+                fixtures,
+                model=model,
+                rng=rng,
+                state=state,
+                sim_id=sim_idx,
+                model_variant=model_variant,
+                collect_state_traces=collect_state_traces,
+                state_trace_rows=state_trace_rows,
+            )
             advancers = _advance_from_ranked_rows(ranked_groups)
             last_advancers_rows = advancers
             qualified = {row["team"] for row in advancers["top_two"]} | {row["team"] for row in advancers["best_third"]}
@@ -111,7 +157,17 @@ def simulate_dynamic_tournament(
                 counts["qualify"][str(team)] += 1
             if len(advancers["top_two"]) >= 24 and len(advancers["best_third"]) >= 8:
                 bracket_rows = _build_full_knockout_rows(advancers)
-                knockout_rows = _simulate_dynamic_knockout_rows(bracket_rows, model=model, rng=rng, state=state, traces_by_team=traces_by_team)
+                knockout_rows = _simulate_dynamic_knockout_rows(
+                    bracket_rows,
+                    model=model,
+                    rng=rng,
+                    state=state,
+                    traces_by_team=traces_by_team,
+                    sim_id=sim_idx,
+                    model_variant=model_variant,
+                    collect_state_traces=collect_state_traces,
+                    state_trace_rows=state_trace_rows,
+                )
                 last_knockout_rows = knockout_rows
                 last_bracket_rows = bracket_rows
                 for result in knockout_rows:
@@ -161,6 +217,7 @@ def simulate_dynamic_tournament(
         "last_knockout_results": pd.DataFrame(last_knockout_rows).reset_index(drop=True) if last_knockout_rows is not None else None,
         "knockout_note": "Dynamic tournament simulation uses in-game chunks and simulation-local state updates.",
         "path_traces": pd.DataFrame(trace_rows) if collect_traces else None,
+        "dynamic_state_traces": pd.DataFrame(state_trace_rows) if collect_state_traces else None,
     }
 
 
@@ -170,10 +227,14 @@ def _simulate_dynamic_groups(
     model: DynamicStrengthModel,
     rng: np.random.Generator,
     state: TournamentDynamicState,
+    sim_id: int,
+    model_variant: str,
+    collect_state_traces: bool,
+    state_trace_rows: list[dict[str, Any]],
 ) -> dict[str, list[dict[str, Any]]]:
     ranked: dict[str, list[dict[str, Any]]] = {}
     for group, group_df in fixtures.groupby("group"):
-        rows = group_df.to_dict("records")
+        rows = _sort_group_fixture_rows(group_df).to_dict("records")
         teams = sorted({str(row["team_a"]) for row in rows} | {str(row["team_b"]) for row in rows})
         stats = _empty_group_stats(teams)
         results: list[dict[str, Any]] = []
@@ -181,9 +242,22 @@ def _simulate_dynamic_groups(
             result = simulate_dynamic_match(str(row["team_a"]), str(row["team_b"]), model, context=row, rng=rng, knockout=False)
             _apply_direct_match_result(stats, team_a=str(row["team_a"]), team_b=str(row["team_b"]), goals_a=result["goals_a"], goals_b=result["goals_b"])
             results.append({"team_a": str(row["team_a"]), "team_b": str(row["team_b"]), "goals_a": result["goals_a"], "goals_b": result["goals_b"]})
-            state.update_after_match(result, stage="group")
+            trace_meta = (
+                {"sim_id": sim_id, "model_variant": model_variant, "match_no": row.get("match_no", row.get("fixture_id"))}
+                if collect_state_traces
+                else None
+            )
+            state_trace_rows.extend(state.update_after_match(result, stage="group", trace_meta=trace_meta))
         ranked[str(group)] = _rank_group_stats_rows(stats, results)
     return ranked
+
+
+def _sort_group_fixture_rows(group_df: pd.DataFrame) -> pd.DataFrame:
+    """Sort group fixtures in the order simulated state should be updated."""
+    sort_cols = [col for col in ("date", "match_no", "fixture_id") if col in group_df.columns]
+    if not sort_cols:
+        return group_df
+    return group_df.sort_values(sort_cols, kind="mergesort")
 
 
 def _simulate_dynamic_knockout_rows(
@@ -193,6 +267,10 @@ def _simulate_dynamic_knockout_rows(
     rng: np.random.Generator,
     state: TournamentDynamicState,
     traces_by_team: dict[str, dict[str, Any]] | None,
+    sim_id: int,
+    model_variant: str,
+    collect_state_traces: bool,
+    state_trace_rows: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     outcomes: dict[int, dict[str, Any]] = {}
     opponent_columns = {
@@ -242,5 +320,10 @@ def _simulate_dynamic_knockout_rows(
             else:
                 traces_by_team[loser]["eliminated_stage"] = stage
         outcomes[row["match_no"]] = row
-        state.update_after_match(result, stage=stage)
+        trace_meta = (
+            {"sim_id": sim_id, "model_variant": model_variant, "match_no": row["match_no"]}
+            if collect_state_traces
+            else None
+        )
+        state_trace_rows.extend(state.update_after_match(result, stage=stage, trace_meta=trace_meta))
     return [outcomes[match_no] for match_no in sorted(outcomes)]

@@ -294,6 +294,7 @@ def _simulate_candidate(
             group_update_weight=float(sim_cfg.get("tournament_update_weight_group", 0.08)),
             knockout_update_weight=float(sim_cfg.get("tournament_update_weight_knockout", 0.12)),
             max_state_delta_per_match=float(sim_cfg.get("max_state_delta_per_match", 0.06)),
+            collect_state_traces=parse_bool(sim_cfg.get("collect_dynamic_state_traces", False)),
         )
     sim_fixtures = _predict_fixture_rows(
         model,
@@ -646,6 +647,16 @@ def main(argv: list[str] | None = None) -> None:
                 params,
                 overwrite,
             )
+            state_traces = sim_result.get("dynamic_state_traces")
+            if state_traces is not None:
+                _write(
+                    state_traces,
+                    data_out / "dynamic_tournament_state_traces.csv",
+                    "dynamic_tournament_state_traces",
+                    args.config,
+                    params,
+                    overwrite,
+                )
 
         if save_per_model_outputs:
             stage_by_model: list[pd.DataFrame] = []

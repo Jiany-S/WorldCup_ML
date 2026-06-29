@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from wc26.models.dynamic_strength import DynamicStrengthModel
+from wc26.utils.parsing import parse_bool
 
 
 def simulate_dynamic_match(
@@ -23,6 +24,7 @@ def simulate_dynamic_match(
     penalties: bool = True,
     state: dict[str, Any] | None = None,
     include_trace: bool = False,
+    neutral_site: bool | None = None,
 ) -> dict[str, Any]:
     """Simulate a match in minute chunks using dynamic score rates."""
     if minute_step <= 0 or 90 % minute_step != 0:
@@ -30,7 +32,8 @@ def simulate_dynamic_match(
     ctx = dict(context) if isinstance(context, dict) else context.to_dict() if isinstance(context, pd.Series) else {}
     if state:
         ctx.update(state.get("context", {}))
-    lambda_a, lambda_b = model.predict_score_rates(team_a, team_b, neutral_site=True, context=ctx)
+    is_neutral = parse_bool(ctx.get("neutral_site", True)) if neutral_site is None else bool(neutral_site)
+    lambda_a, lambda_b = model.predict_score_rates(team_a, team_b, neutral_site=is_neutral, context=ctx)
     goals_a, goals_b, xg_a, xg_b, shots_a, shots_b, trace = _simulate_period(
         lambda_a,
         lambda_b,
@@ -81,6 +84,9 @@ def simulate_dynamic_match(
     return {
         "team_a": team_a,
         "team_b": team_b,
+        "lambda_a": float(lambda_a),
+        "lambda_b": float(lambda_b),
+        "neutral_site": is_neutral,
         "goals_a": int(goals_a),
         "goals_b": int(goals_b),
         "regular_goals_a": int(regular_goals_a),

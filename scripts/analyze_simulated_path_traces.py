@@ -1004,37 +1004,71 @@ def _ensure_traces(args: argparse.Namespace) -> None:
     freq.to_csv(args.opponent_frequencies, index=False)
 
 
+def _resolve_default_paths(args: argparse.Namespace, config: dict[str, Any]) -> None:
+    outputs = dict(config.get("outputs", {}))
+    inputs = dict(config.get("inputs", {}))
+    data_out = ROOT / str(outputs.get("data_dir", "data/processed"))
+    table_out = ROOT / str(outputs.get("reports_tables_dir", "reports/tables"))
+    if args.traces is None:
+        args.traces = str(data_out / "simulated_path_traces.csv")
+    if args.opponent_frequencies is None:
+        args.opponent_frequencies = str(data_out / "simulated_path_opponent_frequencies.csv")
+    if args.fixture_input is None:
+        args.fixture_input = str(ROOT / str(inputs.get("fixture_prediction_input", "data/processed/fixture_prediction_input_rated.csv")))
+    if args.team_features is None:
+        args.team_features = args.fixture_input
+    if args.stage_rates is None:
+        args.stage_rates = str(data_out / "final_stage_rates.csv")
+    if args.champion_rates is None:
+        args.champion_rates = str(data_out / "final_champion_rates.csv")
+    if args.report_output is None:
+        args.report_output = str(table_out / "simulated_path_analysis.md")
+    for attr, filename in {
+        "summary_output": "simulated_path_analysis_summary.csv",
+        "team_round_output": "simulated_team_round_path_metrics.csv",
+        "slot_output": "simulated_slot_frequencies.csv",
+        "elite_exposure_output": "simulated_elite_exposure.csv",
+        "path_by_sim_output": "simulated_path_difficulty_by_sim.csv",
+        "path_summary_output": "simulated_path_difficulty_summary.csv",
+        "group_finish_output": "simulated_group_finish_outcomes.csv",
+        "intervals_output": "simulated_path_rate_intervals.csv",
+        "variant_comparison_output": "simulated_path_variant_comparison.csv",
+    }.items():
+        if getattr(args, attr) is None:
+            setattr(args, attr, str(data_out / filename))
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI parser."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--traces", default=str(ROOT / "data" / "processed" / "simulated_path_traces.csv"))
+    parser.add_argument("--traces", default=None)
     parser.add_argument(
         "--opponent-frequencies",
-        default=str(ROOT / "data" / "processed" / "simulated_path_opponent_frequencies.csv"),
+        default=None,
     )
     parser.add_argument("--config", default=str(ROOT / "configs" / "final_pipeline_report_rated_fast.yaml"))
-    parser.add_argument("--fixture-input", default=str(ROOT / "data" / "processed" / "fixture_prediction_input_rated.csv"))
-    parser.add_argument("--team-features", default=str(ROOT / "data" / "processed" / "fixture_prediction_input_rated.csv"))
-    parser.add_argument("--stage-rates", default=str(ROOT / "data" / "processed" / "final_stage_rates.csv"))
-    parser.add_argument("--champion-rates", default=str(ROOT / "data" / "processed" / "final_champion_rates.csv"))
+    parser.add_argument("--fixture-input", default=None)
+    parser.add_argument("--team-features", default=None)
+    parser.add_argument("--stage-rates", default=None)
+    parser.add_argument("--champion-rates", default=None)
     parser.add_argument("--matches", default=str(ROOT / "data" / "processed" / "match_features_rated.csv"))
     parser.add_argument("--teams", default=SELECTED_TEAMS)
     parser.add_argument("--num-sims", type=int, default=None)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--generate-if-missing", action="store_true")
     parser.add_argument("--model-variant", default="baseline_v2")
-    parser.add_argument("--report-output", default=str(ROOT / "reports" / "tables" / "simulated_path_analysis.md"))
-    parser.add_argument("--summary-output", default=str(ROOT / "data" / "processed" / "simulated_path_analysis_summary.csv"))
-    parser.add_argument("--team-round-output", default=str(ROOT / "data" / "processed" / "simulated_team_round_path_metrics.csv"))
-    parser.add_argument("--slot-output", default=str(ROOT / "data" / "processed" / "simulated_slot_frequencies.csv"))
-    parser.add_argument("--elite-exposure-output", default=str(ROOT / "data" / "processed" / "simulated_elite_exposure.csv"))
-    parser.add_argument("--path-by-sim-output", default=str(ROOT / "data" / "processed" / "simulated_path_difficulty_by_sim.csv"))
-    parser.add_argument("--path-summary-output", default=str(ROOT / "data" / "processed" / "simulated_path_difficulty_summary.csv"))
-    parser.add_argument("--group-finish-output", default=str(ROOT / "data" / "processed" / "simulated_group_finish_outcomes.csv"))
-    parser.add_argument("--intervals-output", default=str(ROOT / "data" / "processed" / "simulated_path_rate_intervals.csv"))
+    parser.add_argument("--report-output", default=None)
+    parser.add_argument("--summary-output", default=None)
+    parser.add_argument("--team-round-output", default=None)
+    parser.add_argument("--slot-output", default=None)
+    parser.add_argument("--elite-exposure-output", default=None)
+    parser.add_argument("--path-by-sim-output", default=None)
+    parser.add_argument("--path-summary-output", default=None)
+    parser.add_argument("--group-finish-output", default=None)
+    parser.add_argument("--intervals-output", default=None)
     parser.add_argument(
         "--variant-comparison-output",
-        default=str(ROOT / "data" / "processed" / "simulated_path_variant_comparison.csv"),
+        default=None,
     )
     return parser
 
@@ -1044,6 +1078,8 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
 
     def _run() -> None:
+        config = load_yaml_config(args.config)
+        _resolve_default_paths(args, config)
         _ensure_traces(args)
         teams = _parse_teams(args.teams)
         traces = pd.read_csv(args.traces)

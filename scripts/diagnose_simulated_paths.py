@@ -89,6 +89,17 @@ def _display_path(path: str | Path) -> str:
         return raw.as_posix()
 
 
+def _default_output_paths(config: dict[str, Any]) -> tuple[str, str, str]:
+    outputs = _section(config, "outputs")
+    data_out = ROOT / str(outputs.get("data_dir", "data/processed"))
+    table_out = ROOT / str(outputs.get("reports_tables_dir", "reports/tables"))
+    return (
+        str(data_out / "simulated_path_traces.csv"),
+        str(data_out / "simulated_path_opponent_frequencies.csv"),
+        str(table_out / "simulated_path_diagnostics.md"),
+    )
+
+
 def _console_safe(text: str) -> str:
     encoding = sys.stdout.encoding or "utf-8"
     return text.encode(encoding, errors="replace").decode(encoding)
@@ -366,19 +377,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--report-output",
         "--output",
         dest="report_output",
-        default=str(ROOT / "reports" / "tables" / "simulated_path_diagnostics.md"),
+        default=None,
     )
     parser.add_argument(
         "--trace-output",
         "--traces-output",
         dest="trace_output",
-        default=str(data_dir("processed", "simulated_path_traces.csv")),
+        default=None,
     )
     parser.add_argument(
         "--freq-output",
         "--opponents-output",
         dest="freq_output",
-        default=str(data_dir("processed", "simulated_path_opponent_frequencies.csv")),
+        default=None,
     )
     return parser
 
@@ -389,6 +400,10 @@ def main(argv: list[str] | None = None) -> None:
 
     def _run() -> None:
         config = load_yaml_config(args.config)
+        default_trace, default_freq, default_report = _default_output_paths(config)
+        trace_output = args.trace_output or default_trace
+        freq_output = args.freq_output or default_freq
+        report_output = args.report_output or default_report
         fixtures = load_csv_frame(args.fixtures)
         matches = load_csv_frame(args.matches, parse_dates=["date"])
         teams = _parse_teams(args.teams)
@@ -409,13 +424,13 @@ def main(argv: list[str] | None = None) -> None:
             teams=teams,
             num_sims=args.num_sims,
             seed=args.seed,
-            trace_output=args.trace_output,
-            freq_output=args.freq_output,
-            report_output=args.report_output,
+            trace_output=trace_output,
+            freq_output=freq_output,
+            report_output=report_output,
         )
-        traces_path = Path(args.trace_output)
-        opponents_path = Path(args.freq_output)
-        report_path = Path(args.report_output)
+        traces_path = Path(trace_output)
+        opponents_path = Path(freq_output)
+        report_path = Path(report_output)
         traces_path.parent.mkdir(parents=True, exist_ok=True)
         opponents_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.parent.mkdir(parents=True, exist_ok=True)

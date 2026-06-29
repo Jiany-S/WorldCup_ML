@@ -64,6 +64,8 @@ def feature_contributions(predictions: pd.DataFrame) -> pd.DataFrame:
         "dynamic_log_adjustment_b",
         "dynamic_context_source",
         "xg_context_used",
+        "real_xg_context_used",
+        "pseudo_xg_fallback_used",
         "event_coverage_min",
         "uncertainty_adjustment",
     ]
@@ -117,6 +119,8 @@ def build_report(
         "### Largest Favorites",
         _markdown_table(favorites, ["team_a", "team_b", "favorite_prob", "p_team_a_win", "p_team_b_win"], max_rows=15),
         "## Warnings",
+        "- `real_xg_context_used` means positive event/xG coverage was present for both teams.",
+        "- `pseudo_xg_fallback_used` means chance columns came from results fallback, not real event/xG data.",
         "- xG/event features are optional and currently coverage-dependent.",
         "- High uncertainty shrinks dynamic adjustments.",
         "- Lambda rates are clipped by model config.",

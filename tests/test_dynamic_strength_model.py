@@ -55,6 +55,48 @@ def test_dynamic_strength_fixture_rows_and_knockout_hydration() -> None:
     fixtures = pd.DataFrame([{"fixture_id": "f1", "team_a": "A", "team_b": "B", "stage": "group", "group": "A", "neutral_site": True}])
     out = model.predict_fixture_rows(fixtures)
 
-    assert {"lambda_a", "lambda_b", "dynamic_log_adjustment_a", "xg_context_used"}.issubset(out.columns)
+    assert {
+        "lambda_a",
+        "lambda_b",
+        "dynamic_log_adjustment_a",
+        "xg_context_used",
+        "real_xg_context_used",
+        "pseudo_xg_fallback_used",
+    }.issubset(out.columns)
     model.predict_score_rates("A", "B", neutral_site=True, context={"stage": "round_of_32"})
     assert model.last_prediction_diagnostics_["dynamic_context_source"] == "hydrated"
+
+
+def test_dynamic_strength_xg_diagnostics_distinguish_real_and_fallback() -> None:
+    no_event_model = DynamicStrengthModel().fit(_matches())
+    no_event_out = no_event_model.predict_fixture_rows(
+        pd.DataFrame([{"fixture_id": "f1", "team_a": "A", "team_b": "B", "stage": "group", "group": "A"}])
+    )
+    assert bool(no_event_out.loc[0, "real_xg_context_used"]) is False
+    assert bool(no_event_out.loc[0, "xg_context_used"]) is False
+    assert bool(no_event_out.loc[0, "pseudo_xg_fallback_used"]) is True
+
+    zero_coverage = {
+        "chance_creation_edge": 0.4,
+        "chance_prevention_edge": 0.4,
+        "team_a_event_source_coverage_score": 0.0,
+        "team_b_event_source_coverage_score": 0.0,
+    }
+    no_event_model.predict_score_rates("A", "B", neutral_site=True, context=zero_coverage)
+    assert no_event_model.last_prediction_diagnostics_["real_xg_context_used"] is False
+
+    event_matches = _matches().assign(
+        team_a_xg_for_per90=[2.0, 1.8, 0.7],
+        team_b_xg_for_per90=[0.5, 0.8, 1.4],
+        team_a_xg_against_per90=[0.5, 0.7, 1.2],
+        team_b_xg_against_per90=[2.0, 1.8, 0.8],
+        team_a_event_source_coverage_score=1.0,
+        team_b_event_source_coverage_score=1.0,
+    )
+    event_model = DynamicStrengthModel().fit(event_matches)
+    event_out = event_model.predict_fixture_rows(
+        pd.DataFrame([{"fixture_id": "f1", "team_a": "A", "team_b": "B", "stage": "group", "group": "A"}])
+    )
+    assert bool(event_out.loc[0, "real_xg_context_used"]) is True
+    assert bool(event_out.loc[0, "xg_context_used"]) is True
+    assert bool(event_out.loc[0, "pseudo_xg_fallback_used"]) is False

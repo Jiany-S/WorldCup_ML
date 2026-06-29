@@ -108,12 +108,15 @@ class DynamicStrengthModel:
         log_b = float(np.clip(-edge, -self.max_log_rate_adjustment, self.max_log_rate_adjustment))
         adjusted_a = float(np.clip(lambda_a * math.exp(log_a), self.min_rate, self.max_rate))
         adjusted_b = float(np.clip(lambda_b * math.exp(log_b), self.min_rate, self.max_rate))
+        real_xg_used = self._real_xg_used(ctx)
         self.last_prediction_diagnostics_ = {
             "dynamic_log_adjustment_a": log_a,
             "dynamic_log_adjustment_b": log_b,
             "dynamic_context_source": ctx.get("dynamic_context_source", "none"),
-            "xg_context_used": self._xg_used(ctx),
-            "event_coverage_min": min(_num(ctx, "team_a_event_source_coverage_score", 0.0), _num(ctx, "team_b_event_source_coverage_score", 0.0)),
+            "xg_context_used": real_xg_used,
+            "real_xg_context_used": real_xg_used,
+            "pseudo_xg_fallback_used": self._pseudo_xg_fallback_used(ctx),
+            "event_coverage_min": self._event_coverage_min(ctx),
             "uncertainty_adjustment": self._uncertainty_shrinkage(ctx),
         }
         return adjusted_a, adjusted_b
@@ -127,6 +130,10 @@ class DynamicStrengthModel:
     ) -> dict[str, float]:
         """Return normalized Poisson outcome probabilities."""
         lambda_a, lambda_b = self.predict_score_rates(team_a, team_b, neutral_site=neutral_site, context=context)
+        return self._outcome_probs_from_rates(lambda_a, lambda_b)
+
+    def _outcome_probs_from_rates(self, lambda_a: float, lambda_b: float) -> dict[str, float]:
+        """Return normalized Poisson outcome probabilities from precomputed rates."""
         goals = np.arange(0, self.max_goals + 1)
         p_a = _poisson_pmf(goals, lambda_a)
         p_b = _poisson_pmf(goals, lambda_b)
@@ -152,13 +159,8 @@ class DynamicStrengthModel:
                 neutral_site=neutral_site,
                 context=context,
             )
-            probs = self.predict_match_outcome_probs(
-                str(context["team_a"]),
-                str(context["team_b"]),
-                neutral_site=neutral_site,
-                context=context,
-            )
             diag = dict(self.last_prediction_diagnostics_)
+            probs = self._outcome_probs_from_rates(lambda_a, lambda_b)
             rows.append(
                 {
                     "fixture_id": context.get("fixture_id"),
@@ -196,15 +198,21 @@ class DynamicStrengthModel:
     def _xg_multiplier(self, ctx: dict[str, Any]) -> float:
         if not self.use_xg_when_available:
             return 0.0
-        coverage = min(_num(ctx, "team_a_event_source_coverage_score", 0.0), _num(ctx, "team_b_event_source_coverage_score", 0.0))
-        return float(np.clip(self.low_event_coverage_shrinkage + (1.0 - self.low_event_coverage_shrinkage) * coverage, 0.0, 1.0))
+        return float(np.clip(self._event_coverage_min(ctx), 0.0, 1.0))
+
+    def _event_coverage_min(self, ctx: dict[str, Any]) -> float:
+        return min(_num(ctx, "team_a_event_source_coverage_score", 0.0), _num(ctx, "team_b_event_source_coverage_score", 0.0))
 
     def _uncertainty_shrinkage(self, ctx: dict[str, Any]) -> float:
         uncertainty = max(_num(ctx, "team_a_uncertainty_score", 1.0), _num(ctx, "team_b_uncertainty_score", 1.0))
         return float(np.clip(1.0 - self.uncertainty_shrinkage_weight * uncertainty, 0.25, 1.0))
 
-    def _xg_used(self, ctx: dict[str, Any]) -> bool:
-        return bool(self.use_xg_when_available and self._xg_multiplier(ctx) > 0)
+    def _real_xg_used(self, ctx: dict[str, Any]) -> bool:
+        return bool(self.use_xg_when_available and self._event_coverage_min(ctx) > 0)
+
+    def _pseudo_xg_fallback_used(self, ctx: dict[str, Any]) -> bool:
+        has_chance_context = any(name in ctx for name in ("chance_creation_edge", "chance_prevention_edge"))
+        return bool(self.use_xg_when_available and has_chance_context and self._event_coverage_min(ctx) <= 0)
 
 
 def _has_dynamic_context(context: pd.Series | dict[str, Any] | None) -> bool:
