@@ -20,9 +20,11 @@ from wc26.evaluation.diagnostics import final_pipeline_diagnostic_summary
 from wc26.evaluation.model_comparison import build_model_comparison_table
 from wc26.models.baseline import BaselinePoissonModel
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
+from wc26.models.dynamic_strength import DynamicStrengthModel
 from wc26.reporting.plots import calibration_plot, champion_probability_bar_plot, stage_probability_plot
 from wc26.reporting.tables import champion_probability_table, metric_comparison_table, top_stage_probability_table
 from wc26.simulation.monte_carlo import simulate_tournament
+from wc26.simulation.dynamic_tournament import simulate_dynamic_tournament
 from wc26.simulation.posterior import (
     build_posterior_knockout_rate_model,
     ensure_fixture_ids,
@@ -95,6 +97,40 @@ def _feature_baseline_params(model_cfg: dict[str, Any]) -> dict[str, float]:
     """Extract optional FeatureAwareBaselineModel calibration parameters."""
     param_names = ("form_weight", "defense_weight", "rating_weight", "rank_weight", "max_log_adjustment")
     return {name: float(model_cfg[name]) for name in param_names if name in model_cfg}
+
+
+def _dynamic_strength_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Extract DynamicStrengthModel parameters from config."""
+    names = (
+        "home_advantage_log",
+        "attack_weight",
+        "defense_weight",
+        "chance_creation_weight",
+        "chance_prevention_weight",
+        "rating_weight",
+        "form_weight",
+        "xg_weight",
+        "uncertainty_shrinkage_weight",
+        "max_log_rate_adjustment",
+        "min_rate",
+        "max_rate",
+        "low_event_coverage_shrinkage",
+        "use_xg_when_available",
+        "use_dynamic_state_when_available",
+    )
+    params: dict[str, Any] = {}
+    for name in names:
+        if name not in model_cfg:
+            continue
+        if name.startswith("use_"):
+            params[name] = parse_bool(model_cfg[name])
+        else:
+            params[name] = float(model_cfg[name])
+    if "model_name" in model_cfg:
+        params["model_name"] = str(model_cfg["model_name"])
+    if "model_variant" in model_cfg:
+        params["model_variant"] = str(model_cfg["model_variant"])
+    return params
 
 
 def _tag_result(result: dict[str, pd.DataFrame], model_name: str, model_variant: str) -> dict[str, pd.DataFrame]:
@@ -226,6 +262,7 @@ def _simulate_candidate(
     *,
     n_sims: int,
     random_seed: int,
+    sim_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run tournament simulation for one fitted model candidate."""
     if candidate.get("posterior_draws") is not None:
@@ -242,6 +279,22 @@ def _simulate_candidate(
     model = candidate.get("model")
     if model is None:
         raise ValueError(f"Simulation candidate `{candidate['model_variant']}` has no fitted model")
+    sim_cfg = sim_cfg or {}
+    if (
+        parse_bool(sim_cfg.get("dynamic_in_tournament", False))
+        and parse_bool(sim_cfg.get("dynamic_match_engine", False))
+        and isinstance(model, DynamicStrengthModel)
+    ):
+        return simulate_dynamic_tournament(
+            fixtures,
+            n_sims=n_sims,
+            rng_seed=random_seed,
+            model=model,
+            model_variant=str(candidate["model_variant"]),
+            group_update_weight=float(sim_cfg.get("tournament_update_weight_group", 0.08)),
+            knockout_update_weight=float(sim_cfg.get("tournament_update_weight_knockout", 0.12)),
+            max_state_delta_per_match=float(sim_cfg.get("max_state_delta_per_match", 0.06)),
+        )
     sim_fixtures = _predict_fixture_rows(
         model,
         fixtures,
@@ -426,6 +479,30 @@ def main(argv: list[str] | None = None) -> None:
                 "posterior_draws": None,
             }
 
+        if _enabled(config, "dynamic_strength"):
+            model_cfg = _section(models_cfg, "dynamic_strength")
+            model_name, model_variant = _model_labels(model_cfg, "dynamic_strength_model")
+            dynamic_params = _dynamic_strength_params(model_cfg)
+            dynamic_params["model_name"] = model_name
+            dynamic_params["model_variant"] = model_variant
+            result = _run_backtest(
+                matches,
+                lambda: DynamicStrengthModel(**dynamic_params),
+                cutoffs,
+                model_name,
+                model_variant,
+            )
+            metrics_by_model[model_variant] = result["metrics"]
+            predictions_by_model[model_variant] = result["predictions"]
+            model = DynamicStrengthModel(**dynamic_params).fit(matches)
+            fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
+            simulation_candidates[model_variant] = {
+                "model_name": model_name,
+                "model_variant": model_variant,
+                "model": model,
+                "posterior_draws": None,
+            }
+
         if _enabled(config, "feature_baseline"):
             model_cfg = _section(models_cfg, "feature_baseline")
             model_name, model_variant = _model_labels(model_cfg, "feature_aware_baseline_v2")
@@ -511,6 +588,7 @@ def main(argv: list[str] | None = None) -> None:
                     fixtures,
                     n_sims=n_sims,
                     random_seed=random_seed,
+                    sim_cfg=sim_cfg,
                 )
             sim_result = sim_results_by_variant[selected_variant]
         else:
@@ -519,6 +597,7 @@ def main(argv: list[str] | None = None) -> None:
                 fixtures,
                 n_sims=n_sims,
                 random_seed=random_seed,
+                sim_cfg=sim_cfg,
             )
             sim_results_by_variant[selected_variant] = sim_result
 
@@ -542,6 +621,31 @@ def main(argv: list[str] | None = None) -> None:
         _write(sim_result["stage_rates"], stage_path, "final_stage_rates", args.config, params, overwrite)
         _write(sim_result["champion_rates"], champion_path, "final_champion_rates", args.config, params, overwrite)
         _write(diagnostics, diagnostics_path, "final_simulation_diagnostics", args.config, params, overwrite)
+        if selected_variant == "dynamic_v1":
+            _write(
+                sim_result["stage_rates"],
+                data_out / "final_dynamic_stage_rates.csv",
+                "final_dynamic_stage_rates",
+                args.config,
+                params,
+                overwrite,
+            )
+            _write(
+                sim_result["champion_rates"],
+                data_out / "final_dynamic_champion_rates.csv",
+                "final_dynamic_champion_rates",
+                args.config,
+                params,
+                overwrite,
+            )
+            _write(
+                diagnostics,
+                data_out / "dynamic_simulation_diagnostics.csv",
+                "dynamic_simulation_diagnostics",
+                args.config,
+                params,
+                overwrite,
+            )
 
         if save_per_model_outputs:
             stage_by_model: list[pd.DataFrame] = []

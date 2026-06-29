@@ -1,5 +1,7 @@
 """Tournament rules and simulation utilities."""
 
+from wc26.simulation.dynamic_match import simulate_dynamic_match
+from wc26.simulation.dynamic_tournament import TournamentDynamicState, simulate_dynamic_tournament
 from wc26.simulation.monte_carlo import simulate_group_stage, simulate_tournament
 from wc26.simulation.outputs import simulation_diagnostics, validate_champion_rates, validate_stage_rates
 from wc26.simulation.posterior import (
@@ -30,6 +32,9 @@ __all__ = [
     "advance_from_groups",
     "simulate_group_stage",
     "simulate_tournament",
+    "simulate_dynamic_match",
+    "simulate_dynamic_tournament",
+    "TournamentDynamicState",
     "simulation_diagnostics",
     "validate_champion_rates",
     "validate_stage_rates",

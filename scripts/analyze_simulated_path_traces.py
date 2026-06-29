@@ -77,6 +77,11 @@ def _display_path(path: str | Path) -> str:
         return raw.as_posix()
 
 
+def _console_safe(text: str) -> str:
+    encoding = sys.stdout.encoding or "utf-8"
+    return text.encode(encoding, errors="replace").decode(encoding)
+
+
 def _nonempty(series: pd.Series) -> pd.Series:
     return series.notna() & series.astype(str).str.strip().ne("")
 
@@ -1115,7 +1120,7 @@ def main(argv: list[str] | None = None) -> None:
         report_path = Path(args.report_output)
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(report, encoding="utf-8")
-        print(report)
+        print(_console_safe(report))
         print(f"wrote simulated path analysis report to {report_path.resolve()}")
 
     run_script("wc26.analyze_simulated_path_traces", _run)

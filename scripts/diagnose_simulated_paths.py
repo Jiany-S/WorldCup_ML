@@ -13,11 +13,20 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT))
 sys.path.append(str(ROOT / "src"))
 
-from scripts.run_final_pipeline import _feature_baseline_params, _model_labels, _predict_fixture_rows, _section
+from scripts.run_final_pipeline import (
+    _dynamic_strength_params,
+    _feature_baseline_params,
+    _model_labels,
+    _predict_fixture_rows,
+    _section,
+)
 from wc26.models.baseline import BaselinePoissonModel
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
+from wc26.models.dynamic_strength import DynamicStrengthModel
+from wc26.simulation.dynamic_tournament import simulate_dynamic_tournament
 from wc26.simulation.monte_carlo import simulate_tournament
 from wc26.utils.paths import data_dir
+from wc26.utils.parsing import parse_bool
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
 
 
@@ -80,6 +89,11 @@ def _display_path(path: str | Path) -> str:
         return raw.as_posix()
 
 
+def _console_safe(text: str) -> str:
+    encoding = sys.stdout.encoding or "utf-8"
+    return text.encode(encoding, errors="replace").decode(encoding)
+
+
 def _build_model_candidates(config: dict[str, Any], matches: pd.DataFrame) -> dict[str, dict[str, Any]]:
     models_cfg = _section(config, "models")
     candidates: dict[str, dict[str, Any]] = {}
@@ -99,12 +113,26 @@ def _build_model_candidates(config: dict[str, Any], matches: pd.DataFrame) -> di
             "model_variant": model_variant,
             "model": FeatureAwareBaselineModel(**_feature_baseline_params(feature_cfg)).fit(matches),
         }
+    dynamic_cfg = _section(models_cfg, "dynamic_strength")
+    if dynamic_cfg.get("enabled", False):
+        model_name, model_variant = _model_labels(dynamic_cfg, "dynamic_strength_model")
+        params = _dynamic_strength_params(dynamic_cfg)
+        params["model_name"] = model_name
+        params["model_variant"] = model_variant
+        candidates[model_variant] = {
+            "model_name": model_name,
+            "model_variant": model_variant,
+            "model": DynamicStrengthModel(**params).fit(matches),
+        }
     return candidates
 
 
 def _selected_variants(model_variant: str, candidates: dict[str, dict[str, Any]]) -> list[str]:
     if model_variant == "all":
-        return [variant for variant in ("baseline_v1", "baseline_v2") if variant in candidates]
+        preferred = ("baseline_v1", "baseline_v2", "dynamic_v1")
+        return [variant for variant in preferred if variant in candidates] + [
+            variant for variant in sorted(candidates) if variant not in preferred
+        ]
     if model_variant not in candidates:
         available = ", ".join(sorted(candidates)) or "none"
         raise ValueError(f"Requested model variant `{model_variant}` is not available. Available: {available}")
@@ -126,20 +154,38 @@ def run_trace_simulations(
     stage_frames: list[pd.DataFrame] = []
     for variant in _selected_variants(model_variant, candidates):
         candidate = candidates[variant]
-        sim_fixtures = _predict_fixture_rows(
-            candidate["model"],
-            fixtures,
-            str(candidate["model_name"]),
-            str(candidate["model_variant"]),
-        )
-        result = simulate_tournament(
-            sim_fixtures,
-            n_sims=n_sims,
-            rng_seed=random_seed,
-            model=candidate["model"],
-            collect_traces=True,
-            model_variant=variant,
-        )
+        sim_cfg = _section(config, "simulation")
+        if (
+            parse_bool(sim_cfg.get("dynamic_in_tournament", False))
+            and parse_bool(sim_cfg.get("dynamic_match_engine", False))
+            and isinstance(candidate["model"], DynamicStrengthModel)
+        ):
+            result = simulate_dynamic_tournament(
+                fixtures,
+                n_sims=n_sims,
+                rng_seed=random_seed,
+                model=candidate["model"],
+                collect_traces=True,
+                model_variant=variant,
+                group_update_weight=float(sim_cfg.get("tournament_update_weight_group", 0.08)),
+                knockout_update_weight=float(sim_cfg.get("tournament_update_weight_knockout", 0.12)),
+                max_state_delta_per_match=float(sim_cfg.get("max_state_delta_per_match", 0.06)),
+            )
+        else:
+            sim_fixtures = _predict_fixture_rows(
+                candidate["model"],
+                fixtures,
+                str(candidate["model_name"]),
+                str(candidate["model_variant"]),
+            )
+            result = simulate_tournament(
+                sim_fixtures,
+                n_sims=n_sims,
+                rng_seed=random_seed,
+                model=candidate["model"],
+                collect_traces=True,
+                model_variant=variant,
+            )
         traces = result["path_traces"]
         if traces is None or traces.empty:
             raise RuntimeError(f"No path traces were collected for `{variant}`")
@@ -376,7 +422,7 @@ def main(argv: list[str] | None = None) -> None:
         traces.to_csv(traces_path, index=False)
         opponents.to_csv(opponents_path, index=False)
         report_path.write_text(report, encoding="utf-8")
-        print(report)
+        print(_console_safe(report))
         print(f"wrote simulated path traces to {traces_path.resolve()}")
         print(f"wrote opponent frequencies to {opponents_path.resolve()}")
         print(f"wrote simulated path diagnostics to {report_path.resolve()}")

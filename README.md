@@ -199,6 +199,23 @@ Do not use template/example fixture rows for report predictions.
 
 Optional Bayesian variants remain disabled by default in smoke configs. `configs/final_pipeline_report.yaml` enables the dynamic Bayesian model with `require_bayesian: true`, so missing PyMC/ArviZ fails clearly with instructions to install `requirements-bayes.txt`. `configs/bayesian_dynamic_report.yaml` contains report-oriented settings that should be increased further if runtime allows.
 
+## Dynamic V1 Engine
+`dynamic_v1` is a fast deterministic model variant behind explicit configs. It keeps `baseline_v1` and `baseline_v2` behavior intact, uses internal ratings/results/form by default, and consumes local xG/event features only when available. Missing event data is handled as lower coverage and higher uncertainty, not as a runtime error.
+
+Run the smoke and medium dynamic workflows with:
+
+```bash
+python scripts/build_xg_features.py
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_dynamic_smoke.yaml
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_dynamic_fast.yaml
+python scripts/diagnose_dynamic_model.py --config configs/final_pipeline_report_dynamic_fast.yaml
+python scripts/diagnose_simulated_paths.py --config configs/final_pipeline_report_dynamic_fast.yaml --num-sims 50 --seed 42 --model-variant dynamic_v1
+python scripts/analyze_simulated_path_traces.py --config configs/final_pipeline_report_dynamic_fast.yaml --model-variant dynamic_v1 --generate-if-missing --num-sims 50 --seed 42
+python scripts/evaluate_dynamic_v1.py --config configs/final_pipeline_report_dynamic_fast.yaml
+```
+
+The dynamic tournament engine reuses the existing 2026 rules helpers. It updates team state only within each Monte Carlo simulation path and does not alter raw data, qualification logic, bracket rules, or baseline final-pipeline defaults.
+
 ## Script Usage
 - `python scripts/ingest_sample.py --config <path> --input <csv> --output <csv>`
 - `python scripts/ingest_international_results.py --input data/raw/international_results/results.csv --output data/interim/matches_canonical.csv --start-date 2016-01-01 --end-date 2026-06-10`

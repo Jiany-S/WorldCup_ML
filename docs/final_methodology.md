@@ -101,10 +101,13 @@ The final comparison supports:
 
 - `BaselinePoissonModel`: team attack/defense rate baseline.
 - `FeatureAwareBaselineModel`: baseline plus available feature adjustments.
+- `DynamicStrengthModel`: fast deterministic `dynamic_v1` model that combines internal ratings, recent results, optional xG/event indicators, uncertainty shrinkage, and tournament-local state updates.
 - `BayesianStaticPoissonModel`: optional static Bayesian attack/defense model.
 - `DynamicBayesianTeamModel`: optional monthly time-indexed attack/defense random-walk model.
 
 Bayesian dependencies remain optional for smoke mode and are installed with `requirements-bayes.txt`. Report mode enables the dynamic Bayesian model with `require_bayesian: true`, so missing PyMC/ArviZ is a hard error.
+
+`dynamic_v1` is an explicit model variant and does not replace `baseline_v2`. Its pre-tournament team state is built from leakage-safe historical results, internal ratings, and optional local event/xG features when those files or columns are present. Missing xG/event coverage falls back to goals, ratings, form, and high uncertainty rather than failing. Tournament simulation can opt into a dynamic match engine with `simulation.dynamic_in_tournament: true` and `simulation.dynamic_match_engine: true`; simulated xG, shots, goals, and dominance update only the current Monte Carlo path and never mutate the fitted global model state.
 
 ## Evaluation
 
@@ -129,6 +132,13 @@ Posterior-draw simulations use this contract:
 - `lambda_b`
 
 For generated knockout matchups, posterior simulations use pair-specific posterior means when available and team/global posterior-mean fallbacks otherwise. This is a pragmatic Sprint 5 integration choice, not a full posterior path model.
+
+Dynamic tournament simulations reuse the same official 2026 group advancement and knockout bracket helpers. The dynamic layer changes only the match engine and simulation-local team state between matches; it does not change qualification rules, third-place mapping, or bracket construction. Path diagnostics can be generated for `dynamic_v1` with:
+
+```bash
+python scripts/diagnose_simulated_paths.py --config configs/final_pipeline_report_dynamic_fast.yaml --num-sims 50 --seed 42 --model-variant dynamic_v1
+python scripts/analyze_simulated_path_traces.py --config configs/final_pipeline_report_dynamic_fast.yaml --model-variant dynamic_v1 --generate-if-missing --num-sims 50 --seed 42
+```
 
 ## Reporting Dependencies
 

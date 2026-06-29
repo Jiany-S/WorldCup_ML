@@ -139,3 +139,36 @@ def test_diagnose_simulated_paths_cli_writes_report_and_opponents(tmp_path: Path
     assert len(out) == 5 * 48 * 2
     assert out.groupby(["model_variant", "sim_id"])["champion"].sum().eq(1).all()
     assert {"baseline_v1", "baseline_v2"} == set(out["model_variant"])
+
+
+def test_dynamic_v1_path_tracing_uses_required_schema(tmp_path: Path) -> None:
+    config, fixtures, matches = _write_inputs(tmp_path)
+    config.write_text(
+        """
+models:
+  dynamic_strength:
+    enabled: true
+    model_name: dynamic_strength_model
+    model_variant: dynamic_v1
+simulation:
+  dynamic_in_tournament: true
+  dynamic_match_engine: true
+  tournament_update_weight_group: 0.08
+  tournament_update_weight_knockout: 0.12
+  max_state_delta_per_match: 0.06
+""".strip(),
+        encoding="utf-8",
+    )
+
+    traces, _ = diagnose_simulated_paths.run_trace_simulations(
+        config=diagnose_simulated_paths.load_yaml_config(config),
+        fixtures=pd.read_csv(fixtures),
+        matches=pd.read_csv(matches, parse_dates=["date"]),
+        model_variant="dynamic_v1",
+        n_sims=2,
+        random_seed=42,
+    )
+
+    assert list(traces.columns) == diagnose_simulated_paths.TRACE_COLUMNS
+    assert len(traces) == 2 * 48
+    assert traces.groupby("sim_id")["champion"].sum().eq(1).all()
