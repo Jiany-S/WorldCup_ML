@@ -2,6 +2,8 @@
 
 This repository provides a package-first foundation for a production-minded 2026 FIFA World Cup prediction project.
 
+For the current local data/artifact state, including large files that are intentionally not committed, see `docs/current_data_state.md`.
+
 Long-term direction:
 - dynamic Bayesian match model
 - Monte Carlo tournament simulation

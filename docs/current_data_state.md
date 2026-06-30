@@ -1,0 +1,241 @@
+# Current Data State
+
+Last updated: 2026-06-30
+
+This note records the current data collection and data digestion state for the repo. It is meant to help someone understand what exists locally, what is intentionally not committed, and how to recreate the current artifacts.
+
+## Git And Local Data Policy
+
+Large generated files are local-only. The repo intentionally ignores most of:
+
+- `data/interim/*`
+- `data/processed/*`
+
+Exceptions currently kept in git are lightweight reference artifacts such as:
+
+- `data/processed/fixture_prediction_input.csv`
+- `data/processed/fixture_prediction_input_sources.md`
+- `.gitkeep` files
+
+Do not commit full StatsBomb event data, large generated event CSVs, model cache files, or provider exports. The pipeline should be reproducible from scripts and local source files.
+
+## Core Match Data
+
+The main rated World Cup pipeline is match-result driven and does not require event data.
+
+Current match-data state:
+
+- Real international results ingestion works with cutoff `2026-06-10`.
+- OpenFootball World Cup context ingestion works.
+- Internal Elo/rating builder works.
+- Rated historical match features work.
+- Rated fixture features work.
+- Fast final pipeline config works:
+
+```powershell
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_rated_fast.yaml
+```
+
+Current fast report simulation uses:
+
+- `simulation.model_variant: baseline_v2`
+- no betting or odds data
+- no web scraping
+
+## Optional Event And xG Data
+
+The event/xG layer is optional. It is not required for the normal rated pipeline.
+
+The current local event source is StatsBomb Open Data stored outside the repo at a local path like:
+
+```text
+C:\Users\jijos\Desktop\open-data\data
+```
+
+This local source contains:
+
+- `events/`
+- `lineups/`
+- `matches/`
+- `three-sixty/`
+- `competitions.json`
+
+StatsBomb event files are not committed to this repo.
+
+## StatsBomb Event Ingestion State
+
+The canonical event file has been generated locally:
+
+```text
+data/interim/events_canonical.csv
+```
+
+Current row count:
+
+```text
+14,874,171 event rows
+```
+
+The ingestion script is chunked by source event file, memory-safe for the current full event export, progress-reporting, and resumable.
+
+Fresh ingest command:
+
+```powershell
+python scripts/ingest_statsbomb_open_data.py --input C:\Users\jijos\Desktop\open-data\data\events --output data\interim\events_canonical.csv --match-metadata data\interim\statsbomb_match_metadata.csv --no-strict
+```
+
+Resume command if a run stops mid-ingest:
+
+```powershell
+python scripts/ingest_statsbomb_open_data.py --input C:\Users\jijos\Desktop\open-data\data\events --output data\interim\events_canonical.csv --match-metadata data\interim\statsbomb_match_metadata.csv --no-strict --resume
+```
+
+Important: only use `--resume` when continuing the same output file. If metadata or code changes affect existing rows, run without `--resume` so the script starts clean.
+
+## StatsBomb Match Metadata
+
+StatsBomb event JSON files do not include match dates. Dates come from match metadata.
+
+The current local helper metadata file is:
+
+```text
+data/interim/statsbomb_match_metadata.csv
+```
+
+Build command:
+
+```powershell
+python scripts/build_statsbomb_match_metadata.py --matches-root C:\Users\jijos\Desktop\open-data\data\matches --events-root C:\Users\jijos\Desktop\open-data\data\events --output data\interim\statsbomb_match_metadata.csv --missing-output data\processed\statsbomb_missing_match_metadata_ids.txt
+```
+
+Required output columns:
+
+```text
+match_id,date,home_team,away_team,competition_id,season_id
+```
+
+Optional output columns when available:
+
+```text
+competition_name,season_name,match_status,match_week
+```
+
+It was built from the local StatsBomb `data/matches` tree. The local StatsBomb checkout currently has metadata for `3,961` of `4,235` event files. The remaining `274` event files do not have matching match metadata in the local checkout, so their event rows have missing dates.
+
+The missing match IDs are recorded locally in:
+
+```text
+data/processed/statsbomb_missing_match_metadata_ids.txt
+```
+
+Do not fake these dates. For rolling xG/form features, incorrect dates are worse than missing dates because they can leak events into the wrong historical window.
+
+## Event Validation State
+
+Validation command:
+
+```powershell
+python scripts/validate_event_data.py --events data\interim\events_canonical.csv --no-strict
+```
+
+Current validation status:
+
+- Required columns present.
+- Opponent mapping is fixed:
+  - `0 missing opponents`
+  - `0 matches with invalid opponent mapping`
+- Remaining blocking rows: `5`
+
+Remaining validation issues:
+
+- `962,185` rows have missing/invalid dates. These are from the `274` event files without match metadata.
+- A very small number of coordinate fields are invalid:
+  - `x`: `137`
+  - `y`: `244`
+  - `end_x`: `726`
+  - `end_y`: `776`
+
+These are handled downstream by dropping rows with missing dates or invalid coordinates before xG feature generation.
+
+## xG Feature Digestion State
+
+The xG build script has been patched to be memory-safe, faster, progress-reporting, and resumable.
+
+Fresh xG build command:
+
+```powershell
+python scripts\build_xg_features.py --events data\interim\events_canonical.csv --shots-output data\interim\shots_with_xg.csv --team-output data\processed\team_event_features.csv --window-matches 5 --end-date 2026-06-10
+```
+
+Resume command:
+
+```powershell
+python scripts\build_xg_features.py --events data\interim\events_canonical.csv --shots-output data\interim\shots_with_xg.csv --team-output data\processed\team_event_features.csv --window-matches 5 --end-date 2026-06-10 --resume
+```
+
+Current generated xG outputs:
+
+```text
+data/interim/shots_with_xg.csv
+data/processed/team_event_features.csv
+data/processed/team_event_features.csv.progress.json
+data/processed/team_event_features.csv.match_team_state.csv
+```
+
+Current xG build summary:
+
+- Input event rows read: `14,874,171`
+- Event rows used: `13,910,356`
+- Shot rows written: `101,221`
+- Team event feature rows written: `7,922`
+- Dropped rows with missing/invalid date: `962,185`
+- Dropped rows with invalid coordinates: `1,630`
+
+The xG formula is intentionally transparent and simple. It is a project-local covariate builder, not a calibrated production xG model.
+
+## Simulation And Diagnostics State
+
+Current simulation diagnostics include path tracing artifacts:
+
+```text
+reports/tables/simulated_path_diagnostics.md
+data/processed/simulated_path_traces.csv
+data/processed/simulated_path_opponent_frequencies.csv
+```
+
+Path tracing is diagnostic only. It should not change normal pipeline behavior, model weights, bracket rules, or qualification logic.
+
+Current forensic interpretation of surprising champion rates:
+
+- No confirmed champion-counting or bracket-mapping bug.
+- Argentina high rate is mostly explained by `baseline_v2` plus favorable path.
+- Morocco and Iran high rates appear under both `baseline_v1` and `baseline_v2`, so they are not only an Elo-adjustment artifact.
+- Path effects, model calibration, baseline goal rates, and 48-team best-third variance remain the main explanation before any model tuning.
+
+## Tests Recently Verified
+
+Full test suite:
+
+```powershell
+python -m pytest tests -q
+```
+
+Current result:
+
+```text
+228 passed
+```
+
+## Reproduction Order For A Fresh Local Machine
+
+1. Install package dependencies.
+2. Recreate or obtain local raw/open data outside git.
+3. Build canonical match and rating artifacts for the rated pipeline.
+4. Run the fast rated final pipeline if event data is not needed.
+5. Optional: build StatsBomb match metadata CSV locally with `scripts/build_statsbomb_match_metadata.py`.
+6. Optional: ingest StatsBomb events into `data/interim/events_canonical.csv`.
+7. Optional: validate event data with `--no-strict`.
+8. Optional: build chunked xG/team event features.
+9. Optional: merge event features into match/fixture inputs and run event-aware configs.
+
+The default reliable path remains the rated match pipeline. Event/xG features are additive and should remain optional until the missing-date coverage is resolved or accepted as a documented drop.

@@ -6,6 +6,7 @@ import pytest
 
 from scripts import (
     build_team_elo_ratings,
+    build_statsbomb_match_metadata,
     build_features,
     build_xg_features,
     evaluate_bayesian_dynamic,
@@ -114,10 +115,24 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
             "matches.csv",
         ]
     )
+    statsbomb_metadata_args = build_statsbomb_match_metadata.build_parser().parse_args(
+        [
+            "--matches-root",
+            "matches_dir",
+            "--events-root",
+            "events_dir",
+            "--output",
+            "statsbomb_match_metadata.csv",
+            "--missing-output",
+            "missing_ids.txt",
+        ]
+    )
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
     assert merge_args.fixture_as_of_date == "2026-06-10"
+    assert statsbomb_metadata_args.matches_root == "matches_dir"
+    assert statsbomb_metadata_args.missing_output == "missing_ids.txt"
     assert statsbomb_args.input == "events_dir"
     assert statsbomb_args.home_team == "A"
     assert statsbomb_args.away_team == "B"
