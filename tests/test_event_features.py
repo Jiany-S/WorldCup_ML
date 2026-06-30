@@ -5,7 +5,7 @@ import pytest
 
 from scripts.merge_event_features import merge_event_features
 from wc26.features.xg import build_shots_with_xg, build_team_event_features, distance_to_goal, shot_angle
-from wc26.ingestion.events import validate_events_frame
+from wc26.ingestion.events import looks_like_template, validate_events_frame
 
 
 def _events() -> pd.DataFrame:
@@ -120,6 +120,21 @@ def test_event_schema_validation_rejects_missing_or_self_opponents() -> None:
     same.loc[0, "opponent"] = "A"
     with pytest.raises(ValueError, match="Event data validation failed"):
         validate_events_frame(same, strict=True)
+
+
+def test_looks_like_template_large_frame_uses_bounded_scan_without_stack(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail_stack(self: pd.DataFrame, *args: object, **kwargs: object) -> pd.Series:
+        raise AssertionError("looks_like_template must not stack a large dataframe")
+
+    monkeypatch.setattr(pd.DataFrame, "stack", fail_stack)
+    large = pd.DataFrame({f"col_{idx}": ["regular event"] * 3000 for idx in range(10)})
+
+    assert looks_like_template(large) is False
+
+    with_marker = large.copy()
+    with_marker.loc[10, "col_3"] = "template row"
+
+    assert looks_like_template(with_marker) is True
 
 
 def test_xg_distance_angle_and_probability_range() -> None:

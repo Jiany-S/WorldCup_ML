@@ -108,6 +108,62 @@ def test_statsbomb_directory_conversion_uses_match_metadata(tmp_path: Path) -> N
     assert set(out["date"]) == {"2025-01-01", "2025-02-01"}
 
 
+def test_statsbomb_directory_conversion_can_resume_from_progress(tmp_path: Path) -> None:
+    events_dir = tmp_path / "events"
+    events_dir.mkdir()
+    first = events_dir / "1001.json"
+    second = events_dir / "1002.json"
+    first.write_text(
+        json.dumps([_shot_event("e1", "Alpha", x=108, y=40), _shot_event("e2", "Beta", x=100, y=35)]),
+        encoding="utf-8",
+    )
+    second.write_text(
+        json.dumps([_shot_event("e3", "Gamma", x=105, y=42), _shot_event("e4", "Delta", x=101, y=30)]),
+        encoding="utf-8",
+    )
+    metadata = tmp_path / "statsbomb_matches.csv"
+    pd.DataFrame(
+        [
+            {"match_id": "1001", "date": "2025-01-01", "home_team": "Alpha", "away_team": "Beta"},
+            {"match_id": "1002", "date": "2025-02-01", "home_team": "Gamma", "away_team": "Delta"},
+        ]
+    ).to_csv(metadata, index=False)
+    output = tmp_path / "events.csv"
+    pd.DataFrame(
+        [
+            ingest_statsbomb_open_data._canonical_row(
+                _shot_event("e1", "Alpha", x=108, y=40),
+                match_id="1001",
+                match_date="2025-01-01",
+                home_team="Alpha",
+                away_team="Beta",
+            ),
+            ingest_statsbomb_open_data._canonical_row(
+                _shot_event("e2", "Beta", x=100, y=35),
+                match_id="1001",
+                match_date="2025-01-01",
+                home_team="Alpha",
+                away_team="Beta",
+            ),
+        ],
+        columns=ingest_statsbomb_open_data.CANONICAL_EVENT_COLUMNS,
+    ).to_csv(output, index=False)
+    ingest_statsbomb_open_data._write_progress(
+        output,
+        completed_files={str(first.resolve())},
+        rows=2,
+    )
+
+    ingest_statsbomb_open_data.main(
+        ["--input", str(events_dir), "--output", str(output), "--match-metadata", str(metadata), "--resume"]
+    )
+
+    out = pd.read_csv(output)
+    assert len(out) == 4
+    assert set(out["match_id"].astype(str)) == {"1001", "1002"}
+    assert out["provider_event_id"].tolist().count("e1") == 1
+
+
 def test_xg_against_uses_true_opponent_after_statsbomb_conversion(tmp_path: Path) -> None:
     events_dir = tmp_path / "events"
     events_dir.mkdir()

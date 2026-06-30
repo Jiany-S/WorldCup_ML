@@ -8,7 +8,6 @@ from typing import Iterable
 import pandas as pd
 
 from wc26.features.player_data import COVERAGE_COLUMNS
-from wc26.utils.parsing import parse_bool
 
 
 EVENT_REQUIRED_COLUMNS = (
@@ -41,6 +40,7 @@ EVENT_OPTIONAL_COLUMNS = (
     "provider_event_id",
 )
 TEMPLATE_MARKERS = ("example", "template", "placeholder")
+TEMPLATE_SCAN_MAX_CELLS = 20_000
 
 
 def looks_like_template(df: pd.DataFrame, path: str | Path | None = None) -> bool:
@@ -51,8 +51,27 @@ def looks_like_template(df: pd.DataFrame, path: str | Path | None = None) -> boo
             return True
     if df.empty:
         return False
-    text = df.astype(str).stack().str.lower()
-    return text.str.contains("|".join(TEMPLATE_MARKERS), regex=True).any()
+    sample = _template_scan_sample(df)
+    marker_pattern = "|".join(TEMPLATE_MARKERS)
+    for column in sample.columns:
+        values = sample[column].dropna()
+        if values.empty:
+            continue
+        text = values.astype("string").str.lower()
+        if text.str.contains(marker_pattern, regex=True).any():
+            return True
+    return False
+
+
+def _template_scan_sample(df: pd.DataFrame, max_cells: int = TEMPLATE_SCAN_MAX_CELLS) -> pd.DataFrame:
+    """Return a bounded row sample for template detection without stacking a full frame."""
+    if df.empty or len(df.columns) == 0:
+        return df.head(0)
+    total_cells = len(df) * len(df.columns)
+    if total_cells <= max_cells:
+        return df
+    max_rows = max(1, max_cells // len(df.columns))
+    return df.head(max_rows)
 
 
 def _coverage_row(
@@ -113,12 +132,9 @@ def _numeric_range_report(events: pd.DataFrame, column: str, low: float, high: f
 
 
 def _boolean_report(events: pd.DataFrame, column: str) -> dict[str, object]:
-    invalid = 0
-    for value in events[column]:
-        try:
-            parse_bool(value)
-        except ValueError:
-            invalid += 1
+    normalized = events[column].astype("string").str.strip().str.lower()
+    valid_values = {"1", "true", "t", "yes", "y", "0", "false", "f", "no", "n"}
+    invalid = int((normalized.isna() | ~normalized.isin(valid_values)).sum())
     return _coverage_row(
         entity_type="event_boolean",
         entity_name=column,
@@ -134,8 +150,10 @@ def _boolean_report(events: pd.DataFrame, column: str) -> dict[str, object]:
 
 def _opponent_report(events: pd.DataFrame) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
-    missing_opponent = int(events["opponent"].isna().sum() + events["opponent"].astype(str).str.strip().eq("").sum())
-    same_team_opponent = int((events["team"].astype(str) == events["opponent"].astype(str)).sum())
+    opponent_text = events["opponent"].astype("string").str.strip()
+    team_text = events["team"].astype("string")
+    missing_opponent = int((events["opponent"].isna() | opponent_text.eq("")).sum())
+    same_team_opponent = int(team_text.eq(opponent_text).sum())
     rows.append(
         _coverage_row(
             entity_type="event_opponent_mapping",
@@ -149,6 +167,21 @@ def _opponent_report(events: pd.DataFrame) -> list[dict[str, object]]:
             notes=f"{missing_opponent} missing opponents; {same_team_opponent} rows where opponent equals team",
         )
     )
+    if missing_opponent or same_team_opponent:
+        rows.append(
+            _coverage_row(
+                entity_type="event_match_team_mapping",
+                entity_name="two_team_matches",
+                source="local_csv",
+                expected_fields=["each match has two teams when complete", "opponent is the other team"],
+                present_fields=[],
+                missing_fields=["opponent"] if missing_opponent else ["opponent differs from team"],
+                coverage_score=0.0,
+                blocking_for_report=True,
+                notes="skipped opponent mapping detail because opponent values are missing or self-referential",
+            )
+        )
+        return rows
 
     bad_matches: list[str] = []
     partial_matches: list[str] = []
@@ -157,13 +190,8 @@ def _opponent_report(events: pd.DataFrame) -> list[dict[str, object]]:
         opponents = set(group["opponent"].dropna().astype(str))
         if len(teams) == 2:
             expected_opponents = {team: next(iter(teams - {team})) for team in teams}
-            invalid = group[
-                group.apply(
-                    lambda row: str(row["opponent"]) != expected_opponents.get(str(row["team"]), str(row["opponent"])),
-                    axis=1,
-                )
-            ]
-            if not invalid.empty:
+            expected = group["team"].astype(str).map(expected_opponents)
+            if group["opponent"].astype(str).ne(expected).any():
                 bad_matches.append(str(match_id))
         else:
             partial_matches.append(str(match_id))
@@ -196,9 +224,8 @@ def validate_events_frame(events: pd.DataFrame, *, path: str | Path | None = Non
             raise ValueError(f"Missing required event columns: {sorted(missing)}")
         return report
 
-    working = events.copy()
-    working["date"] = pd.to_datetime(working["date"], errors="coerce")
-    invalid_dates = int(working["date"].isna().sum())
+    parsed_dates = pd.to_datetime(events["date"], errors="coerce")
+    invalid_dates = int(parsed_dates.isna().sum())
     rows.append(
         _coverage_row(
             entity_type="event_dates",
@@ -219,23 +246,23 @@ def validate_events_frame(events: pd.DataFrame, *, path: str | Path | None = Non
         ("end_y", 0.0, 80.0),
         ("timestamp_seconds", 0.0, float("inf")),
     ):
-        rows.append(_numeric_range_report(working, col, low, high))
-    rows.append(_boolean_report(working, "is_shot"))
-    rows.append(_boolean_report(working, "is_goal"))
-    rows.extend(_opponent_report(working))
+        rows.append(_numeric_range_report(events, col, low, high))
+    rows.append(_boolean_report(events, "is_shot"))
+    rows.append(_boolean_report(events, "is_goal"))
+    rows.extend(_opponent_report(events))
 
-    match_team = working.dropna(subset=["match_id", "team"]).drop_duplicates(["match_id", "team"])
+    match_team = events[["match_id", "team"]].dropna(subset=["match_id", "team"]).drop_duplicates(["match_id", "team"])
     rows.append(
         _coverage_row(
             entity_type="event_match_coverage",
             entity_name="matches",
             source="local_csv",
             expected_fields=["match_id"],
-            present_fields=sorted(working["match_id"].dropna().astype(str).unique()),
+            present_fields=sorted(events["match_id"].dropna().astype(str).unique()),
             missing_fields=[],
             coverage_score=1.0,
             blocking_for_report=False,
-            notes=f"{working['match_id'].nunique()} matches with event rows",
+            notes=f"{events['match_id'].nunique()} matches with event rows",
         )
     )
     rows.append(
@@ -244,7 +271,7 @@ def validate_events_frame(events: pd.DataFrame, *, path: str | Path | None = Non
             entity_name="teams",
             source="local_csv",
             expected_fields=["team"],
-            present_fields=sorted(working["team"].dropna().astype(str).unique()),
+            present_fields=sorted(events["team"].dropna().astype(str).unique()),
             missing_fields=[],
             coverage_score=1.0,
             blocking_for_report=False,
