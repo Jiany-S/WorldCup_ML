@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
+from scripts import build_xg_features
 from scripts.merge_event_features import merge_event_features
 from wc26.features.xg import build_shots_with_xg, build_team_event_features, distance_to_goal, shot_angle
 from wc26.ingestion.events import looks_like_template, validate_events_frame
@@ -184,3 +187,92 @@ def test_event_feature_merge_creates_expected_match_and_fixture_columns() -> Non
     }
     assert expected.issubset(historical.columns)
     assert expected.issubset(fixture.columns)
+
+
+def test_build_xg_features_cli_streams_drops_invalid_rows_and_writes_outputs(tmp_path: Path) -> None:
+    events = _events()
+    missing_date = events.iloc[[0]].copy()
+    missing_date["match_id"] = "missing_date"
+    missing_date["date"] = pd.NA
+    bad_coord = events.iloc[[0]].copy()
+    bad_coord["match_id"] = "bad_coord"
+    bad_coord["x"] = 130
+    input_path = tmp_path / "events.csv"
+    shots_output = tmp_path / "shots.csv"
+    team_output = tmp_path / "team_events.csv"
+    pd.concat([events, missing_date, bad_coord], ignore_index=True).to_csv(input_path, index=False)
+
+    build_xg_features.main(
+        [
+            "--events",
+            str(input_path),
+            "--shots-output",
+            str(shots_output),
+            "--team-output",
+            str(team_output),
+            "--chunksize",
+            "2",
+            "--end-date",
+            "2026-06-10",
+        ]
+    )
+
+    shots = pd.read_csv(shots_output)
+    team_features = pd.read_csv(team_output)
+    progress = pd.read_json(build_xg_features._progress_path_for(team_output), typ="series")
+
+    assert list(shots.columns) == build_xg_features.SHOT_OUTPUT_COLUMNS
+    assert list(team_features.columns) == build_xg_features.TEAM_EVENT_FEATURE_COLUMNS
+    assert set(shots["match_id"].astype(str)) == {"m1"}
+    assert "missing_date" not in set(team_features["match_id"]) if "match_id" in team_features.columns else True
+    assert int(progress["dropped_missing_date_rows"]) == 1
+    assert int(progress["dropped_invalid_coordinate_rows"]) == 1
+
+
+def test_build_xg_features_cli_can_resume_from_chunk_state(tmp_path: Path) -> None:
+    events = _events().iloc[:3].copy()
+    events["provider_event_id"] = ["e1", "e2", "e3"]
+    input_path = tmp_path / "events.csv"
+    shots_output = tmp_path / "shots.csv"
+    team_output = tmp_path / "team_events.csv"
+    events.to_csv(input_path, index=False)
+
+    first_chunk, dropped = build_xg_features._prepare_chunk(events.iloc[:2].copy(), "2026-06-10")
+    shots = build_xg_features._shot_xg_vectorized(first_chunk.loc[first_chunk["is_shot"]].copy())
+    shots.to_csv(shots_output, index=False)
+    state = build_xg_features._chunk_match_team_state(first_chunk, shots)
+    state.to_csv(build_xg_features._state_path_for(team_output), index=False)
+    build_xg_features._write_progress(
+        team_output,
+        {
+            "completed_chunks": 1,
+            "event_rows_read": 2,
+            "event_rows_used": len(first_chunk),
+            "dropped_missing_date_rows": dropped["dropped_missing_date_rows"],
+            "dropped_invalid_coordinate_rows": dropped["dropped_invalid_coordinate_rows"],
+            "shot_rows": len(shots),
+        },
+    )
+
+    build_xg_features.main(
+        [
+            "--events",
+            str(input_path),
+            "--shots-output",
+            str(shots_output),
+            "--team-output",
+            str(team_output),
+            "--chunksize",
+            "2",
+            "--end-date",
+            "2026-06-10",
+            "--resume",
+        ]
+    )
+
+    resumed_shots = pd.read_csv(shots_output)
+    team_features = pd.read_csv(team_output)
+
+    assert len(resumed_shots) == 2
+    assert resumed_shots["provider_event_id"].tolist().count("e1") == 1
+    assert not team_features.empty
