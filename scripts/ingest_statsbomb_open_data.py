@@ -9,9 +9,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import pandas as pd
 
@@ -49,6 +50,9 @@ CANONICAL_EVENT_COLUMNS = [
     "provider_event_id",
 ]
 
+PROGRESS_FILE_INTERVAL = 25
+PROGRESS_TIME_INTERVAL_SECONDS = 30.0
+
 
 def _json_files(path: Path) -> list[Path]:
     if path.is_dir():
@@ -83,6 +87,25 @@ def _write_progress(path: str | Path, *, completed_files: set[str], rows: int) -
         f.write("\n")
 
 
+def _print_progress(
+    *,
+    completed_files: int,
+    total_files: int,
+    total_rows: int,
+    started_at: float,
+) -> None:
+    if total_files == 0:
+        return
+    elapsed = max(time.monotonic() - started_at, 0.001)
+    files_per_minute = completed_files / elapsed * 60
+    percent = completed_files / total_files * 100
+    print(
+        f"progress: {completed_files}/{total_files} files ({percent:.1f}%), "
+        f"{total_rows:,} rows, {files_per_minute:.1f} files/min",
+        flush=True,
+    )
+
+
 def _timestamp_seconds(value: object) -> float:
     if value is None:
         return 0.0
@@ -98,6 +121,13 @@ def _team_name(event: dict[str, Any], key: str) -> str | None:
     if isinstance(value, dict):
         return value.get("name")
     return None
+
+
+def _opponents_from_events(events: list[dict[str, Any]]) -> dict[str, str]:
+    teams = sorted({team for event in events if (team := _team_name(event, "team"))})
+    if len(teams) != 2:
+        return {}
+    return {teams[0]: teams[1], teams[1]: teams[0]}
 
 
 def _metadata_map(path: str | None) -> dict[str, dict[str, object]]:
@@ -118,14 +148,22 @@ def _metadata_map(path: str | None) -> dict[str, dict[str, object]]:
     }
 
 
-def _opponent_for(team: str | None, home_team: str | None, away_team: str | None) -> object:
-    if team is None or home_team is None or away_team is None:
+def _opponent_for(
+    team: str | None,
+    home_team: str | None,
+    away_team: str | None,
+    opponent_by_team: Mapping[str, str] | None = None,
+) -> object:
+    if team is None:
         return pd.NA
     team_text = str(team)
-    if team_text == str(home_team):
-        return str(away_team)
-    if team_text == str(away_team):
-        return str(home_team)
+    if opponent_by_team and team_text in opponent_by_team:
+        return opponent_by_team[team_text]
+    if home_team is not None and away_team is not None:
+        if team_text == str(home_team):
+            return str(away_team)
+        if team_text == str(away_team):
+            return str(home_team)
     return pd.NA
 
 
@@ -136,13 +174,14 @@ def _canonical_row(
     match_date: str | None,
     home_team: str | None,
     away_team: str | None,
+    opponent_by_team: Mapping[str, str] | None = None,
 ) -> dict[str, object]:
     location = event.get("location") or [0.0, 0.0]
     end_location = event.get("pass", {}).get("end_location") or event.get("carry", {}).get("end_location") or location
     shot = event.get("shot") if isinstance(event.get("shot"), dict) else {}
     event_type = event.get("type", {}).get("name") if isinstance(event.get("type"), dict) else event.get("type")
     team = _team_name(event, "team")
-    opponent = _opponent_for(team, home_team, away_team)
+    opponent = _opponent_for(team, home_team, away_team, opponent_by_team)
     is_shot = str(event_type).lower() == "shot"
     outcome = None
     if shot:
@@ -265,6 +304,18 @@ def main(argv: list[str] | None = None) -> None:
             completed_files = set()
             total_rows = 0
             write_header = True
+        total_files = len(source_files)
+        started_at = time.monotonic()
+        last_progress_at = started_at
+        last_progress_count = len(completed_files)
+        if args.resume and completed_files:
+            print(
+                f"resuming StatsBomb event ingest: {len(completed_files)}/{total_files} files already complete, "
+                f"{total_rows:,} rows already written",
+                flush=True,
+            )
+        else:
+            print(f"starting StatsBomb event ingest: {total_files} files", flush=True)
         for file_path in source_files:
             file_key = str(file_path.resolve())
             if file_key in completed_files:
@@ -272,6 +323,7 @@ def main(argv: list[str] | None = None) -> None:
             with file_path.open("r", encoding="utf-8") as f:
                 payload = json.load(f)
             events = payload if isinstance(payload, list) else payload.get("events", [])
+            opponent_by_team = _opponents_from_events(events)
             match_id = str(args.match_id or file_path.stem)
             match_meta = metadata.get(match_id, {})
             match_date = args.match_date or match_meta.get("date")
@@ -286,6 +338,7 @@ def main(argv: list[str] | None = None) -> None:
                         match_date=match_date,
                         home_team=home_team,
                         away_team=away_team,
+                        opponent_by_team=opponent_by_team,
                     )
                 )
             total_rows += _append_rows(
@@ -297,6 +350,21 @@ def main(argv: list[str] | None = None) -> None:
             write_header = False
             completed_files.add(file_key)
             _write_progress(output_path, completed_files=completed_files, rows=total_rows)
+            completed_count = len(completed_files)
+            now = time.monotonic()
+            if (
+                completed_count == total_files
+                or completed_count - last_progress_count >= PROGRESS_FILE_INTERVAL
+                or now - last_progress_at >= PROGRESS_TIME_INTERVAL_SECONDS
+            ):
+                _print_progress(
+                    completed_files=completed_count,
+                    total_files=total_files,
+                    total_rows=total_rows,
+                    started_at=started_at,
+                )
+                last_progress_at = now
+                last_progress_count = completed_count
         _write_metadata(
             output=output_path,
             rows=total_rows,

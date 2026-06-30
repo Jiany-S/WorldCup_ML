@@ -29,7 +29,15 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
 
     def _run() -> None:
-        events = load_csv_frame(args.events)
+        events = load_csv_frame(
+            args.events,
+            dtype={
+                "match_id": str,
+                "date": str,
+                "team": str,
+                "opponent": str,
+            },
+        )
         report = validate_events_frame(events, path=args.events, strict=not args.no_strict)
         write_csv_artifact(
             report,

@@ -108,6 +108,41 @@ def test_statsbomb_directory_conversion_uses_match_metadata(tmp_path: Path) -> N
     assert set(out["date"]) == {"2025-01-01", "2025-02-01"}
 
 
+def test_statsbomb_directory_conversion_falls_back_to_event_teams_for_renamed_metadata(tmp_path: Path) -> None:
+    events_dir = tmp_path / "events"
+    events_dir.mkdir()
+    (events_dir / "1001.json").write_text(
+        json.dumps(
+            [
+                _shot_event("e1", "OL Reign", x=108, y=40),
+                _shot_event("e2", "Portland Thorns", x=100, y=35),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    metadata = tmp_path / "statsbomb_matches.csv"
+    pd.DataFrame(
+        [
+            {
+                "match_id": "1001",
+                "date": "2025-01-01",
+                "home_team": "Seattle Reign",
+                "away_team": "Portland Thorns",
+            },
+        ]
+    ).to_csv(metadata, index=False)
+    output = tmp_path / "events.csv"
+
+    ingest_statsbomb_open_data.main(
+        ["--input", str(events_dir), "--output", str(output), "--match-metadata", str(metadata)]
+    )
+
+    out = pd.read_csv(output)
+    assert out.loc[out["team"].eq("OL Reign"), "opponent"].iloc[0] == "Portland Thorns"
+    assert out.loc[out["team"].eq("Portland Thorns"), "opponent"].iloc[0] == "OL Reign"
+    assert out["opponent"].notna().all()
+
+
 def test_statsbomb_directory_conversion_can_resume_from_progress(tmp_path: Path) -> None:
     events_dir = tmp_path / "events"
     events_dir.mkdir()
