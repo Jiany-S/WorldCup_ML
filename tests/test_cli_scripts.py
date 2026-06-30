@@ -14,6 +14,7 @@ from scripts import (
     fit_bayesian_dynamic,
     fit_bayesian_static,
     ingest_sample,
+    ingest_sportmonks,
     ingest_statsbomb_open_data,
     merge_event_features,
     merge_team_ratings,
@@ -25,6 +26,7 @@ from scripts import (
     simulate_bayesian_static,
     validate_final_inputs,
     validate_event_data,
+    validate_sportmonks_data,
 )
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config
 
@@ -127,12 +129,21 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
             "missing_ids.txt",
         ]
     )
+    sportmonks_args = ingest_sportmonks.build_parser().parse_args(
+        ["--config", "sportmonks.yaml", "--mode", "trial", "--season-id", "2025", "--dry-run"]
+    )
+    validate_sportmonks_args = validate_sportmonks_data.build_parser().parse_args(
+        ["--input-dir", "interim", "--coverage-output", "sportmonks_coverage.csv"]
+    )
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
     assert merge_args.fixture_as_of_date == "2026-06-10"
     assert statsbomb_metadata_args.matches_root == "matches_dir"
     assert statsbomb_metadata_args.missing_output == "missing_ids.txt"
+    assert sportmonks_args.config == "sportmonks.yaml"
+    assert sportmonks_args.dry_run is True
+    assert validate_sportmonks_args.coverage_output == "sportmonks_coverage.csv"
     assert statsbomb_args.input == "events_dir"
     assert statsbomb_args.home_team == "A"
     assert statsbomb_args.away_team == "B"

@@ -58,6 +58,8 @@ data/processed/*
 !data/processed/.gitkeep
 !data/processed/fixture_prediction_input.csv
 !data/processed/fixture_prediction_input_sources.md
+data/raw/sportmonks/*
+!data/raw/sportmonks/.gitkeep
 
 # Translations
 *.mo

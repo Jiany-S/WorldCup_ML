@@ -177,7 +177,7 @@ python scripts/build_player_feature_aggregates.py --squads data/raw/squads/world
 python scripts/merge_player_features.py --matches data/processed/match_features.csv --player-aggregates data/processed/player_feature_aggregates.csv --output data/processed/match_features_player_enriched.csv
 ```
 
-See `docs/open_data_ingestion_plan.md` and `docs/api_setup.md` for source limits, token rules, and coverage reporting.
+See `docs/open_data_ingestion_plan.md`, `docs/api_setup.md`, and `docs/sportmonks_provider.md` for source limits, token rules, provider-specific ingestion, and coverage reporting.
 
 Core outputs:
 
