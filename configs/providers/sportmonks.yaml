@@ -1,6 +1,6 @@
 base_url: "https://api.sportmonks.com/v3/football"
 api_token_env: SPORTMONKS_API_TOKEN
-raw_output_dir: data/raw/sportmonks
+raw_output_dir: null
 interim_output_dir: data/interim
 processed_output_dir: data/processed
 mode: trial

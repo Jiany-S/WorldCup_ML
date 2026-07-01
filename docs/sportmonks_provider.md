@@ -10,6 +10,8 @@ Set the API token locally. Do not commit `.env` or tokens.
 $env:SPORTMONKS_API_TOKEN="your-token"
 ```
 
+The ingest CLI also reads `SPORTMONKS_API_TOKEN` from the repo-local `.env` file when the shell variable is not already set. A shell environment variable takes precedence over `.env`.
+
 The CLI defaults to `SPORTMONKS_API_TOKEN` and also supports:
 
 ```powershell
@@ -25,6 +27,8 @@ Use dry-run first. It prints planned redacted endpoints and makes no API calls.
 ```powershell
 python scripts/ingest_sportmonks.py --config configs/providers/sportmonks.yaml --dry-run
 ```
+
+Dry-run does not require `SPORTMONKS_API_TOKEN`.
 
 ## Trial Or Accessible Data
 
@@ -48,6 +52,8 @@ python scripts/ingest_sportmonks.py --config configs/providers/sportmonks.yaml -
 python scripts/ingest_sportmonks.py --config configs/providers/sportmonks.yaml --fixture-ids 123,456
 ```
 
+Real ingestion refuses a broad unscoped `/fixtures` call. Provide at least one scoped selector such as `--fixture-ids`, `--season-id`, `--date-from/--date-to`, or `--team-ids`.
+
 ## Raw, Interim, And Processed Outputs
 
 Normalized provider outputs are written to `data/interim`:
@@ -67,13 +73,15 @@ API usage is logged locally to:
 
 - `data/processed/sportmonks_api_usage_log.csv`
 
-Raw JSON responses are only persisted when `--raw-output-dir` is provided:
+Raw JSON is off by default for safety. `configs/providers/sportmonks.yaml` keeps `raw_output_dir: null`; raw JSON responses are only persisted when `--raw-output-dir` is provided:
 
 ```powershell
 python scripts/ingest_sportmonks.py --config configs/providers/sportmonks.yaml --season-id 12345 --raw-output-dir data/raw/sportmonks
 ```
 
 Use `--no-raw` to force no raw persistence.
+
+Raw payloads are defensively scrubbed for token-like fields before local persistence. The token is still sent to the Sportmonks API request as required, but it is not printed, logged, or written to artifact metadata.
 
 ## Validation
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,28 @@ from wc26.utils.script_runner import run_script
 def _load_config(path: str | Path) -> dict[str, Any]:
     with Path(path).open("r", encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
+
+
+def _load_env_key_from_dotenv(env_key: str, dotenv_path: str | Path = ROOT / ".env") -> bool:
+    """Load one environment key from a local .env file if it is not already set."""
+    if os.getenv(env_key):
+        return False
+    path = Path(dotenv_path)
+    if not path.exists():
+        return False
+    with path.open("r", encoding="utf-8") as f:
+        for line in f:
+            text = line.strip()
+            if not text or text.startswith("#") or "=" not in text:
+                continue
+            key, value = text.split("=", 1)
+            if key.strip() != env_key:
+                continue
+            value = value.strip().strip('"').strip("'")
+            if value:
+                os.environ[env_key] = value
+                return True
+    return False
 
 
 def _csv_arg(values: list[str] | None) -> list[str]:
@@ -68,6 +91,10 @@ def _planned_requests(args: argparse.Namespace, config: dict[str, Any]) -> list[
     return requests
 
 
+def _is_unscoped_broad_request(planned: list[tuple[str, dict[str, Any], str]]) -> bool:
+    return len(planned) == 1 and planned[0][0] == "fixtures"
+
+
 def _output_paths(interim_dir: str | Path, processed_dir: str | Path, prefix: str) -> dict[str, Path]:
     interim = Path(interim_dir)
     processed = Path(processed_dir)
@@ -94,6 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--date-to", default=None)
     parser.add_argument("--fixture-ids", action="append", default=None)
     parser.add_argument("--team-ids", action="append", default=None)
+    parser.add_argument("--no-includes", action="store_true", help="Request base endpoints without configured includes.")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--raw-output-dir", default=None)
     parser.add_argument("--no-raw", action="store_true")
@@ -109,8 +137,9 @@ def main(argv: list[str] | None = None) -> None:
         config = _load_config(args.config)
         base_url = str(config.get("base_url") or DEFAULT_BASE_URL)
         token_env = args.api_token_env or str(config.get("api_token_env") or "SPORTMONKS_API_TOKEN")
+        _load_env_key_from_dotenv(token_env)
         mode = args.mode or str(config.get("mode") or "trial")
-        includes = _includes(config)
+        includes = [] if args.no_includes else _includes(config)
         planned = _planned_requests(args, config)
         raw_dir = None if args.no_raw else args.raw_output_dir
         client = SportmonksClient(
@@ -122,16 +151,18 @@ def main(argv: list[str] | None = None) -> None:
 
         print(f"Sportmonks mode: {mode}")
         print(f"planned requests: {len(planned)}")
+        endpoint_label = "dry-run endpoint" if args.dry_run else "planned endpoint"
         for endpoint, params, entity in planned:
-            print(f"dry-run endpoint: entity={entity} url={client.planned_url(endpoint, params, includes)}")
+            print(f"{endpoint_label}: entity={entity} url={client.planned_url(endpoint, params, includes)}")
         if args.dry_run:
             print("dry-run only; no API calls made")
             return
-        if len(planned) == 1 and planned[0][0] == "fixtures":
+        if _is_unscoped_broad_request(planned):
             raise ValueError(
                 "Refusing broad Sportmonks ingest without a scope. Provide --fixture-ids, --season-id, "
                 "--date-from/--date-to, --league-id with a season/date range, or use --dry-run."
             )
+        client.token()
 
         pages = []
         for endpoint, params, entity in planned:

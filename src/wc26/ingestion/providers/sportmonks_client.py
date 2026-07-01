@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from wc26.utils.io import ensure_parent_dir
@@ -20,6 +20,10 @@ from wc26.utils.io import ensure_parent_dir
 DEFAULT_BASE_URL = "https://api.sportmonks.com/v3/football"
 USAGE_LOG_COLUMNS = ["timestamp_utc", "endpoint", "entity", "remaining", "reset_seconds", "status"]
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+DEFAULT_HEADERS = {
+    "Accept": "application/json",
+    "User-Agent": "WorldCup_ML/0.1 SportmonksProvider",
+}
 
 
 @dataclass(frozen=True)
@@ -124,12 +128,21 @@ class SportmonksClient:
                 if status not in RETRY_STATUSES or attempt >= self.max_retries:
                     break
                 time.sleep(self.backoff_seconds * (2**attempt))
+        if isinstance(last_error, HTTPError):
+            details = _http_error_details(last_error)
+            suffix = f" Sportmonks message: {details}" if details else ""
+            raise RuntimeError(
+                f"Sportmonks request failed with HTTP {last_error.code} for endpoint '{clean_endpoint}'. "
+                "Check token scope, requested IDs, and subscription access to requested includes."
+                f"{suffix}"
+            ) from last_error
         raise RuntimeError(f"Sportmonks request failed: {clean_endpoint}") from last_error
 
     def _request(self, url: str) -> SportmonksResponse:
+        headers = dict(DEFAULT_HEADERS)
         if self.transport is not None:
-            return self.transport(url, {})
-        request = Request(url, headers={"Accept": "application/json"})
+            return self.transport(url, headers)
+        request = Request(url, headers=headers)
         with urlopen(request, timeout=self.timeout_seconds) as response:  # nosec B310 - user-configured API endpoint
             body = response.read().decode("utf-8")
             payload = json.loads(body) if body else {}
@@ -158,7 +171,7 @@ class SportmonksClient:
         raw_path = self.raw_output_dir / f"{safe_endpoint}_page_{page}.json"
         ensure_parent_dir(raw_path)
         with raw_path.open("w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, sort_keys=True)
+            json.dump(_scrub_sensitive(payload), f, indent=2, sort_keys=True)
             f.write("\n")
 
     def _write_usage(
@@ -199,12 +212,29 @@ class SportmonksClient:
         total_pages = pagination.get("total_pages") or pagination.get("last_page")
         next_page = pagination.get("next_page")
         if next_page:
-            return int(next_page)
+            parsed_next_page = _parse_page_number(next_page)
+            if parsed_next_page is not None:
+                return parsed_next_page
         if has_more is True:
             return current_page + 1
         if total_pages is not None and current_page < int(total_pages):
             return current_page + 1
         return None
+
+
+def _parse_page_number(value: Any) -> int | None:
+    """Parse numeric or URL-style Sportmonks pagination pointers."""
+    if isinstance(value, int):
+        return value
+    text = str(value)
+    if text.isdigit():
+        return int(text)
+    parsed = urlparse(text)
+    query = parse_qs(parsed.query)
+    page_values = query.get("page")
+    if page_values and str(page_values[0]).isdigit():
+        return int(page_values[0])
+    return None
 
 
 def _rate_limit(payload: dict[str, Any], headers: dict[str, str]) -> dict[str, Any]:
@@ -218,3 +248,36 @@ def _rate_limit(payload: dict[str, Any], headers: dict[str, str]) -> dict[str, A
         "remaining": rate.get("remaining") or headers.get("x-ratelimit-remaining"),
         "reset_seconds": rate.get("reset_seconds") or rate.get("resets_in_seconds") or headers.get("x-ratelimit-reset"),
     }
+
+
+def _scrub_sensitive(value: Any) -> Any:
+    """Return a copy with token-like fields redacted before local raw persistence."""
+    sensitive_markers = ("token", "api_token", "authorization", "secret", "key")
+    if isinstance(value, dict):
+        clean: dict[str, Any] = {}
+        for key, child in value.items():
+            if any(marker in str(key).lower() for marker in sensitive_markers):
+                clean[key] = "[REDACTED]"
+            else:
+                clean[key] = _scrub_sensitive(child)
+        return clean
+    if isinstance(value, list):
+        return [_scrub_sensitive(item) for item in value]
+    return value
+
+
+def _http_error_details(error: HTTPError) -> str:
+    """Return a short redacted API error body, when Sportmonks provides one."""
+    try:
+        body = error.read().decode("utf-8", errors="replace")
+    except Exception:
+        return ""
+    if not body:
+        return ""
+    try:
+        payload = json.loads(body)
+        scrubbed = _scrub_sensitive(payload)
+        text = json.dumps(scrubbed, sort_keys=True)
+    except json.JSONDecodeError:
+        text = body
+    return text[:500]

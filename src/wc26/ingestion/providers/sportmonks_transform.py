@@ -8,6 +8,7 @@ import pandas as pd
 
 PROVIDER = "sportmonks"
 FORBIDDEN_FIELD_MARKERS = ("odds", "betting", "bookmaker", "market")
+ALLOWED_FORBIDDEN_AVAILABILITY_PREFIXES = ("has_",)
 
 FIXTURE_COLUMNS = [
     "provider",
@@ -120,6 +121,8 @@ def ensure_no_forbidden_fields(payload: Any) -> None:
         if isinstance(value, dict):
             for key, child in value.items():
                 lowered = str(key).lower()
+                if _is_ignored_availability_flag(lowered):
+                    continue
                 if any(marker in lowered for marker in FORBIDDEN_FIELD_MARKERS):
                     found.add(path + str(key))
                 walk(child, f"{path}{key}.")
@@ -130,6 +133,13 @@ def ensure_no_forbidden_fields(payload: Any) -> None:
     walk(payload)
     if found:
         raise ValueError(f"Sportmonks payload contains forbidden odds/betting fields: {sorted(found)}")
+
+
+def _is_ignored_availability_flag(key: str) -> bool:
+    """Allow provider metadata flags such as has_odds without ingesting odds data."""
+    return key.startswith(ALLOWED_FORBIDDEN_AVAILABILITY_PREFIXES) and any(
+        marker in key for marker in FORBIDDEN_FIELD_MARKERS
+    )
 
 
 def transform_all(records: list[dict[str, Any]]) -> dict[str, pd.DataFrame]:
@@ -281,7 +291,7 @@ def pressure_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
     rows = []
     for fixture in records:
         teams = _team_lookup(fixture)
-        for item in _list_value(fixture, "pressure"):
+        for item in _pressure_records(fixture):
             team_id = item.get("team_id") or item.get("participant_id")
             rows.append(
                 {
@@ -350,12 +360,22 @@ def _dict_value(value: Any) -> dict[str, Any]:
 
 
 def _list_value(mapping: dict[str, Any], key: str) -> list[dict[str, Any]]:
-    value = mapping.get(key)
+    value = _case_insensitive_value(mapping, key)
     if isinstance(value, dict) and isinstance(value.get("data"), list):
         value = value.get("data")
     if isinstance(value, list):
         return [item for item in value if isinstance(item, dict)]
     return []
+
+
+def _case_insensitive_value(mapping: dict[str, Any], key: str) -> Any:
+    if key in mapping:
+        return mapping[key]
+    key_lower = key.lower()
+    for existing_key, value in mapping.items():
+        if str(existing_key).lower() == key_lower:
+            return value
+    return None
 
 
 def _participant(participants: list[dict[str, Any]], location: str) -> dict[str, Any]:
@@ -385,4 +405,14 @@ def _starter_value(lineup: dict[str, Any]) -> bool:
 
 
 def _xg_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
-    return _list_value(fixture, "xGFixture") + _list_value(fixture, "xg_fixture") + _list_value(fixture, "xg")
+    records: list[dict[str, Any]] = []
+    for key in ("xGFixture", "xgFixture", "xg_fixture", "xG", "xg"):
+        records.extend(_list_value(fixture, key))
+    return records
+
+
+def _pressure_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for key in ("pressure", "Pressure"):
+        records.extend(_list_value(fixture, key))
+    return records

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -8,6 +10,7 @@ import pandas as pd
 import pytest
 
 from scripts import ingest_sportmonks, validate_sportmonks_data
+from wc26.ingestion.sources.sportmonks import SportmonksAdapter
 from wc26.ingestion.providers.sportmonks_client import SportmonksClient, SportmonksResponse
 from wc26.ingestion.providers.sportmonks_transform import (
     FIXTURE_COLUMNS,
@@ -82,6 +85,22 @@ def test_sportmonks_token_comes_from_env_and_is_never_printed(
     assert "secret-token" not in captured.err
 
 
+def test_sportmonks_client_sends_api_headers_without_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "secret-token")
+    seen_headers: dict[str, str] = {}
+
+    def transport(url: str, headers: dict[str, str]) -> SportmonksResponse:
+        seen_headers.update(headers)
+        return SportmonksResponse(status=200, payload={"data": []}, headers={})
+
+    client = SportmonksClient(transport=transport)
+    client.get("fixtures", paginate=False)
+
+    assert seen_headers["Accept"] == "application/json"
+    assert "WorldCup_ML" in seen_headers["User-Agent"]
+    assert "secret-token" not in str(seen_headers)
+
+
 def test_sportmonks_client_paginates_and_writes_raw_when_enabled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -117,6 +136,58 @@ def test_sportmonks_client_paginates_and_writes_raw_when_enabled(
     assert usage["remaining"].tolist() == [99, 99]
 
 
+def test_sportmonks_client_paginates_when_next_page_is_url(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "token")
+    seen_pages: list[str] = []
+
+    def transport(url: str, headers: dict[str, str]) -> SportmonksResponse:
+        page = parse_qs(urlparse(url).query).get("page", ["1"])[0]
+        seen_pages.append(page)
+        next_page = "https://api.sportmonks.com/v3/football/fixtures?page=2" if page == "1" else None
+        return SportmonksResponse(
+            status=200,
+            payload={"data": [{"id": int(page)}], "pagination": {"next_page": next_page}},
+            headers={},
+        )
+
+    client = SportmonksClient(transport=transport, usage_log_path=tmp_path / "usage.csv")
+    pages = client.get("fixtures", paginate=True)
+
+    assert seen_pages == ["1", "2"]
+    assert [page["data"][0]["id"] for page in pages] == [1, 2]
+
+
+def test_sportmonks_client_retries_429_and_scrubs_raw_token_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "token")
+    statuses = [429, 200]
+
+    def transport(url: str, headers: dict[str, str]) -> SportmonksResponse:
+        status = statuses.pop(0)
+        return SportmonksResponse(
+            status=status,
+            payload={"data": [], "api_token": "echoed-token", "nested": {"secret_key": "value"}},
+            headers={},
+        )
+
+    client = SportmonksClient(
+        transport=transport,
+        raw_output_dir=tmp_path / "raw",
+        usage_log_path=tmp_path / "usage.csv",
+        backoff_seconds=0,
+    )
+    client.get("fixtures", paginate=False)
+
+    raw_payload = json.loads((tmp_path / "raw" / "fixtures_page_1.json").read_text(encoding="utf-8"))
+    assert raw_payload["api_token"] == "[REDACTED]"
+    assert raw_payload["nested"]["secret_key"] == "[REDACTED]"
+    usage = pd.read_csv(tmp_path / "usage.csv")
+    assert usage["status"].tolist() == [429, 200]
+
+
 def test_sportmonks_client_does_not_write_raw_without_raw_output_dir(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -136,7 +207,7 @@ def test_ingest_sportmonks_dry_run_does_not_require_token(tmp_path: Path, capsys
     config.write_text(
         """
 base_url: "https://api.sportmonks.com/v3/football"
-api_token_env: SPORTMONKS_API_TOKEN
+api_token_env: MISSING_SPORTMONKS_TEST_TOKEN
 interim_output_dir: data/interim
 processed_output_dir: data/processed
 mode: trial
@@ -160,6 +231,114 @@ features: {}
     assert "fixtures/seasons/2025" in out
     assert "dry-run only; no API calls made" in out
     assert "api_token" not in out
+
+
+def test_ingest_sportmonks_loads_token_from_dotenv_without_overriding_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("SPORTMONKS_API_TOKEN=from-dotenv\nOTHER=value\n", encoding="utf-8")
+    monkeypatch.delenv("MISSING_SPORTMONKS_TEST_TOKEN", raising=False)
+
+    assert ingest_sportmonks._load_env_key_from_dotenv("SPORTMONKS_API_TOKEN", dotenv) is True
+    assert os.environ["SPORTMONKS_API_TOKEN"] == "from-dotenv"
+
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "from-shell")
+    assert ingest_sportmonks._load_env_key_from_dotenv("SPORTMONKS_API_TOKEN", dotenv) is False
+    assert os.environ["SPORTMONKS_API_TOKEN"] == "from-shell"
+
+
+def test_ingest_sportmonks_no_includes_dry_run_omits_include_param(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = tmp_path / "sportmonks.yaml"
+    config.write_text(
+        """
+base_url: "https://api.sportmonks.com/v3/football"
+api_token_env: SPORTMONKS_API_TOKEN
+interim_output_dir: data/interim
+processed_output_dir: data/processed
+mode: trial
+leagues: []
+seasons: []
+date_range:
+  start: null
+  end: null
+include:
+  fixtures:
+    - participants
+features: {}
+""",
+        encoding="utf-8",
+    )
+
+    ingest_sportmonks.main(["--config", str(config), "--season-id", "2025", "--dry-run", "--no-includes"])
+
+    out = capsys.readouterr().out
+    assert "fixtures/seasons/2025" in out
+    assert "include=" not in out
+
+
+def test_sportmonks_default_config_keeps_raw_output_off() -> None:
+    config = ingest_sportmonks._load_config("configs/providers/sportmonks.yaml")
+
+    assert config["raw_output_dir"] is None
+
+
+def test_ingest_sportmonks_real_planned_output_is_redacted_and_requires_token(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("MISSING_SPORTMONKS_TEST_TOKEN", raising=False)
+    config = tmp_path / "sportmonks.yaml"
+    config.write_text(
+        """
+base_url: "https://api.sportmonks.com/v3/football"
+api_token_env: MISSING_SPORTMONKS_TEST_TOKEN
+interim_output_dir: data/interim
+processed_output_dir: data/processed
+mode: trial
+leagues: []
+seasons: []
+date_range:
+  start: null
+  end: null
+include:
+  fixtures:
+    - participants
+features: {}
+""",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(RuntimeError, match="MISSING_SPORTMONKS_TEST_TOKEN"):
+        ingest_sportmonks.main(["--config", str(config), "--season-id", "2025"])
+
+    out = capsys.readouterr().out
+    assert "planned endpoint" in out
+    assert "dry-run endpoint" not in out
+    assert "api_token" not in out
+
+
+def test_sportmonks_client_reports_http_status_without_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from urllib.error import HTTPError
+
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "secret-token")
+
+    def transport(url: str, headers: dict[str, str]) -> SportmonksResponse:
+        fp = BytesIO(b'{"message":"Forbidden trial access","api_token":"secret-token"}')
+        raise HTTPError(url, 403, "Forbidden", hdrs=None, fp=fp)
+
+    client = SportmonksClient(transport=transport, usage_log_path=tmp_path / "usage.csv")
+
+    with pytest.raises(RuntimeError) as excinfo:
+        client.get("fixtures/seasons/bad", paginate=False)
+
+    message = str(excinfo.value)
+    assert "HTTP 403" in message
+    assert "Forbidden trial access" in message
+    assert "secret-token" not in message
 
 
 def test_ingest_sportmonks_refuses_unscoped_real_ingest(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -203,6 +382,23 @@ def test_sportmonks_fixture_and_statistics_transforms() -> None:
     assert stats.loc[0, "value"] == 10
 
 
+def test_sportmonks_transform_accepts_include_data_wrappers_and_casing_variants() -> None:
+    record = _fixture(with_xg=False, with_pressure=False)
+    record["participants"] = {"data": record["participants"]}
+    record["xgFixture"] = {"data": [{"participant_id": 1, "xg": 0.9}]}
+    record["Pressure"] = {"data": [{"minute": 3, "participant_id": 1, "value": 12}]}
+
+    fixtures = fixtures_frame([record])
+    xg = xg_team_frame([record])
+    pressure = pressure_frame([record])
+
+    assert fixtures.loc[0, "home_team_name"] == "Home FC"
+    assert bool(fixtures.loc[0, "has_xg"]) is True
+    assert bool(fixtures.loc[0, "has_pressure"]) is True
+    assert xg.loc[0, "xg"] == 0.9
+    assert pressure.loc[0, "pressure_value"] == 12
+
+
 def test_sportmonks_lineups_xg_and_pressure_missing_gracefully() -> None:
     records = [_fixture(with_xg=False, with_pressure=False)]
     outputs = transform_all(records)
@@ -221,6 +417,17 @@ def test_sportmonks_lineups_xg_and_pressure_missing_gracefully() -> None:
 def test_sportmonks_forbids_odds_fields() -> None:
     with pytest.raises(ValueError, match="forbidden odds/betting"):
         ensure_no_forbidden_fields({"data": [{"id": 1, "odds": []}]})
+
+
+def test_sportmonks_allows_odds_availability_flags_without_ingesting_them() -> None:
+    record = _fixture()
+    record["has_odds"] = True
+    record["has_premium_odds"] = False
+
+    outputs = transform_all([record])
+
+    assert "has_odds" not in outputs["fixtures"].columns
+    assert "has_premium_odds" not in outputs["fixtures"].columns
 
 
 def test_sportmonks_provider_coverage_calculation() -> None:
@@ -263,8 +470,39 @@ def test_validate_sportmonks_data_rejects_duplicate_statistics(tmp_path: Path) -
         validate_sportmonks_data.validate_sportmonks_tables(input_dir)
 
 
+def test_validate_sportmonks_data_rejects_duplicate_fixtures_and_bad_pressure(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    input_dir.mkdir()
+    fixtures = fixtures_frame([_fixture()])
+    pd.concat([fixtures, fixtures], ignore_index=True).to_csv(input_dir / "sportmonks_fixtures.csv", index=False)
+
+    with pytest.raises(ValueError, match="Duplicate Sportmonks fixture rows"):
+        validate_sportmonks_data.validate_sportmonks_tables(input_dir)
+
+    fixtures.to_csv(input_dir / "sportmonks_fixtures.csv", index=False)
+    pressure = pressure_frame([_fixture()])
+    pressure["pressure_value"] = pressure["pressure_value"].astype(object)
+    pressure.loc[0, "pressure_value"] = "bad"
+    pressure.to_csv(input_dir / "sportmonks_pressure.csv", index=False)
+
+    with pytest.raises(ValueError, match="pressure_value"):
+        validate_sportmonks_data.validate_sportmonks_tables(input_dir)
+
+
 def test_sportmonks_transform_rejects_nested_betting_fields() -> None:
     payload = [{"id": 1, "nested": {"bookmaker_market": "blocked"}}]
 
     with pytest.raises(ValueError, match="forbidden odds/betting"):
         transform_all(payload)
+
+
+def test_legacy_sportmonks_adapter_is_compatibility_wrapper(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "token")
+    adapter = SportmonksAdapter()
+
+    assert adapter.check_available() is True
+    assert adapter.source_metadata()["optional"] is True
+    with pytest.raises(ValueError, match="requires an explicit endpoint"):
+        adapter.fetch_raw()
+    with pytest.raises(ValueError, match="deprecated"):
+        adapter.normalize_raw(Path("raw.json"), Path("out.csv"))

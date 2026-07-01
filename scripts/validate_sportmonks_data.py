@@ -57,21 +57,37 @@ def validate_sportmonks_tables(input_dir: str | Path, *, prefix: str = "sportmon
         if forbidden:
             raise ValueError(f"Forbidden odds/betting columns in Sportmonks {key}: {forbidden}")
 
+    fixtures = frames["fixtures"]
+    if not fixtures.empty and fixtures.duplicated(["provider_fixture_id"]).any():
+        raise ValueError("Duplicate Sportmonks fixture rows")
+
     stats = frames["fixture_statistics"]
     if not stats.empty and stats.duplicated(["provider_fixture_id", "team_id", "statistic_type_id", "period"]).any():
         raise ValueError("Duplicate Sportmonks fixture/team/statistic/period rows")
 
-    xg_team = frames["xg_team"]
-    if not xg_team.empty:
-        if xg_team["source"].astype(str).ne("sportmonks").any():
-            raise ValueError("Sportmonks xG team rows must use source=sportmonks")
-        if pd.to_numeric(xg_team["coverage_score"], errors="coerce").isna().any():
-            raise ValueError("Sportmonks xG team coverage_score must be numeric")
-    else:
+    for key in ("xg_team", "xg_player"):
+        xg_frame = frames[key]
+        if xg_frame.empty:
+            continue
+        if xg_frame["source"].astype(str).ne("sportmonks").any():
+            raise ValueError(f"Sportmonks {key} rows must use source=sportmonks")
+        coverage = pd.to_numeric(xg_frame["coverage_score"], errors="coerce")
+        if coverage.isna().any() or ~coverage.between(0.0, 1.0).all():
+            raise ValueError(f"Sportmonks {key} coverage_score must be numeric between 0 and 1")
+
+    if frames["xg_team"].empty and frames["xg_player"].empty:
         notes.append("xG unavailable or not included; coverage is zero")
 
-    if frames["pressure"].empty:
+    pressure = frames["pressure"]
+    if pressure.empty:
         notes.append("pressure unavailable or not included; coverage is zero")
+    else:
+        minute = pd.to_numeric(pressure["minute"], errors="coerce")
+        value = pd.to_numeric(pressure["pressure_value"], errors="coerce")
+        if minute.isna().any() or (minute < 0).any():
+            raise ValueError("Sportmonks pressure minute must be non-negative numeric")
+        if value.isna().any():
+            raise ValueError("Sportmonks pressure_value must be numeric")
 
     coverage = transform.provider_coverage_frame(frames)
     if notes and not coverage.empty:

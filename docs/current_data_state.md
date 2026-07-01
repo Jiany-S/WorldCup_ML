@@ -1,6 +1,6 @@
 # Current Data State
 
-Last updated: 2026-06-30
+Last updated: 2026-07-01
 
 This note records the current data collection and data digestion state for the repo. It is meant to help someone understand what exists locally, what is intentionally not committed, and how to recreate the current artifacts.
 
@@ -17,7 +17,7 @@ Exceptions currently kept in git are lightweight reference artifacts such as:
 - `data/processed/fixture_prediction_input_sources.md`
 - `.gitkeep` files
 
-Do not commit full StatsBomb event data, large generated event CSVs, model cache files, or provider exports. The pipeline should be reproducible from scripts and local source files.
+Do not commit full StatsBomb event data, large generated event CSVs, model cache files, provider exports, or API tokens. The pipeline should be reproducible from scripts and local source files.
 
 ## Core Match Data
 
@@ -193,6 +193,61 @@ Current xG build summary:
 
 The xG formula is intentionally transparent and simple. It is a project-local covariate builder, not a calibrated production xG model.
 
+## Sportmonks Provider State
+
+The Sportmonks provider layer is optional and should not affect the normal rated pipeline unless its generated outputs are explicitly consumed.
+
+Current provider behavior:
+
+- API token is loaded from `SPORTMONKS_API_TOKEN`.
+- `scripts/ingest_sportmonks.py` can load `SPORTMONKS_API_TOKEN` from local `.env` when the shell environment does not already define it.
+- `.env` must stay local and must not be committed.
+- Raw response writing is off by default in `configs/providers/sportmonks.yaml`.
+- Use `--no-raw` for test pulls unless raw payload retention is intentionally needed.
+- Broad unscoped real ingestion is refused; use a date range, league, season, or explicit endpoint.
+- Sportmonks odds/betting payloads are blocked.
+- Provider metadata flags such as `has_odds` and `has_premium_odds` are allowed but are not written to canonical outputs.
+
+Recent successful trial fixture pull:
+
+```powershell
+python scripts\ingest_sportmonks.py --config configs\providers\sportmonks.yaml --date-from 2025-01-01 --date-to 2025-01-07 --no-includes --no-raw
+```
+
+Generated local outputs from that pull:
+
+```text
+data/interim/sportmonks_fixtures.csv
+data/interim/sportmonks_fixture_statistics.csv
+data/interim/sportmonks_lineups.csv
+data/interim/sportmonks_xg_team.csv
+data/interim/sportmonks_xg_player.csv
+data/interim/sportmonks_pressure.csv
+data/processed/sportmonks_provider_coverage.csv
+data/processed/sportmonks_api_usage.csv
+```
+
+Current result for the no-include trial pull:
+
+- `sportmonks_fixtures.csv`: `324` rows
+- optional include-derived tables: `0` rows because `--no-includes` was used
+- `sportmonks_provider_coverage.csv`: `6` rows
+
+Dry-run examples:
+
+```powershell
+python scripts\ingest_sportmonks.py --config configs\providers\sportmonks.yaml --date-from 2025-01-01 --date-to 2025-01-07 --no-includes --dry-run
+python scripts\ingest_sportmonks.py --config configs\providers\sportmonks.yaml --season-id YOUR_ACCESSIBLE_SEASON_ID --dry-run
+```
+
+Validation command for local Sportmonks outputs:
+
+```powershell
+python scripts\validate_sportmonks_data.py --input-dir data\interim --coverage-output data\processed\sportmonks_provider_coverage.csv
+```
+
+The provider layer must not use betting/odds data. If a payload includes actual odds, betting, bookmaker, or market fields, ingestion should fail rather than silently consume them.
+
 ## Simulation And Diagnostics State
 
 Current simulation diagnostics include path tracing artifacts:
@@ -223,7 +278,7 @@ python -m pytest tests -q
 Current result:
 
 ```text
-228 passed
+255 passed
 ```
 
 ## Reproduction Order For A Fresh Local Machine
@@ -236,6 +291,7 @@ Current result:
 6. Optional: ingest StatsBomb events into `data/interim/events_canonical.csv`.
 7. Optional: validate event data with `--no-strict`.
 8. Optional: build chunked xG/team event features.
-9. Optional: merge event features into match/fixture inputs and run event-aware configs.
+9. Optional: run scoped Sportmonks provider pulls into local ignored CSVs.
+10. Optional: merge event/provider features into match/fixture inputs and run event-aware configs.
 
 The default reliable path remains the rated match pipeline. Event/xG features are additive and should remain optional until the missing-date coverage is resolved or accepted as a documented drop.
