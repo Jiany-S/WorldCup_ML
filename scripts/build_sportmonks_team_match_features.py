@@ -184,10 +184,14 @@ def _statistics_wide(stats: pd.DataFrame, mappings: dict[str, list[str]]) -> pd.
     clean = stats.copy()
     clean["provider_fixture_id"] = _id_series(clean["provider_fixture_id"])
     clean["team_id"] = _id_series(clean["team_id"])
+    coverage = clean[["provider_fixture_id", "team_id"]].drop_duplicates().copy()
+    coverage["has_statistics"] = True
     clean["mapped_stat"] = clean["statistic_name"].map(lambda value: _map_stat_name(value, mappings))
     clean = clean[clean["mapped_stat"].notna()].copy()
     if clean.empty:
-        return pd.DataFrame(columns=columns)
+        for col in STAT_FEATURES:
+            coverage[col] = pd.NA
+        return coverage[columns]
     clean["value"] = clean["value"].map(_numeric_value)
     wide = (
         clean.dropna(subset=["value"])
@@ -199,7 +203,7 @@ def _statistics_wide(stats: pd.DataFrame, mappings: dict[str, list[str]]) -> pd.
     for col in STAT_FEATURES:
         if col not in wide.columns:
             wide[col] = pd.NA
-    wide["has_statistics"] = True
+    wide = coverage.merge(wide.drop(columns=["has_statistics"], errors="ignore"), on=["provider_fixture_id", "team_id"], how="left")
     return wide[columns]
 
 
@@ -276,7 +280,9 @@ def _pressure_wide(pressure: pd.DataFrame) -> pd.DataFrame:
     clean["provider_fixture_id"] = _id_series(clean["provider_fixture_id"])
     clean["team_id"] = _id_series(clean["team_id"])
     clean["pressure_value"] = pd.to_numeric(clean["pressure_value"], errors="coerce")
-    grouped = clean.groupby(["provider_fixture_id", "team_id"], as_index=False).agg(pressure=("pressure_value", "sum"))
+    grouped = clean.groupby(["provider_fixture_id", "team_id"], as_index=False).agg(
+        pressure=("pressure_value", lambda values: values.sum(min_count=1))
+    )
     grouped["has_pressure"] = grouped["pressure"].notna()
     return grouped[columns]
 

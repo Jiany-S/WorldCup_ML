@@ -19,6 +19,29 @@ from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.paths import config_dir, data_dir
 from wc26.utils.script_runner import run_script
 
+INCLUDE_SETS = {
+    "base": [],
+    "participants_scores_state": ["participants", "scores", "state"],
+    "statistics": ["statistics"],
+    "lineups": ["lineups"],
+    "events": ["events"],
+    "formations": ["formations"],
+    "xg": ["xGFixture"],
+    "pressure": ["pressure"],
+    "all_non_betting": [
+        "participants",
+        "scores",
+        "state",
+        "lineups",
+        "statistics",
+        "events",
+        "formations",
+        "xGFixture",
+        "pressure",
+    ],
+}
+FORBIDDEN_INCLUDE_MARKERS = ("odds", "betting", "bookmaker", "market")
+
 
 def _load_config(path: str | Path) -> dict[str, Any]:
     with Path(path).open("r", encoding="utf-8") as f:
@@ -60,6 +83,32 @@ def _includes(config: dict[str, Any]) -> list[str]:
     include = config.get("include", {})
     fixtures = include.get("fixtures", []) if isinstance(include, dict) else []
     return [str(item) for item in fixtures]
+
+
+def _parse_include_string(value: str | None) -> list[str] | None:
+    if value is None:
+        return None
+    return [part.strip() for part in value.replace(",", ";").split(";") if part.strip()]
+
+
+def _validate_includes(includes: list[str]) -> list[str]:
+    forbidden = [item for item in includes if any(marker in item.lower() for marker in FORBIDDEN_INCLUDE_MARKERS)]
+    if forbidden:
+        raise ValueError(f"Forbidden Sportmonks betting/odds includes requested: {forbidden}")
+    return includes
+
+
+def resolve_includes(args: argparse.Namespace, config: dict[str, Any]) -> list[str]:
+    """Resolve CLI include options into a safe non-betting include list."""
+    custom = _parse_include_string(getattr(args, "include", None))
+    if custom is not None:
+        return _validate_includes(custom)
+    if getattr(args, "no_includes", False):
+        return []
+    include_set = getattr(args, "include_set", None)
+    if include_set:
+        return _validate_includes(list(INCLUDE_SETS[include_set]))
+    return _validate_includes(_includes(config))
 
 
 def _planned_requests(args: argparse.Namespace, config: dict[str, Any]) -> list[tuple[str, dict[str, Any], str]]:
@@ -122,6 +171,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--fixture-ids", action="append", default=None)
     parser.add_argument("--team-ids", action="append", default=None)
     parser.add_argument("--no-includes", action="store_true", help="Request base endpoints without configured includes.")
+    parser.add_argument("--include-set", choices=sorted(INCLUDE_SETS), default=None)
+    parser.add_argument("--include", default=None, help="Custom semicolon- or comma-separated non-betting include string.")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--raw-output-dir", default=None)
     parser.add_argument("--no-raw", action="store_true")
@@ -139,7 +190,7 @@ def main(argv: list[str] | None = None) -> None:
         token_env = args.api_token_env or str(config.get("api_token_env") or "SPORTMONKS_API_TOKEN")
         _load_env_key_from_dotenv(token_env)
         mode = args.mode or str(config.get("mode") or "trial")
-        includes = [] if args.no_includes else _includes(config)
+        includes = resolve_includes(args, config)
         planned = _planned_requests(args, config)
         raw_dir = None if args.no_raw else args.raw_output_dir
         client = SportmonksClient(
@@ -151,6 +202,7 @@ def main(argv: list[str] | None = None) -> None:
 
         print(f"Sportmonks mode: {mode}")
         print(f"planned requests: {len(planned)}")
+        print(f"resolved include: {';'.join(includes) if includes else '<none>'}")
         endpoint_label = "dry-run endpoint" if args.dry_run else "planned endpoint"
         for endpoint, params, entity in planned:
             print(f"{endpoint_label}: entity={entity} url={client.planned_url(endpoint, params, includes)}")

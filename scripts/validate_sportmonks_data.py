@@ -48,6 +48,7 @@ def validate_sportmonks_tables(input_dir: str | Path, *, prefix: str = "sportmon
     """Validate normalized Sportmonks tables and return provider coverage rows."""
     paths = _table_paths(input_dir, prefix)
     frames = {key: _read_optional(path, REQUIRED_COLUMNS[key]) for key, path in paths.items()}
+    probe_notes = _probe_notes_for_empty_tables(input_dir, prefix)
     notes: list[str] = []
     for key, frame in frames.items():
         missing = set(REQUIRED_COLUMNS[key]) - set(frame.columns)
@@ -83,18 +84,67 @@ def validate_sportmonks_tables(input_dir: str | Path, *, prefix: str = "sportmon
         notes.append("pressure unavailable or not included; coverage is zero")
     else:
         minute = pd.to_numeric(pressure["minute"], errors="coerce")
-        value = pd.to_numeric(pressure["pressure_value"], errors="coerce")
         if minute.isna().any() or (minute < 0).any():
             raise ValueError("Sportmonks pressure minute must be non-negative numeric")
+        value_text = pressure["pressure_value"].astype("string")
+        has_value = pressure["pressure_value"].notna() & value_text.str.strip().ne("")
+        value = pd.to_numeric(pressure.loc[has_value, "pressure_value"], errors="coerce")
         if value.isna().any():
             raise ValueError("Sportmonks pressure_value must be numeric")
+        if not has_value.any():
+            notes.append("pressure rows returned without numeric pressure values; pressure feature coverage is zero")
 
     coverage = transform.provider_coverage_frame(frames)
+    if probe_notes and not coverage.empty:
+        for entity, note in probe_notes.items():
+            if entity in set(coverage["entity"]) and int(coverage.loc[coverage["entity"].eq(entity), "rows"].iloc[0]) == 0:
+                coverage.loc[coverage["entity"].eq(entity), "notes"] = note
     if notes and not coverage.empty:
         coverage.loc[coverage["entity"].isin(["xg_team", "xg_player", "pressure"]), "notes"] = coverage.loc[
             coverage["entity"].isin(["xg_team", "xg_player", "pressure"]), "notes"
         ].astype(str)
+    if not pressure.empty:
+        value_text = pressure["pressure_value"].astype("string")
+        has_numeric_pressure = (
+            pressure["pressure_value"].notna()
+            & value_text.str.strip().ne("")
+            & pd.to_numeric(pressure["pressure_value"], errors="coerce").notna()
+        )
+        if not has_numeric_pressure.any() and not coverage.empty:
+            coverage.loc[coverage["entity"].eq("pressure"), "coverage_score"] = 0.0
+            coverage.loc[coverage["entity"].eq("pressure"), "notes"] = (
+                "pressure rows returned without numeric pressure values; pressure feature unavailable"
+            )
     return coverage
+
+
+def _probe_notes_for_empty_tables(input_dir: str | Path, prefix: str) -> dict[str, str]:
+    report_path = Path(input_dir).parent / "processed" / f"{prefix}_api_probe_report.csv"
+    if not report_path.exists():
+        return {}
+    try:
+        report = pd.read_csv(report_path)
+    except Exception:
+        return {}
+    mapping = {
+        "fixture_statistics": "has_statistics",
+        "lineups": "has_lineups",
+        "xg_team": "has_xg",
+        "xg_player": "has_xg",
+        "pressure": "has_pressure",
+    }
+    out: dict[str, str] = {}
+    for entity, column in mapping.items():
+        if column not in report.columns:
+            continue
+        if report[column].fillna(False).astype(bool).any():
+            out[entity] = "included and API returned data; transform did not recognize shape or table was not re-ingested"
+        elif "status" in report.columns and report["status"].astype(str).eq("error").any():
+            errors = " ".join(report.get("notes", pd.Series(dtype=str)).dropna().astype(str).unique())
+            out[entity] = errors or "subscription/add-on unavailable or probe request failed"
+        elif not report.empty:
+            out[entity] = "included but API returned empty, not included, or date range had no completed fixtures with data"
+    return out
 
 
 def build_parser() -> argparse.ArgumentParser:

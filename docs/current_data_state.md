@@ -258,6 +258,23 @@ python scripts\build_sportmonks_rolling_features.py --team-match-features data\p
 python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input.csv --output data\processed\fixture_prediction_input_sportmonks_enriched.csv --as-of-date 2026-06-10
 ```
 
+When include-derived tables are empty or suspicious, run low-call diagnostics before changing transforms or features:
+
+```powershell
+python scripts\probe_sportmonks_api.py --config configs\providers\sportmonks.yaml --date-from 2025-01-01 --date-to 2025-01-07 --sample-size 5 --max-calls 20 --no-raw
+python scripts\probe_sportmonks_api.py --config configs\providers\sportmonks.yaml --fixture-ids YOUR_FIXTURE_ID --sample-size 1 --max-calls 10 --no-raw
+python scripts\ingest_sportmonks.py --config configs\providers\sportmonks.yaml --date-from 2025-01-01 --date-to 2025-01-02 --include-set all_non_betting --no-raw
+python scripts\validate_sportmonks_data.py --input-dir data\interim --coverage-output data\processed\sportmonks_provider_coverage.csv
+```
+
+Sportmonks probe outputs are local-only:
+
+```text
+data/processed/sportmonks_api_probe_report.csv
+data/processed/sportmonks_api_probe_summary.json
+data/processed/sportmonks_response_shape_report.csv
+```
+
 New Sportmonks-derived processed outputs are local-only:
 
 ```text

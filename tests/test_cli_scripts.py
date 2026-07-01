@@ -22,6 +22,7 @@ from scripts import (
     merge_event_features,
     merge_sportmonks_features,
     merge_team_ratings,
+    probe_sportmonks_api,
     predict_bayesian_dynamic,
     predict_bayesian_static,
     run_final_pipeline,
@@ -151,6 +152,9 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     sportmonks_merge_args = merge_sportmonks_features.build_parser().parse_args(
         ["--rolling-features", "rolling.csv", "--fixture-input", "fixtures.csv", "--output", "enriched.csv"]
     )
+    sportmonks_probe_args = probe_sportmonks_api.build_parser().parse_args(
+        ["--config", "sportmonks.yaml", "--date-from", "2025-01-01", "--date-to", "2025-01-07", "--sample-size", "2", "--max-calls", "5", "--no-raw"]
+    )
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
@@ -164,6 +168,7 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     assert sportmonks_team_match_args.coverage_output == "team_match_coverage.csv"
     assert sportmonks_rolling_args.window_matches == 3
     assert sportmonks_merge_args.output == "enriched.csv"
+    assert sportmonks_probe_args.max_calls == 5
     assert statsbomb_args.input == "events_dir"
     assert statsbomb_args.home_team == "A"
     assert statsbomb_args.away_team == "B"

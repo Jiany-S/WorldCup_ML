@@ -183,8 +183,8 @@ def fixtures_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
                 "venue_id": fixture.get("venue_id") or _dict_value(fixture.get("venue")).get("id"),
                 "has_lineups": bool(_list_value(fixture, "lineups")),
                 "has_statistics": bool(_list_value(fixture, "statistics")),
-                "has_xg": bool(_list_value(fixture, "xGFixture") or _list_value(fixture, "xg_fixture") or _list_value(fixture, "xg")),
-                "has_pressure": bool(_list_value(fixture, "pressure")),
+                "has_xg": bool(_xg_records(fixture) or _xg_player_records(fixture)),
+                "has_pressure": bool(_pressure_records(fixture)),
             }
         )
     return pd.DataFrame(rows, columns=FIXTURE_COLUMNS)
@@ -195,8 +195,8 @@ def fixture_statistics_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
     for fixture in records:
         teams = _team_lookup(fixture)
         for stat in _list_value(fixture, "statistics"):
-            team_id = stat.get("participant_id") or stat.get("team_id")
-            stat_type = _dict_value(stat.get("type"))
+            team_id = _team_id(stat)
+            stat_type = _first_dict(stat, "type", "statistic_type")
             rows.append(
                 {
                     "provider": PROVIDER,
@@ -205,7 +205,7 @@ def fixture_statistics_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
                     "team_name": teams.get(team_id),
                     "statistic_type_id": stat.get("type_id") or stat_type.get("id"),
                     "statistic_name": stat.get("name") or stat_type.get("name"),
-                    "value": stat.get("value") or stat.get("data", {}).get("value") if isinstance(stat.get("data"), dict) else stat.get("value"),
+                    "value": _value_field(stat),
                     "period": stat.get("period"),
                     "source": PROVIDER,
                 }
@@ -218,10 +218,10 @@ def lineups_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
     for fixture in records:
         teams = _team_lookup(fixture)
         for lineup in _list_value(fixture, "lineups"):
-            player = _dict_value(lineup.get("player"))
-            position = _dict_value(lineup.get("position"))
-            details = _dict_value(lineup.get("details"))
-            team_id = lineup.get("team_id") or lineup.get("participant_id")
+            player = _first_dict(lineup, "player")
+            position = _first_dict(lineup, "position")
+            details = _first_dict(lineup, "details")
+            team_id = _team_id(lineup)
             rows.append(
                 {
                     "provider": PROVIDER,
@@ -247,14 +247,14 @@ def xg_team_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
         teams = _team_lookup(fixture)
         xg_rows = _xg_records(fixture)
         for item in xg_rows:
-            team_id = item.get("team_id") or item.get("participant_id")
+            team_id = _team_id(item)
             rows.append(
                 {
                     "provider": PROVIDER,
                     "provider_fixture_id": fixture.get("id"),
                     "team_id": team_id,
                     "team_name": teams.get(team_id),
-                    "xg": item.get("xg") or item.get("value"),
+                    "xg": item.get("xg") or _value_field(item),
                     "xg_first_half": item.get("xg_first_half") or item.get("first_half"),
                     "xg_second_half": item.get("xg_second_half") or item.get("second_half"),
                     "source": "sportmonks",
@@ -268,9 +268,9 @@ def xg_player_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
     rows = []
     for fixture in records:
         teams = _team_lookup(fixture)
-        for item in _list_value(fixture, "xGPlayer") + _list_value(fixture, "xg_player"):
-            team_id = item.get("team_id") or item.get("participant_id")
-            player = _dict_value(item.get("player"))
+        for item in _xg_player_records(fixture):
+            team_id = _team_id(item)
+            player = _first_dict(item, "player")
             rows.append(
                 {
                     "provider": PROVIDER,
@@ -279,7 +279,7 @@ def xg_player_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
                     "team_name": teams.get(team_id),
                     "player_id": item.get("player_id") or player.get("id"),
                     "player_name": item.get("player_name") or player.get("display_name") or player.get("name"),
-                    "xg": item.get("xg") or item.get("value"),
+                    "xg": item.get("xg") or _value_field(item),
                     "source": "sportmonks",
                     "coverage_score": 1.0,
                 }
@@ -292,7 +292,7 @@ def pressure_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
     for fixture in records:
         teams = _team_lookup(fixture)
         for item in _pressure_records(fixture):
-            team_id = item.get("team_id") or item.get("participant_id")
+            team_id = _team_id(item)
             rows.append(
                 {
                     "provider": PROVIDER,
@@ -300,7 +300,7 @@ def pressure_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
                     "minute": item.get("minute"),
                     "team_id": team_id,
                     "team_name": teams.get(team_id),
-                    "pressure_value": item.get("pressure_value") or item.get("value"),
+                    "pressure_value": _pressure_value(item),
                     "source": "sportmonks",
                 }
             )
@@ -356,15 +356,19 @@ def provider_coverage_frame(outputs: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 def _dict_value(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict) and isinstance(value.get("data"), dict):
+        return value["data"]
     return value if isinstance(value, dict) else {}
 
 
 def _list_value(mapping: dict[str, Any], key: str) -> list[dict[str, Any]]:
     value = _case_insensitive_value(mapping, key)
-    if isinstance(value, dict) and isinstance(value.get("data"), list):
+    if isinstance(value, dict) and "data" in value:
         value = value.get("data")
     if isinstance(value, list):
         return [item for item in value if isinstance(item, dict)]
+    if isinstance(value, dict):
+        return [value]
     return []
 
 
@@ -411,8 +415,104 @@ def _xg_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
     return records
 
 
-def _pressure_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
+def _xg_player_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
-    for key in ("pressure", "Pressure"):
+    for key in ("xGPlayer", "xgPlayer", "xg_player"):
         records.extend(_list_value(fixture, key))
     return records
+
+
+def _pressure_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for key in ("pressure", "Pressure", "pressureIndex", "pressure_index"):
+        records.extend(_list_value(fixture, key))
+    return records
+
+
+def _pressure_value(item: dict[str, Any]) -> Any:
+    for key in ("pressure_value", "value", "pressure", "score", "rating", "percentage", "percent"):
+        value = item.get(key)
+        if value is not None:
+            return value
+    data = item.get("data")
+    if isinstance(data, dict):
+        return _pressure_value(data)
+    return None
+
+
+def _first_dict(mapping: dict[str, Any], *keys: str) -> dict[str, Any]:
+    for key in keys:
+        value = _case_insensitive_value(mapping, key)
+        if isinstance(value, dict):
+            if isinstance(value.get("data"), dict):
+                return value["data"]
+            return value
+    return {}
+
+
+def _team_id(item: dict[str, Any]) -> Any:
+    for key in ("team_id", "participant_id"):
+        value = item.get(key)
+        if value is not None:
+            return value
+    for key in ("team", "participant"):
+        nested = _first_dict(item, key)
+        if nested.get("id") is not None:
+            return nested.get("id")
+    return None
+
+
+def _value_field(item: dict[str, Any]) -> Any:
+    if item.get("value") is not None:
+        return item.get("value")
+    data = item.get("data")
+    if isinstance(data, dict):
+        return data.get("value")
+    if data is not None and not isinstance(data, (dict, list)):
+        return data
+    return None
+
+
+def nested_keys_seen(records: list[dict[str, Any]]) -> list[str]:
+    """Return sorted first-level nested keys seen in fixture records for diagnostics."""
+    keys: set[str] = set()
+    for record in records:
+        for key, value in record.items():
+            if isinstance(value, (dict, list)):
+                keys.add(str(key))
+    return sorted(keys)
+
+
+def include_presence_summary(records: list[dict[str, Any]]) -> dict[str, bool]:
+    """Summarize whether diagnostic include families are present in records."""
+    return {
+        "has_participants": any(bool(_list_value(record, "participants")) for record in records),
+        "has_scores": any(bool(_list_value(record, "scores")) for record in records),
+        "has_statistics": any(bool(_list_value(record, "statistics")) for record in records),
+        "has_lineups": any(bool(_list_value(record, "lineups")) for record in records),
+        "has_events": any(bool(_list_value(record, "events")) for record in records),
+        "has_xg": any(bool(_xg_records(record) or _xg_player_records(record)) for record in records),
+        "has_pressure": any(bool(_pressure_records(record)) for record in records),
+    }
+
+
+def summarize_payload_shape(payload_or_records: Any) -> dict[str, Any]:
+    """Summarize Sportmonks response shape for diagnostics without exposing payload contents."""
+    pages = payload_or_records if isinstance(payload_or_records, list) else [payload_or_records]
+    records: list[dict[str, Any]] = []
+    top_level_keys: set[str] = set()
+    for page in pages:
+        if isinstance(page, dict):
+            top_level_keys.update(str(key) for key in page.keys())
+            records.extend(extract_records([page]))
+        elif isinstance(page, list):
+            records.extend(item for item in page if isinstance(item, dict))
+    first_keys = sorted(str(key) for key in records[0].keys()) if records else []
+    presence = include_presence_summary(records)
+    return {
+        "records": len(records),
+        "top_level_keys": sorted(top_level_keys),
+        "first_data_keys": first_keys,
+        "nested_include_keys_seen": nested_keys_seen(records),
+        **presence,
+    }

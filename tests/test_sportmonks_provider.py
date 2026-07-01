@@ -15,6 +15,7 @@ from scripts import (
     build_sportmonks_team_match_features,
     ingest_sportmonks,
     merge_sportmonks_features,
+    probe_sportmonks_api,
     validate_sportmonks_data,
 )
 from wc26.ingestion.sources.sportmonks import SportmonksAdapter
@@ -25,9 +26,12 @@ from wc26.ingestion.providers.sportmonks_transform import (
     ensure_no_forbidden_fields,
     fixtures_frame,
     fixture_statistics_frame,
+    include_presence_summary,
     lineups_frame,
+    nested_keys_seen,
     pressure_frame,
     provider_coverage_frame,
+    summarize_payload_shape,
     transform_all,
     xg_team_frame,
 )
@@ -418,6 +422,43 @@ features: {}
     assert "include=" not in out
 
 
+def test_ingest_sportmonks_include_set_and_custom_include_resolution(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = tmp_path / "sportmonks.yaml"
+    config.write_text(
+        """
+base_url: "https://api.sportmonks.com/v3/football"
+api_token_env: SPORTMONKS_API_TOKEN
+interim_output_dir: data/interim
+processed_output_dir: data/processed
+mode: trial
+leagues: []
+seasons: []
+date_range:
+  start: null
+  end: null
+include:
+  fixtures:
+    - participants
+features: {}
+""",
+        encoding="utf-8",
+    )
+
+    ingest_sportmonks.main(["--config", str(config), "--season-id", "2025", "--include-set", "statistics", "--dry-run"])
+    out = capsys.readouterr().out
+    assert "resolved include: statistics" in out
+    assert "include=statistics" in out
+
+    ingest_sportmonks.main(["--config", str(config), "--season-id", "2025", "--include", "participants;scores", "--dry-run"])
+    out = capsys.readouterr().out
+    assert "resolved include: participants;scores" in out
+
+    with pytest.raises(ValueError, match="Forbidden Sportmonks"):
+        ingest_sportmonks.main(["--config", str(config), "--season-id", "2025", "--include", "odds", "--dry-run"])
+
+
 def test_sportmonks_default_config_keeps_raw_output_off() -> None:
     config = ingest_sportmonks._load_config("configs/providers/sportmonks.yaml")
 
@@ -521,6 +562,31 @@ def test_sportmonks_fixture_and_statistics_transforms() -> None:
     assert stats.loc[0, "value"] == 10
 
 
+def test_sportmonks_transform_handles_nested_data_dicts_and_type_data_names() -> None:
+    record = _fixture(with_xg=False, with_pressure=False)
+    record["participants"] = {"data": {"id": 1, "name": "Home FC", "meta": {"location": "home"}}}
+    record["statistics"] = {
+        "data": {
+            "participant": {"data": {"id": 1}},
+            "type": {"data": {"id": 55, "name": "Shots"}},
+            "data": {"value": "12"},
+        }
+    }
+    record["xg"] = {"data": {"participant_id": 1, "value": 0.7}}
+    record["pressureIndex"] = {"data": {"minute": 8, "participant_id": 1, "pressure": 14}}
+
+    fixtures = fixtures_frame([record])
+    stats = fixture_statistics_frame([record])
+    xg = xg_team_frame([record])
+    pressure = pressure_frame([record])
+
+    assert fixtures.loc[0, "home_team_id"] == 1
+    assert stats.loc[0, "statistic_name"] == "Shots"
+    assert stats.loc[0, "value"] == "12"
+    assert xg.loc[0, "xg"] == 0.7
+    assert pressure.loc[0, "pressure_value"] == 14
+
+
 def test_sportmonks_transform_accepts_include_data_wrappers_and_casing_variants() -> None:
     record = _fixture(with_xg=False, with_pressure=False)
     record["participants"] = {"data": record["participants"]}
@@ -536,6 +602,30 @@ def test_sportmonks_transform_accepts_include_data_wrappers_and_casing_variants(
     assert bool(fixtures.loc[0, "has_pressure"]) is True
     assert xg.loc[0, "xg"] == 0.9
     assert pressure.loc[0, "pressure_value"] == 12
+
+
+def test_sportmonks_pressure_transform_accepts_alternate_numeric_value_keys() -> None:
+    record = _fixture(with_xg=False, with_pressure=False)
+    record["pressure"] = [{"minute": 3, "participant_id": 1, "pressure": 18}]
+
+    pressure = pressure_frame([record])
+
+    assert pressure.loc[0, "pressure_value"] == 18
+
+
+def test_sportmonks_payload_shape_helpers_summarize_includes() -> None:
+    payload = {"data": [_fixture()]}
+
+    shape = summarize_payload_shape(payload)
+
+    assert shape["records"] == 1
+    assert "data" in shape["top_level_keys"]
+    assert "participants" in nested_keys_seen([_fixture()])
+    presence = include_presence_summary([_fixture()])
+    assert presence["has_statistics"] is True
+    assert presence["has_lineups"] is True
+    assert presence["has_xg"] is True
+    assert presence["has_pressure"] is True
 
 
 def test_sportmonks_lineups_xg_and_pressure_missing_gracefully() -> None:
@@ -628,11 +718,147 @@ def test_validate_sportmonks_data_rejects_duplicate_fixtures_and_bad_pressure(tm
         validate_sportmonks_data.validate_sportmonks_tables(input_dir)
 
 
+def test_validate_sportmonks_data_allows_pressure_rows_with_missing_values(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    input_dir.mkdir()
+    fixtures = fixtures_frame([_fixture()])
+    fixtures.to_csv(input_dir / "sportmonks_fixtures.csv", index=False)
+    pd.DataFrame(columns=STATISTICS_COLUMNS).to_csv(input_dir / "sportmonks_fixture_statistics.csv", index=False)
+    pd.DataFrame(columns=[
+        "provider",
+        "provider_fixture_id",
+        "team_id",
+        "team_name",
+        "player_id",
+        "player_name",
+        "position_id",
+        "position_name",
+        "jersey_number",
+        "formation_position",
+        "starter",
+        "minutes_played",
+    ]).to_csv(input_dir / "sportmonks_lineups.csv", index=False)
+    pd.DataFrame(columns=["provider", "provider_fixture_id", "team_id", "team_name", "xg", "xg_first_half", "xg_second_half", "source", "coverage_score"]).to_csv(input_dir / "sportmonks_xg_team.csv", index=False)
+    pd.DataFrame(columns=["provider", "provider_fixture_id", "team_id", "team_name", "player_id", "player_name", "xg", "source", "coverage_score"]).to_csv(input_dir / "sportmonks_xg_player.csv", index=False)
+    pressure = pressure_frame([_fixture()])
+    pressure["pressure_value"] = pd.NA
+    pressure.to_csv(input_dir / "sportmonks_pressure.csv", index=False)
+
+    coverage = validate_sportmonks_data.validate_sportmonks_tables(input_dir)
+
+    pressure_row = coverage[coverage["entity"].eq("pressure")].iloc[0]
+    assert pressure_row["coverage_score"] == 0.0
+    assert "without numeric pressure values" in pressure_row["notes"]
+
+
 def test_sportmonks_transform_rejects_nested_betting_fields() -> None:
     payload = [{"id": 1, "nested": {"bookmaker_market": "blocked"}}]
 
     with pytest.raises(ValueError, match="forbidden odds/betting"):
         transform_all(payload)
+
+
+def test_sportmonks_probe_refuses_unscoped_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "token")
+    args = probe_sportmonks_api.build_parser().parse_args(["--max-calls", "1", "--no-raw"])
+
+    with pytest.raises(ValueError, match="Refusing broad Sportmonks probe"):
+        probe_sportmonks_api.run_probe(args)
+
+
+def test_sportmonks_probe_report_generation_from_mocked_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "secret-token")
+    config = tmp_path / "sportmonks.yaml"
+    config.write_text(
+        """
+base_url: "https://api.sportmonks.com/v3/football"
+api_token_env: SPORTMONKS_API_TOKEN
+processed_output_dir: processed
+include:
+  fixtures: []
+""",
+        encoding="utf-8",
+    )
+
+    class FakeClient:
+        def __init__(self, **kwargs: object) -> None:
+            self.kwargs = kwargs
+
+        def token(self) -> str:
+            return "secret-token"
+
+        def get(self, endpoint: str, *, params=None, includes=None, entity=None, paginate=True):
+            if "forbidden" in endpoint:
+                raise RuntimeError("HTTP 403 api_token secret-token")
+            fixture = _fixture()
+            fixture["id"] = 100
+            if includes == ["statistics"]:
+                fixture = {"id": 100, "statistics": {"data": [{"participant_id": 1, "type": {"data": {"name": "Shots"}}, "data": {"value": 9}}]}}
+            elif includes == ["lineups"]:
+                fixture = {"id": 100, "lineups": {"data": [{"team_id": 1, "player_id": 1}]}}
+            return [{"data": [fixture]}]
+
+    monkeypatch.setattr(probe_sportmonks_api, "SportmonksClient", FakeClient)
+    args = probe_sportmonks_api.build_parser().parse_args(
+        [
+            "--config",
+            str(config),
+            "--fixture-ids",
+            "100",
+            "--sample-size",
+            "1",
+            "--max-calls",
+            "5",
+            "--no-raw",
+            "--output",
+            str(tmp_path / "probe.csv"),
+            "--json-summary",
+            str(tmp_path / "summary.json"),
+            "--shape-output",
+            str(tmp_path / "shape.csv"),
+        ]
+    )
+
+    report, shape_report, summary = probe_sportmonks_api.run_probe(args)
+
+    captured = capsys.readouterr()
+    assert "secret-token" not in captured.out
+    assert len(report) == 4
+    assert len(shape_report) == 4
+    assert summary["calls_made"] == 5
+    assert report["has_statistics"].any()
+    assert "secret-token" not in report.to_string()
+
+
+def test_sportmonks_probe_optional_errors_become_diagnostics(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("SPORTMONKS_API_TOKEN", "token")
+    config = tmp_path / "sportmonks.yaml"
+    config.write_text("base_url: x\napi_token_env: SPORTMONKS_API_TOKEN\nprocessed_output_dir: processed\n", encoding="utf-8")
+
+    class FakeClient:
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def token(self) -> str:
+            return "token"
+
+        def get(self, endpoint: str, *, params=None, includes=None, entity=None, paginate=True):
+            if includes:
+                raise RuntimeError("HTTP 403 Forbidden")
+            return [{"data": [{"id": 100}]}]
+
+    monkeypatch.setattr(probe_sportmonks_api, "SportmonksClient", FakeClient)
+    args = probe_sportmonks_api.build_parser().parse_args(
+        ["--config", str(config), "--fixture-ids", "100", "--sample-size", "1", "--max-calls", "3", "--no-raw"]
+    )
+
+    report, _, _ = probe_sportmonks_api.run_probe(args)
+
+    errors = report[report["status"].eq("error")]
+    assert not errors.empty
+    assert "subscription/add-on" in errors["notes"].iloc[0]
 
 
 def test_sportmonks_inventory_and_feature_readiness_from_normalized_tables(tmp_path: Path) -> None:
@@ -675,6 +901,21 @@ def test_sportmonks_team_match_features_build_against_columns_and_missing_option
     assert bool(home["has_lineups"]) is False
     assert bool(home["has_pressure"]) is False
     assert coverage.loc[coverage["metric"].eq("xg"), "coverage_rate"].iloc[0] == 0.0
+
+
+def test_sportmonks_team_match_features_do_not_guess_blank_statistic_names(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    _write_sportmonks_normalized_tables(input_dir)
+    stats = pd.read_csv(input_dir / "sportmonks_fixture_statistics.csv")
+    stats["statistic_name"] = pd.NA
+    stats.to_csv(input_dir / "sportmonks_fixture_statistics.csv", index=False)
+
+    features, coverage = build_sportmonks_team_match_features.build_team_match_features(input_dir)
+    home = features[(features["provider_fixture_id"].astype(str).eq("100")) & (features["team_id"].astype(str).eq("1"))].iloc[0]
+
+    assert bool(home["has_statistics"]) is True
+    assert pd.isna(home["shots_for"])
+    assert coverage.loc[coverage["metric"].eq("statistics"), "coverage_rate"].iloc[0] == 1.0
 
 
 def test_sportmonks_team_match_features_include_xg_lineups_and_pressure_when_available(tmp_path: Path) -> None:

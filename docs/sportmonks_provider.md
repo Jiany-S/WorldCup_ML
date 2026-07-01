@@ -150,6 +150,62 @@ python scripts/validate_sportmonks_data.py --input-dir data/interim --coverage-o
 
 Validation checks required columns, impossible duplicates, xG source/coverage fields, and forbids odds or betting columns. Missing xG or pressure is allowed and reported as zero coverage.
 
+## When Include Tables Are Empty
+
+Empty include-derived tables can mean trial/subscription limits, wrong include names, date ranges without completed data, endpoint-specific access limits, or an unrecognized response shape. Use the probe before changing model code.
+
+A. Probe base fixtures:
+
+```powershell
+python scripts\probe_sportmonks_api.py --config configs\providers\sportmonks.yaml --date-from 2025-01-01 --date-to 2025-01-07 --sample-size 5 --max-calls 20 --no-raw
+```
+
+B. Probe one known fixture with all non-betting includes:
+
+```powershell
+python scripts\probe_sportmonks_api.py --config configs\providers\sportmonks.yaml --fixture-ids YOUR_FIXTURE_ID --sample-size 1 --max-calls 10 --no-raw
+```
+
+C. Try include-enabled ingest:
+
+```powershell
+python scripts\ingest_sportmonks.py --config configs\providers\sportmonks.yaml --date-from 2025-01-01 --date-to 2025-01-02 --include-set all_non_betting --no-raw
+```
+
+D. Validate:
+
+```powershell
+python scripts\validate_sportmonks_data.py --input-dir data\interim --coverage-output data\processed\sportmonks_provider_coverage.csv
+```
+
+Probe outputs are local/generated:
+
+- `data/processed/sportmonks_api_probe_report.csv`
+- `data/processed/sportmonks_api_probe_summary.json`
+- `data/processed/sportmonks_response_shape_report.csv`
+
+The ingest CLI supports named include sets:
+
+```powershell
+--include-set base
+--include-set participants_scores_state
+--include-set statistics
+--include-set lineups
+--include-set events
+--include-set formations
+--include-set xg
+--include-set pressure
+--include-set all_non_betting
+```
+
+Custom non-betting includes are supported with:
+
+```powershell
+--include "participants;scores;state"
+```
+
+`--no-includes` remains supported and is equivalent to `--include-set base`. Betting/odds includes are rejected.
+
 ## Feature-Building Rules
 
 `scripts/build_sportmonks_team_match_features.py` builds one row per fixture-team from normalized Sportmonks CSVs. Goals are only populated when safe mapped statistic names are present in `sportmonks_fixture_statistics.csv`; the script does not invent scores or xG.
