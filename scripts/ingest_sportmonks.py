@@ -26,7 +26,7 @@ INCLUDE_SETS = {
     "lineups": ["lineups"],
     "events": ["events"],
     "formations": ["formations"],
-    "xg": ["xGFixture"],
+    "xg": ["xGFixture.type"],
     "pressure": ["pressure"],
     "all_non_betting": [
         "participants",
@@ -36,7 +36,7 @@ INCLUDE_SETS = {
         "statistics",
         "events",
         "formations",
-        "xGFixture",
+        "xGFixture.type",
         "pressure",
     ],
 }

@@ -247,6 +247,8 @@ def xg_team_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
         teams = _team_lookup(fixture)
         xg_rows = _xg_records(fixture)
         for item in xg_rows:
+            if not _is_team_xg_record(item):
+                continue
             team_id = _team_id(item)
             rows.append(
                 {
@@ -409,23 +411,27 @@ def _starter_value(lineup: dict[str, Any]) -> bool:
 
 
 def _xg_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    for key in ("xGFixture", "xgFixture", "xg_fixture", "xG", "xg"):
-        records.extend(_list_value(fixture, key))
-    return records
+    return _list_values_for_keys(fixture, ("xGFixture", "xgFixture", "xg_fixture", "xG", "xg"))
 
 
 def _xg_player_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    for key in ("xGPlayer", "xgPlayer", "xg_player"):
-        records.extend(_list_value(fixture, key))
-    return records
+    return _list_values_for_keys(fixture, ("xGPlayer", "xgPlayer", "xg_player"))
 
 
 def _pressure_records(fixture: dict[str, Any]) -> list[dict[str, Any]]:
+    return _list_values_for_keys(fixture, ("pressure", "Pressure", "pressureIndex", "pressure_index"))
+
+
+def _list_values_for_keys(mapping: dict[str, Any], keys: tuple[str, ...]) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
-    for key in ("pressure", "Pressure", "pressureIndex", "pressure_index"):
-        records.extend(_list_value(fixture, key))
+    seen_actual_keys: set[str] = set()
+    actual_key_by_lower = {str(existing).lower(): str(existing) for existing in mapping}
+    for key in keys:
+        actual_key = actual_key_by_lower.get(key.lower())
+        if actual_key is None or actual_key.lower() in seen_actual_keys:
+            continue
+        seen_actual_keys.add(actual_key.lower())
+        records.extend(_list_value(mapping, actual_key))
     return records
 
 
@@ -471,6 +477,23 @@ def _value_field(item: dict[str, Any]) -> Any:
     if data is not None and not isinstance(data, (dict, list)):
         return data
     return None
+
+
+def _is_team_xg_record(item: dict[str, Any]) -> bool:
+    stat_type = _first_dict(item, "type", "statistic_type")
+    developer_name = str(stat_type.get("developer_name") or "").upper()
+    code = str(stat_type.get("code") or "").lower()
+    name = str(stat_type.get("name") or "").lower()
+    if developer_name or code or name:
+        return (
+            developer_name == "EXPECTED_GOALS"
+            or code == "expected-goals"
+            or name == "expected goals (xg)"
+        )
+    type_id = item.get("type_id")
+    if type_id is not None:
+        return str(type_id) == "5304"
+    return item.get("xg") is not None or item.get("value") is not None
 
 
 def nested_keys_seen(records: list[dict[str, Any]]) -> list[str]:

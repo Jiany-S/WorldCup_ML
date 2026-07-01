@@ -604,6 +604,35 @@ def test_sportmonks_transform_accepts_include_data_wrappers_and_casing_variants(
     assert pressure.loc[0, "pressure_value"] == 12
 
 
+def test_sportmonks_xg_fixture_filters_to_expected_goals_only() -> None:
+    record = _fixture(with_xg=False, with_pressure=False)
+    record["xGFixture"] = [
+        {
+            "participant_id": 1,
+            "type_id": 34,
+            "data": {"value": 11},
+            "type": {"developer_name": "CORNERS", "name": "Corners", "code": "corners"},
+        },
+        {
+            "participant_id": 1,
+            "type_id": 5304,
+            "data": {"value": 0.66},
+            "type": {"developer_name": "EXPECTED_GOALS", "name": "Expected Goals (xG)", "code": "expected-goals"},
+        },
+        {
+            "participant_id": 1,
+            "type_id": 7939,
+            "data": {"value": 1.31},
+            "type": {"developer_name": "EXPECTED_POINTS", "name": "Expected Points (xPTS)", "code": "expected-points"},
+        },
+    ]
+
+    xg = xg_team_frame([record])
+
+    assert len(xg) == 1
+    assert xg.loc[0, "xg"] == 0.66
+
+
 def test_sportmonks_pressure_transform_accepts_alternate_numeric_value_keys() -> None:
     record = _fixture(with_xg=False, with_pressure=False)
     record["pressure"] = [{"minute": 3, "participant_id": 1, "pressure": 18}]
