@@ -5,9 +5,12 @@ from pathlib import Path
 import pytest
 
 from scripts import (
+    audit_sportmonks_data,
     build_team_elo_ratings,
     build_statsbomb_match_metadata,
     build_features,
+    build_sportmonks_rolling_features,
+    build_sportmonks_team_match_features,
     build_xg_features,
     evaluate_bayesian_dynamic,
     evaluate_bayesian_static,
@@ -17,6 +20,7 @@ from scripts import (
     ingest_sportmonks,
     ingest_statsbomb_open_data,
     merge_event_features,
+    merge_sportmonks_features,
     merge_team_ratings,
     predict_bayesian_dynamic,
     predict_bayesian_static,
@@ -135,6 +139,18 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     validate_sportmonks_args = validate_sportmonks_data.build_parser().parse_args(
         ["--input-dir", "interim", "--coverage-output", "sportmonks_coverage.csv"]
     )
+    audit_sportmonks_args = audit_sportmonks_data.build_parser().parse_args(
+        ["--input-dir", "interim", "--output", "inventory.csv", "--coverage-output", "readiness.csv"]
+    )
+    sportmonks_team_match_args = build_sportmonks_team_match_features.build_parser().parse_args(
+        ["--input-dir", "interim", "--output", "team_match.csv", "--coverage-output", "team_match_coverage.csv"]
+    )
+    sportmonks_rolling_args = build_sportmonks_rolling_features.build_parser().parse_args(
+        ["--team-match-features", "team_match.csv", "--output", "rolling.csv", "--window-matches", "3", "--as-of-date", "2026-06-10"]
+    )
+    sportmonks_merge_args = merge_sportmonks_features.build_parser().parse_args(
+        ["--rolling-features", "rolling.csv", "--fixture-input", "fixtures.csv", "--output", "enriched.csv"]
+    )
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
@@ -144,6 +160,10 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     assert sportmonks_args.config == "sportmonks.yaml"
     assert sportmonks_args.dry_run is True
     assert validate_sportmonks_args.coverage_output == "sportmonks_coverage.csv"
+    assert audit_sportmonks_args.output == "inventory.csv"
+    assert sportmonks_team_match_args.coverage_output == "team_match_coverage.csv"
+    assert sportmonks_rolling_args.window_matches == 3
+    assert sportmonks_merge_args.output == "enriched.csv"
     assert statsbomb_args.input == "events_dir"
     assert statsbomb_args.home_team == "A"
     assert statsbomb_args.away_team == "B"

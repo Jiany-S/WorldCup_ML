@@ -1,0 +1,44 @@
+input_dir: data/interim
+team_match_features_output: data/processed/sportmonks_team_match_features.csv
+team_match_feature_coverage_output: data/processed/sportmonks_team_match_feature_coverage.csv
+rolling_features_output: data/processed/sportmonks_team_rolling_features.csv
+enriched_fixture_output: data/processed/fixture_prediction_input_sportmonks_enriched.csv
+fixture_input: data/processed/fixture_prediction_input.csv
+window_matches: 5
+as_of_date: "2026-06-10"
+allowed_statistic_name_mappings:
+  goals:
+    - goals
+    - goal
+    - score
+    - total goals
+  shots:
+    - shots
+    - shots total
+    - total shots
+  shots_on_target:
+    - shots on target
+    - shots on goal
+    - on target
+  possession_pct:
+    - ball possession
+    - possession
+    - possession percentage
+  corners:
+    - corners
+    - corner kicks
+  yellow_cards:
+    - yellow cards
+    - yellowcards
+    - yellow card
+  red_cards:
+    - red cards
+    - redcards
+    - red card
+minimum_coverage_thresholds:
+  fixtures_and_scores: 1.0
+  team_match_statistics: 0.0
+  lineups_and_minutes: 0.0
+  team_xg: 0.0
+  player_xg: 0.0
+  pressure: 0.0

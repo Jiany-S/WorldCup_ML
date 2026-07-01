@@ -224,7 +224,7 @@ data/interim/sportmonks_xg_team.csv
 data/interim/sportmonks_xg_player.csv
 data/interim/sportmonks_pressure.csv
 data/processed/sportmonks_provider_coverage.csv
-data/processed/sportmonks_api_usage.csv
+data/processed/sportmonks_api_usage_log.csv
 ```
 
 Current result for the no-include trial pull:
@@ -245,6 +245,37 @@ Validation command for local Sportmonks outputs:
 ```powershell
 python scripts\validate_sportmonks_data.py --input-dir data\interim --coverage-output data\processed\sportmonks_provider_coverage.csv
 ```
+
+Controlled feature workflow:
+
+```powershell
+python scripts\ingest_sportmonks.py --config configs\providers\sportmonks.yaml --date-from 2025-01-01 --date-to 2025-01-07 --no-includes --no-raw
+python scripts\ingest_sportmonks.py --config configs\providers\sportmonks.yaml --date-from 2025-01-01 --date-to 2025-01-02 --no-raw
+python scripts\validate_sportmonks_data.py --input-dir data\interim --coverage-output data\processed\sportmonks_provider_coverage.csv
+python scripts\audit_sportmonks_data.py --input-dir data\interim --output data\processed\sportmonks_data_inventory.csv --coverage-output data\processed\sportmonks_feature_readiness.csv
+python scripts\build_sportmonks_team_match_features.py --input-dir data\interim --output data\processed\sportmonks_team_match_features.csv --coverage-output data\processed\sportmonks_team_match_feature_coverage.csv
+python scripts\build_sportmonks_rolling_features.py --team-match-features data\processed\sportmonks_team_match_features.csv --output data\processed\sportmonks_team_rolling_features.csv --window-matches 5 --as-of-date 2026-06-10
+python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input.csv --output data\processed\fixture_prediction_input_sportmonks_enriched.csv --as-of-date 2026-06-10
+```
+
+New Sportmonks-derived processed outputs are local-only:
+
+```text
+data/processed/sportmonks_data_inventory.csv
+data/processed/sportmonks_feature_readiness.csv
+data/processed/sportmonks_team_match_features.csv
+data/processed/sportmonks_team_match_feature_coverage.csv
+data/processed/sportmonks_team_rolling_features.csv
+data/processed/fixture_prediction_input_sportmonks_enriched.csv
+```
+
+Feature-building rules:
+
+- Team-match features use only normalized Sportmonks outputs.
+- Missing xG, pressure, and lineups are allowed and represented through null feature values plus coverage flags.
+- Goals are only populated from safe mapped normalized statistics; they are not invented.
+- Rolling features use strictly earlier matches only and apply `--as-of-date 2026-06-10` for pre-tournament tables.
+- The optional merge writes `fixture_prediction_input_sportmonks_enriched.csv` and does not overwrite the base rated fixture input.
 
 The provider layer must not use betting/odds data. If a payload includes actual odds, betting, bookmaker, or market fields, ingestion should fail rather than silently consume them.
 

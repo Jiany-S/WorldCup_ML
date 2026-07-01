@@ -9,7 +9,14 @@ from urllib.parse import parse_qs, urlparse
 import pandas as pd
 import pytest
 
-from scripts import ingest_sportmonks, validate_sportmonks_data
+from scripts import (
+    audit_sportmonks_data,
+    build_sportmonks_rolling_features,
+    build_sportmonks_team_match_features,
+    ingest_sportmonks,
+    merge_sportmonks_features,
+    validate_sportmonks_data,
+)
 from wc26.ingestion.sources.sportmonks import SportmonksAdapter
 from wc26.ingestion.providers.sportmonks_client import SportmonksClient, SportmonksResponse
 from wc26.ingestion.providers.sportmonks_transform import (
@@ -24,6 +31,138 @@ from wc26.ingestion.providers.sportmonks_transform import (
     transform_all,
     xg_team_frame,
 )
+
+
+def _write_sportmonks_normalized_tables(input_dir: Path, *, include_xg: bool = False, include_lineups: bool = True, include_pressure: bool = False) -> None:
+    input_dir.mkdir()
+    fixtures = pd.DataFrame(
+        [
+            {
+                "provider": "sportmonks",
+                "provider_fixture_id": "100",
+                "date": "2025-01-01",
+                "starting_at": "2025-01-01 15:00:00",
+                "league_id": 8,
+                "season_id": 2025,
+                "stage_id": 1,
+                "round_id": 1,
+                "group_id": None,
+                "home_team_id": "1",
+                "away_team_id": "2",
+                "home_team_name": "Home FC",
+                "away_team_name": "Away FC",
+                "state_id": 5,
+                "state_name": "Finished",
+                "venue_id": 9,
+                "has_lineups": include_lineups,
+                "has_statistics": True,
+                "has_xg": include_xg,
+                "has_pressure": include_pressure,
+            },
+            {
+                "provider": "sportmonks",
+                "provider_fixture_id": "101",
+                "date": "2025-01-08",
+                "starting_at": "2025-01-08 15:00:00",
+                "league_id": 8,
+                "season_id": 2025,
+                "stage_id": 1,
+                "round_id": 2,
+                "group_id": None,
+                "home_team_id": "1",
+                "away_team_id": "2",
+                "home_team_name": "Home FC",
+                "away_team_name": "Away FC",
+                "state_id": 5,
+                "state_name": "Finished",
+                "venue_id": 9,
+                "has_lineups": False,
+                "has_statistics": True,
+                "has_xg": include_xg,
+                "has_pressure": include_pressure,
+            },
+        ],
+        columns=FIXTURE_COLUMNS,
+    )
+    stats_rows = []
+    values = {
+        ("100", "1"): {"Goals": 2, "Shots": 10, "Shots on Target": 4, "Ball Possession": "55%", "Corners": 6, "Yellow Cards": 1, "Red Cards": 0},
+        ("100", "2"): {"Goals": 1, "Shots": 8, "Shots on Target": 3, "Ball Possession": "45%", "Corners": 4, "Yellow Cards": 2, "Red Cards": 0},
+        ("101", "1"): {"Goals": 3, "Shots": 12, "Shots on Target": 5, "Ball Possession": "60%", "Corners": 7, "Yellow Cards": 0, "Red Cards": 0},
+        ("101", "2"): {"Goals": 2, "Shots": 9, "Shots on Target": 4, "Ball Possession": "40%", "Corners": 2, "Yellow Cards": 1, "Red Cards": 1},
+    }
+    for (fixture_id, team_id), stats in values.items():
+        for index, (name, value) in enumerate(stats.items(), start=1):
+            stats_rows.append(
+                {
+                    "provider": "sportmonks",
+                    "provider_fixture_id": fixture_id,
+                    "team_id": team_id,
+                    "team_name": "Home FC" if team_id == "1" else "Away FC",
+                    "statistic_type_id": index,
+                    "statistic_name": name,
+                    "value": value,
+                    "period": "ALL",
+                    "source": "sportmonks",
+                }
+            )
+    statistics = pd.DataFrame(stats_rows, columns=STATISTICS_COLUMNS)
+    lineups = pd.DataFrame(columns=[
+        "provider",
+        "provider_fixture_id",
+        "team_id",
+        "team_name",
+        "player_id",
+        "player_name",
+        "position_id",
+        "position_name",
+        "jersey_number",
+        "formation_position",
+        "starter",
+        "minutes_played",
+    ])
+    if include_lineups:
+        lineups = pd.DataFrame(
+            [
+                {
+                    "provider": "sportmonks",
+                    "provider_fixture_id": "100",
+                    "team_id": "1",
+                    "team_name": "Home FC",
+                    "player_id": player_id,
+                    "player_name": f"Player {player_id}",
+                    "position_id": 1,
+                    "position_name": "Midfielder",
+                    "jersey_number": player_id,
+                    "formation_position": player_id,
+                    "starter": player_id <= 11,
+                    "minutes_played": 90,
+                }
+                for player_id in range(1, 12)
+            ]
+        )
+    xg = pd.DataFrame(columns=["provider", "provider_fixture_id", "team_id", "team_name", "xg", "xg_first_half", "xg_second_half", "source", "coverage_score"])
+    if include_xg:
+        xg = pd.DataFrame(
+            [
+                {"provider": "sportmonks", "provider_fixture_id": "100", "team_id": "1", "team_name": "Home FC", "xg": 1.4, "xg_first_half": 0.7, "xg_second_half": 0.7, "source": "sportmonks", "coverage_score": 1.0},
+                {"provider": "sportmonks", "provider_fixture_id": "100", "team_id": "2", "team_name": "Away FC", "xg": 0.8, "xg_first_half": 0.4, "xg_second_half": 0.4, "source": "sportmonks", "coverage_score": 1.0},
+            ]
+        )
+    pressure = pd.DataFrame(columns=["provider", "provider_fixture_id", "minute", "team_id", "team_name", "pressure_value", "source"])
+    if include_pressure:
+        pressure = pd.DataFrame(
+            [
+                {"provider": "sportmonks", "provider_fixture_id": "100", "minute": 10, "team_id": "1", "team_name": "Home FC", "pressure_value": 44, "source": "sportmonks"},
+                {"provider": "sportmonks", "provider_fixture_id": "100", "minute": 10, "team_id": "2", "team_name": "Away FC", "pressure_value": 22, "source": "sportmonks"},
+            ]
+        )
+    fixtures.to_csv(input_dir / "sportmonks_fixtures.csv", index=False)
+    statistics.to_csv(input_dir / "sportmonks_fixture_statistics.csv", index=False)
+    lineups.to_csv(input_dir / "sportmonks_lineups.csv", index=False)
+    xg.to_csv(input_dir / "sportmonks_xg_team.csv", index=False)
+    pd.DataFrame(columns=["provider", "provider_fixture_id", "team_id", "team_name", "player_id", "player_name", "xg", "source", "coverage_score"]).to_csv(input_dir / "sportmonks_xg_player.csv", index=False)
+    pressure.to_csv(input_dir / "sportmonks_pressure.csv", index=False)
 
 
 def _fixture(*, with_xg: bool = True, with_pressure: bool = True) -> dict[str, object]:
@@ -494,6 +633,131 @@ def test_sportmonks_transform_rejects_nested_betting_fields() -> None:
 
     with pytest.raises(ValueError, match="forbidden odds/betting"):
         transform_all(payload)
+
+
+def test_sportmonks_inventory_and_feature_readiness_from_normalized_tables(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    _write_sportmonks_normalized_tables(input_dir, include_xg=True, include_pressure=True)
+
+    inventory = audit_sportmonks_data.build_inventory(input_dir)
+    readiness = audit_sportmonks_data.build_feature_readiness(input_dir)
+
+    fixtures = inventory[inventory["table_name"].eq("fixtures")].iloc[0]
+    assert fixtures["rows"] == 2
+    assert fixtures["unique_fixtures"] == 2
+    assert fixtures["date_min"] == "2025-01-01"
+    assert fixtures["date_max"] == "2025-01-08"
+    assert bool(fixtures["has_data"]) is True
+    families = set(readiness["feature_family"])
+    assert {"fixtures_and_scores", "team_match_statistics", "team_xg", "pressure", "provider_coverage"} <= families
+    assert bool(readiness.loc[readiness["feature_family"].eq("team_xg"), "usable_for_modeling"].iloc[0]) is True
+
+
+def test_sportmonks_team_match_features_build_against_columns_and_missing_optional_data(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    _write_sportmonks_normalized_tables(input_dir, include_xg=False, include_lineups=False, include_pressure=False)
+
+    features, coverage = build_sportmonks_team_match_features.build_team_match_features(input_dir)
+    home = features[(features["provider_fixture_id"].astype(str).eq("100")) & (features["team_id"].astype(str).eq("1"))].iloc[0]
+
+    assert list(features.columns) == build_sportmonks_team_match_features.TEAM_MATCH_COLUMNS
+    assert len(features) == 4
+    assert home["goals_for"] == 2
+    assert home["goals_against"] == 1
+    assert home["shots_for"] == 10
+    assert home["shots_against"] == 8
+    assert home["shots_on_target_for"] == 4
+    assert home["shots_on_target_against"] == 3
+    assert home["possession_pct_for"] == 55
+    assert home["possession_pct_against"] == 45
+    assert home["xg_source"] == "missing"
+    assert bool(home["has_xg"]) is False
+    assert bool(home["has_lineups"]) is False
+    assert bool(home["has_pressure"]) is False
+    assert coverage.loc[coverage["metric"].eq("xg"), "coverage_rate"].iloc[0] == 0.0
+
+
+def test_sportmonks_team_match_features_include_xg_lineups_and_pressure_when_available(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    _write_sportmonks_normalized_tables(input_dir, include_xg=True, include_lineups=True, include_pressure=True)
+
+    features, _ = build_sportmonks_team_match_features.build_team_match_features(input_dir)
+    home = features[(features["provider_fixture_id"].astype(str).eq("100")) & (features["team_id"].astype(str).eq("1"))].iloc[0]
+
+    assert home["xg_for"] == 1.4
+    assert home["xg_against"] == 0.8
+    assert home["lineup_players"] == 11
+    assert home["starters_count"] == 11
+    assert home["total_minutes_known"] == 990
+    assert home["pressure_for"] == 44
+    assert home["pressure_against"] == 22
+    assert bool(home["has_xg"]) is True
+    assert bool(home["has_lineups"]) is True
+    assert bool(home["has_pressure"]) is True
+
+
+def test_sportmonks_feature_build_rejects_odds_columns(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    _write_sportmonks_normalized_tables(input_dir)
+    fixtures = pd.read_csv(input_dir / "sportmonks_fixtures.csv")
+    fixtures["odds"] = 1.5
+    fixtures.to_csv(input_dir / "sportmonks_fixtures.csv", index=False)
+
+    with pytest.raises(ValueError, match="Forbidden odds/betting"):
+        build_sportmonks_team_match_features.build_team_match_features(input_dir)
+
+
+def test_sportmonks_rolling_features_use_only_prior_matches_and_as_of_cutoff(tmp_path: Path) -> None:
+    team_match = tmp_path / "team_match.csv"
+    pd.DataFrame(
+        [
+            {"date": "2025-01-01", "provider_fixture_id": "1", "team_id": "1", "team_name": "Home FC", "goals_for": 2, "goals_against": 1, "xg_for": 1.4, "xg_against": 0.8, "shots_for": 10, "shots_against": 8, "shots_on_target_for": 4, "shots_on_target_against": 3, "possession_pct_for": 55, "corners_for": 6, "corners_against": 4, "yellow_cards_for": 1, "red_cards_for": 0, "yellow_cards_against": 2, "red_cards_against": 0, "has_lineups": True, "has_xg": True, "has_pressure": False, "sportmonks_coverage_score": 0.8},
+            {"date": "2025-01-08", "provider_fixture_id": "2", "team_id": "1", "team_name": "Home FC", "goals_for": 3, "goals_against": 2, "xg_for": 1.9, "xg_against": 1.1, "shots_for": 12, "shots_against": 9, "shots_on_target_for": 5, "shots_on_target_against": 4, "possession_pct_for": 60, "corners_for": 7, "corners_against": 2, "yellow_cards_for": 0, "red_cards_for": 0, "yellow_cards_against": 1, "red_cards_against": 1, "has_lineups": False, "has_xg": False, "has_pressure": False, "sportmonks_coverage_score": 0.4},
+            {"date": "2026-07-01", "provider_fixture_id": "3", "team_id": "1", "team_name": "Home FC", "goals_for": 99, "goals_against": 99, "sportmonks_coverage_score": 1.0},
+        ]
+    ).to_csv(team_match, index=False)
+
+    rolling = build_sportmonks_rolling_features.build_rolling_features(team_match, window_matches=5, as_of_date="2026-06-10")
+    second = rolling[rolling["date"].eq("2025-01-08")].iloc[0]
+
+    assert list(rolling.columns) == build_sportmonks_rolling_features.ROLLING_COLUMNS
+    assert set(rolling["date"]) == {"2025-01-01", "2025-01-08"}
+    assert rolling.loc[rolling["date"].eq("2025-01-01"), "prior_matches"].iloc[0] == 0
+    assert second["prior_matches"] == 1
+    assert second["goals_for_per_match"] == 2
+    assert second["goals_against_per_match"] == 1
+    assert second["xg_diff_per_match"] == 0.6
+    assert bool(second["leakage_safe"]) is True
+
+
+def test_sportmonks_merge_keeps_base_file_and_missing_team_coverage_zero(tmp_path: Path) -> None:
+    fixtures = tmp_path / "fixture_prediction_input.csv"
+    rolling = tmp_path / "rolling.csv"
+    fixtures_frame = pd.DataFrame(
+        [{"fixture_id": "f1", "date": "2026-06-11", "team_a": "Home FC", "team_b": "Missing FC"}]
+    )
+    fixtures_frame.to_csv(fixtures, index=False)
+    original = fixtures.read_text(encoding="utf-8")
+    pd.DataFrame(
+        [
+            {
+                "date": "2025-01-08",
+                "team_id": "1",
+                "team_name": "Home FC",
+                "prior_matches": 1,
+                "goals_for_per_match": 2.0,
+                "sportmonks_coverage_score": 0.8,
+                "source": "sportmonks",
+            }
+        ]
+    ).to_csv(rolling, index=False)
+
+    enriched = merge_sportmonks_features.merge_sportmonks_features(rolling, fixtures, as_of_date="2026-06-10")
+
+    assert fixtures.read_text(encoding="utf-8") == original
+    assert enriched.loc[0, "sportmonks_team_a_coverage_score"] == 0.8
+    assert enriched.loc[0, "sportmonks_team_b_coverage_score"] == 0.0
+    assert enriched.loc[0, "sportmonks_team_b_source"] == "missing"
 
 
 def test_legacy_sportmonks_adapter_is_compatibility_wrapper(monkeypatch: pytest.MonkeyPatch) -> None:
