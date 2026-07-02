@@ -97,7 +97,7 @@ python scripts\build_sportmonks_rolling_features.py --team-match-features data\p
 Step 7: optionally create an enriched fixture input:
 
 ```powershell
-python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input.csv --output data\processed\fixture_prediction_input_sportmonks_enriched.csv --as-of-date 2026-06-10
+python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input_rated.csv --output data\processed\fixture_prediction_input_sportmonks_enriched.csv --as-of-date 2026-06-10 --allow-exact-name-fallback
 ```
 
 This last step writes a separate file and does not overwrite `data/processed/fixture_prediction_input.csv`.
@@ -206,13 +206,105 @@ Custom non-betting includes are supported with:
 
 `--no-includes` remains supported and is equivalent to `--include-set base`. Betting/odds includes are rejected.
 
+## Sportmonks-Enriched Prediction Experiment
+
+Sportmonks can be used in predictions only through the explicit `sportmonks_enriched_v1` experiment. It is not part of the default rated pipeline, and it does not replace `baseline_v2`.
+
+Build or refresh the local Sportmonks feature inputs first:
+
+```powershell
+python scripts\audit_sportmonks_data.py --input-dir data\interim --output data\processed\sportmonks_data_inventory.csv --coverage-output data\processed\sportmonks_feature_readiness.csv
+python scripts\build_sportmonks_team_match_features.py --input-dir data\interim --output data\processed\sportmonks_team_match_features.csv --coverage-output data\processed\sportmonks_team_match_feature_coverage.csv
+python scripts\build_sportmonks_rolling_features.py --team-match-features data\processed\sportmonks_team_match_features.csv --output data\processed\sportmonks_team_rolling_features.csv --window-matches 5 --as-of-date 2026-06-10
+python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input_rated.csv --output data\processed\fixture_prediction_input_sportmonks_enriched.csv --as-of-date 2026-06-10 --allow-exact-name-fallback
+python scripts\check_sportmonks_feature_readiness.py --readiness data\processed\sportmonks_feature_readiness.csv --team-match-coverage data\processed\sportmonks_team_match_feature_coverage.csv --rolling-features data\processed\sportmonks_team_rolling_features.csv --allow-fixtures-only --output reports\tables\sportmonks_feature_readiness.md
+```
+
+Run the smoke experiment with:
+
+```powershell
+python scripts\run_final_pipeline.py --config configs\final_pipeline_report_sportmonks_enriched_smoke.yaml
+```
+
+Run the larger explicit experiment with:
+
+```powershell
+python scripts\run_final_pipeline.py --config configs\final_pipeline_report_sportmonks_enriched_fast.yaml
+```
+
+The experiment writes separate local outputs under `data/processed/sportmonks_enriched*` and `reports/tables/sportmonks_enriched*`. It also writes root diagnostic aliases:
+
+- `reports/tables/sportmonks_enriched_feature_usage.md`
+- `reports/tables/sportmonks_enriched_model_comparison.md`
+
+The enriched model uses Sportmonks columns only when both teams in a fixture have usable rolling coverage. If coverage is missing for a World Cup fixture team, the adjustment is zero and the model falls back to the calibrated `baseline_v2` behavior for that row. This is expected while local Sportmonks pulls cover only a small sample of fixtures or leagues.
+
+No model-quality improvement claim should be made from this experiment until the diagnostics show meaningful team coverage for the actual prediction fixtures and the comparison metrics improve in leakage-safe backtests.
+
+## National-Team Mapping Workflow
+
+The generic Sportmonks-enriched fixture input can have zero useful World Cup coverage when provider team names or IDs are not mapped to the canonical WC fixture teams. Use the national-team workflow to discover candidates, resolve mappings, ingest bounded history, and merge by Sportmonks team ID.
+
+Discovery is bounded and candidate-only:
+
+```powershell
+python scripts\discover_sportmonks_national_teams.py --fixture-input data\processed\fixture_prediction_input.csv --config configs\providers\sportmonks.yaml --as-of-date 2026-06-10 --output data\processed\sportmonks_national_team_mapping_candidates.csv --coverage-output data\processed\sportmonks_national_team_coverage.csv --no-raw
+```
+
+The discovery endpoint pattern is config-driven. The default is `teams/search/{query}`; if Sportmonks changes the accessible team-search endpoint for the local account, set `national_team_discovery.endpoint_patterns` in `configs/providers/sportmonks.yaml`.
+
+Resolve mappings with manual override support:
+
+```powershell
+python scripts\resolve_sportmonks_team_mapping.py --candidates data\processed\sportmonks_national_team_mapping_candidates.csv --manual-mapping data\raw\sportmonks\sportmonks_national_team_mapping.csv --output data\processed\sportmonks_national_team_mapping_resolved.csv --unmapped-output data\processed\sportmonks_unmapped_wc_teams.csv
+```
+
+Use `data/templates/sportmonks_national_team_mapping_template.csv` as the committed template. The local manual mapping file under `data/raw/sportmonks/` is ignored and must not be committed. The resolver auto-accepts only one high-confidence exact national-team match; ambiguous teams stay in manual review.
+
+Ingest bounded national-team fixture history:
+
+```powershell
+python scripts\ingest_sportmonks_national_team_history.py --mapping data\processed\sportmonks_national_team_mapping_resolved.csv --config configs\providers\sportmonks.yaml --date-from 2022-01-01 --date-to 2026-06-10 --include-set all_non_betting --output-prefix sportmonks_national --no-raw
+```
+
+The default team-history endpoint pattern is `fixtures/between/{date_from}/{date_to}/{team_id}`. If that endpoint is not accessible for the local account, configure `national_team_history.endpoint_patterns`. The script never broad-downloads and deduplicates fixtures returned for both teams.
+
+Validate and build national-team features:
+
+```powershell
+python scripts\validate_sportmonks_data.py --input-dir data\interim --coverage-output data\processed\sportmonks_national_provider_coverage.csv --output-prefix sportmonks_national
+python scripts\audit_sportmonks_data.py --input-dir data\interim --output data\processed\sportmonks_national_data_inventory.csv --coverage-output data\processed\sportmonks_national_feature_readiness.csv --prefix sportmonks_national
+python scripts\build_sportmonks_team_match_features.py --input-dir data\interim --output data\processed\sportmonks_national_team_match_features.csv --coverage-output data\processed\sportmonks_national_team_match_feature_coverage.csv --prefix sportmonks_national
+python scripts\build_sportmonks_rolling_features.py --team-match-features data\processed\sportmonks_national_team_match_features.csv --output data\processed\sportmonks_national_team_rolling_features.csv --window-matches 5 --as-of-date 2026-06-10
+```
+
+Merge by resolved Sportmonks team ID:
+
+```powershell
+python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input.csv --team-mapping data\processed\sportmonks_national_team_mapping_resolved.csv --output data\processed\fixture_prediction_input_sportmonks_national_enriched.csv --as-of-date 2026-06-10
+```
+
+Exact-name fallback is disabled by default. Use `--allow-exact-name-fallback` only for diagnostics or controlled tests.
+
+Report WC team coverage:
+
+```powershell
+python scripts\report_sportmonks_wc_team_coverage.py --fixture-input data\processed\fixture_prediction_input.csv --mapping data\processed\sportmonks_national_team_mapping_resolved.csv --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --output reports\tables\sportmonks_wc_team_coverage.md
+```
+
+Run the national enriched smoke experiment only after the enriched fixture file exists:
+
+```powershell
+python scripts\run_final_pipeline.py --config configs\final_pipeline_report_sportmonks_national_enriched_smoke.yaml
+```
+
 ## Feature-Building Rules
 
 `scripts/build_sportmonks_team_match_features.py` builds one row per fixture-team from normalized Sportmonks CSVs. Goals are only populated when safe mapped statistic names are present in `sportmonks_fixture_statistics.csv`; the script does not invent scores or xG.
 
 `scripts/build_sportmonks_rolling_features.py` uses only strictly earlier matches for each team row. The `--as-of-date` cutoff filters the source rows before output is written, so future fixtures are not included in pre-match features.
 
-`scripts/merge_sportmonks_features.py` uses exact team-name matching only and fills missing Sportmonks coverage with `0`. It writes a separate enriched fixture file for later experiments.
+`scripts/merge_sportmonks_features.py` merges by resolved Sportmonks team ID when `--team-mapping` is provided. Exact team-name matching is disabled by default and is available only with `--allow-exact-name-fallback`. Missing Sportmonks coverage is filled with `0`. The script writes a separate enriched fixture file for later experiments.
 
 ## xG And Pressure Caveat
 

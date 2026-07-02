@@ -12,12 +12,15 @@ from scripts import (
     build_sportmonks_rolling_features,
     build_sportmonks_team_match_features,
     build_xg_features,
+    check_sportmonks_feature_readiness,
+    discover_sportmonks_national_teams,
     evaluate_bayesian_dynamic,
     evaluate_bayesian_static,
     fit_bayesian_dynamic,
     fit_bayesian_static,
     ingest_sample,
     ingest_sportmonks,
+    ingest_sportmonks_national_team_history,
     ingest_statsbomb_open_data,
     merge_event_features,
     merge_sportmonks_features,
@@ -27,6 +30,8 @@ from scripts import (
     predict_bayesian_static,
     run_final_pipeline,
     run_simulation,
+    report_sportmonks_wc_team_coverage,
+    resolve_sportmonks_team_mapping,
     simulate_bayesian_dynamic,
     simulate_bayesian_static,
     validate_final_inputs,
@@ -155,6 +160,21 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     sportmonks_probe_args = probe_sportmonks_api.build_parser().parse_args(
         ["--config", "sportmonks.yaml", "--date-from", "2025-01-01", "--date-to", "2025-01-07", "--sample-size", "2", "--max-calls", "5", "--no-raw"]
     )
+    sportmonks_readiness_args = check_sportmonks_feature_readiness.build_parser().parse_args(
+        ["--readiness", "readiness.csv", "--team-match-coverage", "coverage.csv", "--rolling-features", "rolling.csv", "--allow-fixtures-only"]
+    )
+    sportmonks_discovery_args = discover_sportmonks_national_teams.build_parser().parse_args(
+        ["--fixture-input", "fixtures.csv", "--config", "sportmonks.yaml", "--max-calls", "3", "--no-raw"]
+    )
+    sportmonks_resolve_args = resolve_sportmonks_team_mapping.build_parser().parse_args(
+        ["--candidates", "candidates.csv", "--manual-mapping", "manual.csv", "--output", "resolved.csv"]
+    )
+    sportmonks_national_ingest_args = ingest_sportmonks_national_team_history.build_parser().parse_args(
+        ["--mapping", "resolved.csv", "--config", "sportmonks.yaml", "--date-from", "2022-01-01", "--date-to", "2026-06-10", "--max-calls", "4", "--no-raw"]
+    )
+    sportmonks_wc_coverage_args = report_sportmonks_wc_team_coverage.build_parser().parse_args(
+        ["--fixture-input", "fixtures.csv", "--mapping", "resolved.csv", "--rolling-features", "rolling.csv", "--output", "coverage.md"]
+    )
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
@@ -169,6 +189,11 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     assert sportmonks_rolling_args.window_matches == 3
     assert sportmonks_merge_args.output == "enriched.csv"
     assert sportmonks_probe_args.max_calls == 5
+    assert sportmonks_readiness_args.allow_fixtures_only is True
+    assert sportmonks_discovery_args.max_calls == 3
+    assert sportmonks_resolve_args.output == "resolved.csv"
+    assert sportmonks_national_ingest_args.output_prefix == "sportmonks_national"
+    assert sportmonks_wc_coverage_args.output == "coverage.md"
     assert statsbomb_args.input == "events_dir"
     assert statsbomb_args.home_team == "A"
     assert statsbomb_args.away_team == "B"

@@ -63,6 +63,35 @@ python scripts/run_final_pipeline.py --config configs/final_pipeline_report_even
 Event/xG features enter the dynamic Bayesian model as optional standardized covariates. They do not change the goal likelihood or make event data mandatory.
 Event coverage must be reviewed before making event-enriched claims. StatsBomb Open Data is useful for tests/examples but may not cover all 2026 teams or qualifiers; paid providers should only enter as legally exported local files.
 
+Optional Sportmonks enrichment is a separate explicit experiment. It uses normalized local Sportmonks exports, leakage-safe rolling team features, and a separate enriched fixture input:
+
+```bash
+python scripts/audit_sportmonks_data.py --input-dir data/interim --output data/processed/sportmonks_data_inventory.csv --coverage-output data/processed/sportmonks_feature_readiness.csv
+python scripts/build_sportmonks_team_match_features.py --input-dir data/interim --output data/processed/sportmonks_team_match_features.csv --coverage-output data/processed/sportmonks_team_match_feature_coverage.csv
+python scripts/build_sportmonks_rolling_features.py --team-match-features data/processed/sportmonks_team_match_features.csv --output data/processed/sportmonks_team_rolling_features.csv --window-matches 5 --as-of-date 2026-06-10
+python scripts/merge_sportmonks_features.py --rolling-features data/processed/sportmonks_team_rolling_features.csv --fixture-input data/processed/fixture_prediction_input_rated.csv --output data/processed/fixture_prediction_input_sportmonks_enriched.csv --as-of-date 2026-06-10 --allow-exact-name-fallback
+python scripts/check_sportmonks_feature_readiness.py --readiness data/processed/sportmonks_feature_readiness.csv --team-match-coverage data/processed/sportmonks_team_match_feature_coverage.csv --rolling-features data/processed/sportmonks_team_rolling_features.csv --allow-fixtures-only --output reports/tables/sportmonks_feature_readiness.md
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_sportmonks_enriched_smoke.yaml
+```
+
+Sportmonks is coverage-gated and optional. The experiment model applies zero Sportmonks adjustment when either fixture team lacks usable provider coverage, so missing provider coverage falls back to the calibrated rated baseline instead of inventing values. Do not use Sportmonks odds or betting fields.
+
+If generic provider pulls do not map to World Cup team names, use the national-team mapping workflow before making Sportmonks-enriched prediction claims:
+
+```bash
+python scripts/discover_sportmonks_national_teams.py --fixture-input data/processed/fixture_prediction_input.csv --config configs/providers/sportmonks.yaml --as-of-date 2026-06-10 --output data/processed/sportmonks_national_team_mapping_candidates.csv --coverage-output data/processed/sportmonks_national_team_coverage.csv --no-raw
+python scripts/resolve_sportmonks_team_mapping.py --candidates data/processed/sportmonks_national_team_mapping_candidates.csv --manual-mapping data/raw/sportmonks/sportmonks_national_team_mapping.csv --output data/processed/sportmonks_national_team_mapping_resolved.csv --unmapped-output data/processed/sportmonks_unmapped_wc_teams.csv
+python scripts/ingest_sportmonks_national_team_history.py --mapping data/processed/sportmonks_national_team_mapping_resolved.csv --config configs/providers/sportmonks.yaml --date-from 2022-01-01 --date-to 2026-06-10 --include-set all_non_betting --output-prefix sportmonks_national --no-raw
+python scripts/validate_sportmonks_data.py --input-dir data/interim --coverage-output data/processed/sportmonks_national_provider_coverage.csv --output-prefix sportmonks_national
+python scripts/audit_sportmonks_data.py --input-dir data/interim --output data/processed/sportmonks_national_data_inventory.csv --coverage-output data/processed/sportmonks_national_feature_readiness.csv --prefix sportmonks_national
+python scripts/build_sportmonks_team_match_features.py --input-dir data/interim --output data/processed/sportmonks_national_team_match_features.csv --coverage-output data/processed/sportmonks_national_team_match_feature_coverage.csv --prefix sportmonks_national
+python scripts/build_sportmonks_rolling_features.py --team-match-features data/processed/sportmonks_national_team_match_features.csv --output data/processed/sportmonks_national_team_rolling_features.csv --window-matches 5 --as-of-date 2026-06-10
+python scripts/merge_sportmonks_features.py --rolling-features data/processed/sportmonks_national_team_rolling_features.csv --fixture-input data/processed/fixture_prediction_input.csv --team-mapping data/processed/sportmonks_national_team_mapping_resolved.csv --output data/processed/fixture_prediction_input_sportmonks_national_enriched.csv --as-of-date 2026-06-10
+python scripts/report_sportmonks_wc_team_coverage.py --fixture-input data/processed/fixture_prediction_input.csv --mapping data/processed/sportmonks_national_team_mapping_resolved.csv --rolling-features data/processed/sportmonks_national_team_rolling_features.csv --output reports/tables/sportmonks_wc_team_coverage.md
+```
+
+The national workflow never auto-accepts ambiguous team search results, never treats club teams as national teams, and uses exact-name fallback only when explicitly requested.
+
 Optional player enrichment is separate and coverage-gated:
 
 ```bash
@@ -102,6 +131,7 @@ The final comparison supports:
 - `BaselinePoissonModel`: team attack/defense rate baseline.
 - `FeatureAwareBaselineModel`: baseline plus available feature adjustments.
 - `DynamicStrengthModel`: fast deterministic `dynamic_v1` model that combines internal ratings, recent results, optional xG/event indicators, uncertainty shrinkage, and tournament-local state updates.
+- `SportmonksEnrichedBaselineModel`: explicit optional experiment that starts from the calibrated feature-aware baseline and adds small coverage-gated local Sportmonks rolling-feature adjustments.
 - `BayesianStaticPoissonModel`: optional static Bayesian attack/defense model.
 - `DynamicBayesianTeamModel`: optional monthly time-indexed attack/defense random-walk model.
 

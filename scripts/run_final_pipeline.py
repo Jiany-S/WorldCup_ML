@@ -21,6 +21,7 @@ from wc26.evaluation.model_comparison import build_model_comparison_table
 from wc26.models.baseline import BaselinePoissonModel
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.dynamic_strength import DynamicStrengthModel
+from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel, SportmonksEnrichmentConfig
 from wc26.reporting.plots import calibration_plot, champion_probability_bar_plot, stage_probability_plot
 from wc26.reporting.tables import champion_probability_table, metric_comparison_table, top_stage_probability_table
 from wc26.simulation.monte_carlo import simulate_tournament
@@ -97,6 +98,38 @@ def _feature_baseline_params(model_cfg: dict[str, Any]) -> dict[str, float]:
     """Extract optional FeatureAwareBaselineModel calibration parameters."""
     param_names = ("form_weight", "defense_weight", "rating_weight", "rank_weight", "max_log_adjustment")
     return {name: float(model_cfg[name]) for name in param_names if name in model_cfg}
+
+
+def _sportmonks_enriched_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Extract Sportmonks-enriched baseline parameters from config."""
+    params = _feature_baseline_params(model_cfg)
+    sportmonks_names = (
+        "sportmonks_goals_weight",
+        "sportmonks_defense_weight",
+        "sportmonks_xg_weight",
+        "sportmonks_shots_weight",
+        "sportmonks_shots_on_target_weight",
+        "sportmonks_max_log_adjustment",
+        "sportmonks_min_team_coverage",
+    )
+    values = {name: float(model_cfg[name]) for name in sportmonks_names if name in model_cfg}
+    if values:
+        params["sportmonks_config"] = SportmonksEnrichmentConfig(
+            goals_weight=values.get("sportmonks_goals_weight", SportmonksEnrichmentConfig.goals_weight),
+            defense_weight=values.get("sportmonks_defense_weight", SportmonksEnrichmentConfig.defense_weight),
+            xg_weight=values.get("sportmonks_xg_weight", SportmonksEnrichmentConfig.xg_weight),
+            shots_weight=values.get("sportmonks_shots_weight", SportmonksEnrichmentConfig.shots_weight),
+            shots_on_target_weight=values.get(
+                "sportmonks_shots_on_target_weight",
+                SportmonksEnrichmentConfig.shots_on_target_weight,
+            ),
+            max_log_adjustment=values.get(
+                "sportmonks_max_log_adjustment",
+                SportmonksEnrichmentConfig.max_log_adjustment,
+            ),
+            min_team_coverage=values.get("sportmonks_min_team_coverage", SportmonksEnrichmentConfig.min_team_coverage),
+        )
+    return params
 
 
 def _dynamic_strength_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
@@ -342,6 +375,65 @@ def _tagged_simulation_outputs(
     )
 
 
+def _write_sportmonks_usage_reports(
+    comparison_predictions: pd.DataFrame,
+    fixture_predictions: pd.DataFrame,
+    table_out: Path,
+) -> None:
+    """Write diagnostic reports for the explicit Sportmonks experiment."""
+    sport = fixture_predictions[fixture_predictions.get("model_variant", pd.Series(dtype=str)).astype(str).eq("sportmonks_enriched_v1")].copy()
+    lines = ["# Sportmonks Enriched Feature Usage", ""]
+    if sport.empty:
+        lines.extend(["No `sportmonks_enriched_v1` fixture predictions were generated.", ""])
+    else:
+        cov_a = pd.to_numeric(sport.get("sportmonks_team_a_coverage_score", 0.0), errors="coerce").fillna(0.0)
+        cov_b = pd.to_numeric(sport.get("sportmonks_team_b_coverage_score", 0.0), errors="coerce").fillna(0.0)
+        both = int(((cov_a > 0) & (cov_b > 0)).sum())
+        one = int(((cov_a > 0) ^ (cov_b > 0)).sum())
+        zero = int(((cov_a <= 0) & (cov_b <= 0)).sum())
+        adjustment = pd.to_numeric(sport.get("sportmonks_log_adjustment", 0.0), errors="coerce").fillna(0.0)
+        lines.extend(
+            [
+                f"- fixtures with Sportmonks coverage for both teams: `{both}`",
+                f"- fixtures with one-sided Sportmonks coverage: `{one}`",
+                f"- fixtures with zero Sportmonks coverage: `{zero}`",
+                f"- xG coverage rows: `{_count_pair_coverage(sport, 'xg_coverage_rate')}`",
+                f"- lineups coverage rows: `{_count_pair_coverage(sport, 'lineup_coverage_rate')}`",
+                f"- pressure coverage rows: `{_count_pair_coverage(sport, 'pressure_coverage_rate')}`",
+                "- statistics coverage rows: `not separately tracked in rolling output`",
+                f"- average Sportmonks adjustment: `{adjustment.mean():.6f}`",
+                f"- max absolute Sportmonks adjustment: `{adjustment.abs().max():.6f}`",
+                "",
+                "Diagnostic only. Sportmonks is not part of the default rated baseline.",
+                "",
+            ]
+        )
+    table_out.mkdir(parents=True, exist_ok=True)
+    report_targets = [table_out]
+    root_table_out = ROOT / "reports" / "tables"
+    if table_out.resolve() != root_table_out.resolve():
+        report_targets.append(root_table_out)
+    for target in report_targets:
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "sportmonks_enriched_feature_usage.md").write_text("\n".join(lines), encoding="utf-8")
+
+    model_lines = ["# Sportmonks Enriched Model Comparison", ""]
+    if comparison_predictions.empty:
+        model_lines.append("No model predictions available.")
+    else:
+        available = sorted(comparison_predictions["model_variant"].dropna().astype(str).unique())
+        model_lines.append(f"- compared variants: `{', '.join(available)}`")
+        model_lines.append("- No improvement claim is made without evaluation evidence.")
+    for target in report_targets:
+        (target / "sportmonks_enriched_model_comparison.md").write_text("\n".join(model_lines), encoding="utf-8")
+
+
+def _count_pair_coverage(frame: pd.DataFrame, suffix: str) -> int:
+    left = pd.to_numeric(frame.get(f"sportmonks_team_a_{suffix}", 0.0), errors="coerce").fillna(0.0)
+    right = pd.to_numeric(frame.get(f"sportmonks_team_b_{suffix}", 0.0), errors="coerce").fillna(0.0)
+    return int(((left > 0) & (right > 0)).sum())
+
+
 def _bayesian_dependencies_available() -> bool:
     return importlib.util.find_spec("pymc") is not None and importlib.util.find_spec("arviz") is not None
 
@@ -526,6 +618,28 @@ def main(argv: list[str] | None = None) -> None:
                 "posterior_draws": None,
             }
 
+        if _enabled(config, "sportmonks_enriched"):
+            model_cfg = _section(models_cfg, "sportmonks_enriched")
+            model_name, model_variant = _model_labels(model_cfg, "sportmonks_enriched_baseline")
+            params = _sportmonks_enriched_params(model_cfg)
+            result = _run_backtest(
+                matches,
+                lambda: SportmonksEnrichedBaselineModel(**params),
+                cutoffs,
+                model_name,
+                model_variant,
+            )
+            metrics_by_model[model_variant] = result["metrics"]
+            predictions_by_model[model_variant] = result["predictions"]
+            model = SportmonksEnrichedBaselineModel(**params).fit(matches)
+            fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
+            simulation_candidates[model_variant] = {
+                "model_name": model_name,
+                "model_variant": model_variant,
+                "model": model,
+                "posterior_draws": None,
+            }
+
         static_result, static_draws = _maybe_bayesian_static(config, matches, fixtures, cutoffs, notes)
         if static_result is not None:
             static_variant = str(static_result["metrics"]["model_variant"].iloc[0])
@@ -559,14 +673,17 @@ def main(argv: list[str] | None = None) -> None:
         _write(comparison["summary"], metrics_path, "final_model_comparison_metrics", args.config, {}, overwrite)
         _write(comparison["predictions"], predictions_path, "final_model_comparison_predictions", args.config, {}, overwrite)
         if fixture_predictions:
+            fixture_predictions_frame = pd.concat(fixture_predictions, ignore_index=True)
             _write(
-                pd.concat(fixture_predictions, ignore_index=True),
+                fixture_predictions_frame,
                 fixture_predictions_path,
                 "final_fixture_predictions",
                 args.config,
                 {},
                 overwrite,
             )
+        else:
+            fixture_predictions_frame = pd.DataFrame()
 
         sim_cfg = _section(config, "simulation")
         n_sims = int(sim_cfg.get("n_sims", 20))
@@ -708,6 +825,9 @@ def main(argv: list[str] | None = None) -> None:
         if not comparison["predictions"].empty:
             calibration = calibration_bins(comparison["predictions"], outcome="team_a_win", n_bins=5)
             calibration.to_csv(table_out / "calibration_table.csv", index=False)
+
+        if _enabled(config, "sportmonks_enriched"):
+            _write_sportmonks_usage_reports(comparison["predictions"], fixture_predictions_frame, table_out)
 
         _write_report_plots(config, figure_out, sim_result, calibration)
 

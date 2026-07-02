@@ -1,0 +1,72 @@
+# Fast config for optional Sportmonks national-team enriched prediction experiment.
+inputs:
+  match_features: data/processed/match_features_rated.csv
+  fixture_prediction_input: data/processed/fixture_prediction_input_sportmonks_national_enriched.csv
+  allow_placeholder_fixtures: false
+outputs:
+  data_dir: data/processed/sportmonks_national_enriched
+  reports_tables_dir: reports/tables/sportmonks_national_enriched
+  reports_figures_dir: reports/figures/sportmonks_national_enriched
+reporting:
+  generate_plots: false
+models:
+  baseline_poisson:
+    enabled: true
+    model_name: baseline_poisson
+    model_variant: baseline_v1
+  feature_baseline:
+    enabled: true
+    model_name: feature_aware_baseline_v2
+    model_variant: baseline_v2
+    form_weight: 0.10
+    defense_weight: 0.06
+    rating_weight: 0.08
+    rank_weight: 0.0
+    max_log_adjustment: 0.35
+  dynamic_strength:
+    enabled: true
+    model_name: dynamic_strength_model
+    model_variant: dynamic_v1
+    use_xg_when_available: true
+    use_dynamic_state_when_available: true
+    attack_weight: 0.18
+    defense_weight: 0.14
+    chance_creation_weight: 0.10
+    chance_prevention_weight: 0.10
+    rating_weight: 0.10
+    form_weight: 0.08
+    xg_weight: 0.08
+    uncertainty_shrinkage_weight: 0.10
+    low_event_coverage_shrinkage: 0.50
+    max_log_rate_adjustment: 0.45
+    min_rate: 0.05
+    max_rate: 4.50
+  sportmonks_enriched:
+    enabled: true
+    model_name: sportmonks_enriched_baseline
+    model_variant: sportmonks_enriched_v1
+    form_weight: 0.10
+    defense_weight: 0.06
+    rating_weight: 0.08
+    rank_weight: 0.0
+    max_log_adjustment: 0.35
+    sportmonks_max_log_adjustment: 0.08
+    sportmonks_min_team_coverage: 0.20
+  bayesian_static:
+    enabled: false
+    require_bayesian: false
+  bayesian_dynamic:
+    enabled: false
+    require_bayesian: false
+evaluation:
+  cutoff_dates:
+    - '2025-06-01'
+simulation:
+  n_sims: 5000
+  random_seed: 42
+  model_variant: sportmonks_enriched_v1
+  save_per_model_outputs: true
+posterior:
+  draws: 500
+artifacts:
+  overwrite: true

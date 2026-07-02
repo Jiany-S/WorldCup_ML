@@ -255,7 +255,8 @@ python scripts\validate_sportmonks_data.py --input-dir data\interim --coverage-o
 python scripts\audit_sportmonks_data.py --input-dir data\interim --output data\processed\sportmonks_data_inventory.csv --coverage-output data\processed\sportmonks_feature_readiness.csv
 python scripts\build_sportmonks_team_match_features.py --input-dir data\interim --output data\processed\sportmonks_team_match_features.csv --coverage-output data\processed\sportmonks_team_match_feature_coverage.csv
 python scripts\build_sportmonks_rolling_features.py --team-match-features data\processed\sportmonks_team_match_features.csv --output data\processed\sportmonks_team_rolling_features.csv --window-matches 5 --as-of-date 2026-06-10
-python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input.csv --output data\processed\fixture_prediction_input_sportmonks_enriched.csv --as-of-date 2026-06-10
+python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input_rated.csv --output data\processed\fixture_prediction_input_sportmonks_enriched.csv --as-of-date 2026-06-10 --allow-exact-name-fallback
+python scripts\check_sportmonks_feature_readiness.py --readiness data\processed\sportmonks_feature_readiness.csv --team-match-coverage data\processed\sportmonks_team_match_feature_coverage.csv --rolling-features data\processed\sportmonks_team_rolling_features.csv --allow-fixtures-only --output reports\tables\sportmonks_feature_readiness.md
 ```
 
 When include-derived tables are empty or suspicious, run low-call diagnostics before changing transforms or features:
@@ -295,6 +296,75 @@ Feature-building rules:
 - The optional merge writes `fixture_prediction_input_sportmonks_enriched.csv` and does not overwrite the base rated fixture input.
 
 The provider layer must not use betting/odds data. If a payload includes actual odds, betting, bookmaker, or market fields, ingestion should fail rather than silently consume them.
+
+Sportmonks-enriched prediction experiment:
+
+- `sportmonks_enriched_v1` is available only through explicit Sportmonks experiment configs.
+- The default rated final pipeline remains `baseline_v2` and does not require Sportmonks files.
+- Sportmonks columns are coverage-gated. If either World Cup fixture team has no usable rolling provider coverage, the model applies zero Sportmonks adjustment and falls back to the calibrated `baseline_v2` behavior for that fixture row.
+- Current local sample coverage is enough to test the data path, but it does not yet provide meaningful mapped Sportmonks coverage for all 2026 World Cup fixture teams.
+- A national-team mapping workflow now exists to solve the zero mapped WC fixture coverage problem without guessing team IDs or using club teams as national teams.
+- Experiment outputs are local-only:
+
+```text
+data/processed/sportmonks_enriched_smoke/
+data/processed/sportmonks_enriched/
+reports/tables/sportmonks_enriched_smoke/
+reports/tables/sportmonks_enriched/
+reports/tables/sportmonks_enriched_feature_usage.md
+reports/tables/sportmonks_enriched_model_comparison.md
+```
+
+Smoke command:
+
+```powershell
+python scripts\run_final_pipeline.py --config configs\final_pipeline_report_sportmonks_enriched_smoke.yaml
+```
+
+Fast experiment command:
+
+```powershell
+python scripts\run_final_pipeline.py --config configs\final_pipeline_report_sportmonks_enriched_fast.yaml
+```
+
+National-team mapping and coverage workflow:
+
+```powershell
+python scripts\discover_sportmonks_national_teams.py --fixture-input data\processed\fixture_prediction_input.csv --config configs\providers\sportmonks.yaml --as-of-date 2026-06-10 --output data\processed\sportmonks_national_team_mapping_candidates.csv --coverage-output data\processed\sportmonks_national_team_coverage.csv --no-raw
+python scripts\resolve_sportmonks_team_mapping.py --candidates data\processed\sportmonks_national_team_mapping_candidates.csv --manual-mapping data\raw\sportmonks\sportmonks_national_team_mapping.csv --output data\processed\sportmonks_national_team_mapping_resolved.csv --unmapped-output data\processed\sportmonks_unmapped_wc_teams.csv
+python scripts\ingest_sportmonks_national_team_history.py --mapping data\processed\sportmonks_national_team_mapping_resolved.csv --config configs\providers\sportmonks.yaml --date-from 2022-01-01 --date-to 2026-06-10 --include-set all_non_betting --output-prefix sportmonks_national --no-raw
+python scripts\validate_sportmonks_data.py --input-dir data\interim --coverage-output data\processed\sportmonks_national_provider_coverage.csv --output-prefix sportmonks_national
+python scripts\audit_sportmonks_data.py --input-dir data\interim --output data\processed\sportmonks_national_data_inventory.csv --coverage-output data\processed\sportmonks_national_feature_readiness.csv --prefix sportmonks_national
+python scripts\build_sportmonks_team_match_features.py --input-dir data\interim --output data\processed\sportmonks_national_team_match_features.csv --coverage-output data\processed\sportmonks_national_team_match_feature_coverage.csv --prefix sportmonks_national
+python scripts\build_sportmonks_rolling_features.py --team-match-features data\processed\sportmonks_national_team_match_features.csv --output data\processed\sportmonks_national_team_rolling_features.csv --window-matches 5 --as-of-date 2026-06-10
+python scripts\merge_sportmonks_features.py --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --fixture-input data\processed\fixture_prediction_input.csv --team-mapping data\processed\sportmonks_national_team_mapping_resolved.csv --output data\processed\fixture_prediction_input_sportmonks_national_enriched.csv --as-of-date 2026-06-10
+python scripts\report_sportmonks_wc_team_coverage.py --fixture-input data\processed\fixture_prediction_input.csv --mapping data\processed\sportmonks_national_team_mapping_resolved.csv --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --output reports\tables\sportmonks_wc_team_coverage.md
+```
+
+National-team outputs are local-only unless they are lightweight templates or docs:
+
+```text
+data/processed/sportmonks_national_team_mapping_candidates.csv
+data/processed/sportmonks_national_team_coverage.csv
+data/processed/sportmonks_national_team_mapping_resolved.csv
+data/processed/sportmonks_unmapped_wc_teams.csv
+data/interim/sportmonks_national_*.csv
+data/processed/sportmonks_national_*.csv
+data/processed/fixture_prediction_input_sportmonks_national_enriched.csv
+reports/tables/sportmonks_wc_team_coverage.md
+```
+
+The committed manual mapping template is:
+
+```text
+data/templates/sportmonks_national_team_mapping_template.csv
+```
+
+The local manual mapping file is ignored:
+
+```text
+data/raw/sportmonks/sportmonks_national_team_mapping.csv
+```
 
 ## Simulation And Diagnostics State
 

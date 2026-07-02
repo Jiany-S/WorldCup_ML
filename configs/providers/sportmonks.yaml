@@ -29,3 +29,9 @@ features:
   ingest_xg: true
   ingest_pressure: true
   ingest_player_stats: true
+national_team_discovery:
+  endpoint_patterns:
+    - teams/search/{query}
+national_team_history:
+  endpoint_patterns:
+    - fixtures/between/{date_from}/{date_to}/{team_id}

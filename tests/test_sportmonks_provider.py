@@ -13,12 +13,23 @@ from scripts import (
     audit_sportmonks_data,
     build_sportmonks_rolling_features,
     build_sportmonks_team_match_features,
+    check_sportmonks_feature_readiness,
+    discover_sportmonks_national_teams,
     ingest_sportmonks,
+    ingest_sportmonks_national_team_history,
     merge_sportmonks_features,
     probe_sportmonks_api,
+    report_sportmonks_wc_team_coverage,
+    resolve_sportmonks_team_mapping,
     validate_sportmonks_data,
 )
 from wc26.ingestion.sources.sportmonks import SportmonksAdapter
+from wc26.models.baseline_v2 import FeatureAwareBaselineModel
+from wc26.models.sportmonks_enrichment import (
+    SportmonksEnrichedBaselineModel,
+    SportmonksEnrichmentConfig,
+    compute_sportmonks_adjustment,
+)
 from wc26.ingestion.providers.sportmonks_client import SportmonksClient, SportmonksResponse
 from wc26.ingestion.providers.sportmonks_transform import (
     FIXTURE_COLUMNS,
@@ -209,6 +220,257 @@ def _fixture(*, with_xg: bool = True, with_pressure: bool = True) -> dict[str, o
     if with_pressure:
         fixture["pressure"] = [{"minute": 12, "participant_id": 1, "value": 44}]
     return fixture
+
+
+class _FakeSportmonksClient:
+    def __init__(self, responses: dict[str, list[dict[str, object]]]) -> None:
+        self.responses = responses
+        self.calls: list[str] = []
+
+    def get(self, endpoint: str, **_: object) -> list[dict[str, object]]:
+        self.calls.append(endpoint)
+        return [{"data": self.responses.get(endpoint, [])}]
+
+
+def test_discover_sportmonks_national_teams_exact_and_ambiguous_candidates() -> None:
+    client = _FakeSportmonksClient(
+        {
+            "teams/search/Argentina": [
+                {"id": 10, "name": "Argentina", "country": {"id": 1, "name": "Argentina"}, "type": "national"},
+            ],
+            "teams/search/Spain": [
+                {"id": 20, "name": "Spain", "country": {"id": 2, "name": "Spain"}},
+                {"id": 21, "name": "Spain U21", "country": {"id": 2, "name": "Spain"}, "type": "national"},
+            ],
+        }
+    )
+
+    candidates, coverage = discover_sportmonks_national_teams.discover_candidates_for_teams(
+        ["Argentina", "Spain"],
+        client,  # type: ignore[arg-type]
+        max_calls=10,
+    )
+
+    argentina = candidates[candidates["canonical_team"].eq("Argentina")].iloc[0]
+    assert argentina["sportmonks_team_id"] == 10
+    assert argentina["confidence_score"] == 1.0
+    assert bool(argentina["needs_manual_review"]) is False
+    spain = coverage[coverage["canonical_team"].eq("Spain")].iloc[0]
+    assert bool(spain["needs_manual_review"]) is True
+
+
+def test_resolve_sportmonks_team_mapping_manual_override_and_unmapped(tmp_path: Path) -> None:
+    candidates = pd.DataFrame(
+        [
+            {
+                "canonical_team": "Argentina",
+                "sportmonks_team_id": 10,
+                "sportmonks_team_name": "Argentina",
+                "is_national_team": True,
+                "confidence_score": 1.0,
+                "needs_manual_review": False,
+            },
+            {
+                "canonical_team": "Brazil",
+                "sportmonks_team_id": pd.NA,
+                "sportmonks_team_name": pd.NA,
+                "is_national_team": False,
+                "confidence_score": 0.0,
+                "needs_manual_review": True,
+            },
+            {
+                "canonical_team": "Spain",
+                "sportmonks_team_id": 20,
+                "sportmonks_team_name": "Spain U21",
+                "is_national_team": True,
+                "confidence_score": 0.65,
+                "needs_manual_review": True,
+            },
+        ]
+    )
+    manual = pd.DataFrame(
+        [
+            {
+                "canonical_team": "Spain",
+                "sportmonks_team_id": 22,
+                "sportmonks_team_name": "Spain",
+                "country_name": "Spain",
+                "mapping_status": "accepted",
+                "notes": "manual override",
+            }
+        ]
+    )
+    candidates_path = tmp_path / "candidates.csv"
+    manual_path = tmp_path / "manual.csv"
+    candidates.to_csv(candidates_path, index=False)
+    manual.to_csv(manual_path, index=False)
+
+    resolved, unmapped = resolve_sportmonks_team_mapping.resolve_team_mapping(candidates_path, manual_path)
+
+    assert resolved.loc[resolved["canonical_team"].eq("Argentina"), "mapping_source"].iloc[0] == "auto"
+    assert resolved.loc[resolved["canonical_team"].eq("Spain"), "mapping_source"].iloc[0] == "manual"
+    assert "Brazil" in set(unmapped["canonical_team"])
+
+
+def test_ingest_sportmonks_national_team_history_deduplicates_fixtures() -> None:
+    fixture = _fixture()
+    client = _FakeSportmonksClient(
+        {
+            "fixtures/between/2025-01-01/2025-01-07/1": [fixture],
+            "fixtures/between/2025-01-01/2025-01-07/2": [fixture],
+        }
+    )
+
+    outputs = ingest_sportmonks_national_team_history.ingest_national_team_history(
+        ["1", "2"],
+        client,  # type: ignore[arg-type]
+        date_from="2025-01-01",
+        date_to="2025-01-07",
+        includes=[],
+    )
+
+    assert len(outputs["fixtures"]) == 1
+    assert outputs["fixtures"]["provider_fixture_id"].iloc[0] == 100
+
+
+def test_sportmonks_national_prefix_support_for_feature_builder(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    _write_sportmonks_normalized_tables(input_dir)
+    for path in list(input_dir.glob("sportmonks_*.csv")):
+        target = input_dir / path.name.replace("sportmonks_", "sportmonks_national_")
+        target.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+
+    coverage = validate_sportmonks_data.validate_sportmonks_tables(input_dir, prefix="sportmonks_national")
+    inventory = audit_sportmonks_data.build_inventory(input_dir, prefix="sportmonks_national")
+    features, feature_coverage = build_sportmonks_team_match_features.build_team_match_features(
+        input_dir,
+        prefix="sportmonks_national",
+    )
+
+    assert len(coverage) == 6
+    assert inventory.loc[inventory["table_name"].eq("fixtures"), "rows"].iloc[0] == 2
+    assert len(features) == 4
+    assert len(feature_coverage) == 4
+
+
+def test_merge_sportmonks_features_uses_mapping_id_and_disables_exact_fallback(tmp_path: Path) -> None:
+    fixtures = pd.DataFrame([{"fixture_id": "f1", "team_a": "Argentina", "team_b": "Brazil", "stage": "group"}])
+    rolling = pd.DataFrame(
+        [
+            {
+                "date": "2025-01-01",
+                "team_id": "10",
+                "team_name": "Argentina",
+                "prior_matches": 2,
+                "goals_for_per_match": 2.0,
+                "sportmonks_coverage_score": 0.6,
+                "source": "sportmonks",
+            },
+            {
+                "date": "2025-01-01",
+                "team_id": "20",
+                "team_name": "Brazil",
+                "prior_matches": 2,
+                "goals_for_per_match": 1.0,
+                "sportmonks_coverage_score": 0.6,
+                "source": "sportmonks",
+            },
+        ]
+    )
+    mapping = pd.DataFrame(
+        [
+            {"canonical_team": "Argentina", "sportmonks_team_id": "10", "sportmonks_team_name": "Argentina", "mapping_status": "accepted"},
+            {"canonical_team": "Brazil", "sportmonks_team_id": "20", "sportmonks_team_name": "Brazil", "mapping_status": "accepted"},
+        ]
+    )
+    fixtures_path = tmp_path / "fixtures.csv"
+    rolling_path = tmp_path / "rolling.csv"
+    mapping_path = tmp_path / "mapping.csv"
+    fixtures.to_csv(fixtures_path, index=False)
+    rolling.to_csv(rolling_path, index=False)
+    mapping.to_csv(mapping_path, index=False)
+
+    without_mapping = merge_sportmonks_features.merge_sportmonks_features(rolling_path, fixtures_path)
+    with_mapping = merge_sportmonks_features.merge_sportmonks_features(
+        rolling_path,
+        fixtures_path,
+        team_mapping=mapping_path,
+    )
+
+    assert without_mapping["sportmonks_team_a_coverage_score"].iloc[0] == 0.0
+    assert with_mapping["sportmonks_team_a_id"].iloc[0] == "10"
+    assert with_mapping["sportmonks_team_a_coverage_score"].iloc[0] == 0.6
+    assert with_mapping["sportmonks_team_b_mapping_status"].iloc[0] == "accepted"
+
+
+def test_merge_sportmonks_features_output_does_not_overwrite_base_fixture_input(tmp_path: Path) -> None:
+    fixtures_path = tmp_path / "fixture_prediction_input.csv"
+    rolling_path = tmp_path / "rolling.csv"
+    output_path = tmp_path / "fixture_prediction_input_sportmonks_national_enriched.csv"
+    original = "fixture_id,team_a,team_b,stage\nf1,Argentina,Brazil,group\n"
+    fixtures_path.write_text(original, encoding="utf-8")
+    pd.DataFrame(columns=["date", "team_id", "team_name", "sportmonks_coverage_score", "source"]).to_csv(rolling_path, index=False)
+
+    merge_sportmonks_features.main(
+        [
+            "--rolling-features",
+            str(rolling_path),
+            "--fixture-input",
+            str(fixtures_path),
+            "--output",
+            str(output_path),
+        ]
+    )
+
+    assert fixtures_path.read_text(encoding="utf-8") == original
+    assert output_path.exists()
+
+
+def test_report_sportmonks_wc_team_coverage_marks_zero_coverage(tmp_path: Path) -> None:
+    fixtures = pd.DataFrame([{"fixture_id": "f1", "team_a": "Argentina", "team_b": "Brazil", "stage": "group"}])
+    mapping = pd.DataFrame(
+        [{"canonical_team": "Argentina", "sportmonks_team_id": "10", "sportmonks_team_name": "Argentina", "mapping_status": "accepted"}]
+    )
+    rolling = pd.DataFrame(
+        [{"date": "2025-01-01", "team_id": "10", "team_name": "Argentina", "prior_matches": 0, "sportmonks_coverage_score": 0.0}]
+    )
+    fixtures_path = tmp_path / "fixtures.csv"
+    mapping_path = tmp_path / "mapping.csv"
+    rolling_path = tmp_path / "rolling.csv"
+    fixtures.to_csv(fixtures_path, index=False)
+    mapping.to_csv(mapping_path, index=False)
+    rolling.to_csv(rolling_path, index=False)
+
+    markdown, coverage = report_sportmonks_wc_team_coverage.build_wc_team_coverage_report(
+        fixtures_path,
+        mapping_path,
+        rolling_path,
+    )
+
+    assert "- teams with zero coverage: `2`" in markdown
+    assert coverage["manual_review_needed"].sum() == 1
+
+
+def test_sportmonks_national_workflow_outputs_do_not_contain_api_token(tmp_path: Path) -> None:
+    token = "secret-token-should-not-appear"
+    client = _FakeSportmonksClient(
+        {
+            "teams/search/Argentina": [
+                {"id": 10, "name": "Argentina", "country": {"id": 1, "name": "Argentina"}, "type": "national"},
+            ]
+        }
+    )
+    candidates, coverage = discover_sportmonks_national_teams.discover_candidates_for_teams(
+        ["Argentina"],
+        client,  # type: ignore[arg-type]
+    )
+    candidate_path = tmp_path / "candidates.csv"
+    coverage_path = tmp_path / "coverage.csv"
+    candidates.to_csv(candidate_path, index=False)
+    coverage.to_csv(coverage_path, index=False)
+
+    assert token not in candidate_path.read_text(encoding="utf-8")
+    assert token not in coverage_path.read_text(encoding="utf-8")
 
 
 def test_sportmonks_token_comes_from_env_and_is_never_printed(
@@ -1022,12 +1284,144 @@ def test_sportmonks_merge_keeps_base_file_and_missing_team_coverage_zero(tmp_pat
         ]
     ).to_csv(rolling, index=False)
 
-    enriched = merge_sportmonks_features.merge_sportmonks_features(rolling, fixtures, as_of_date="2026-06-10")
+    enriched = merge_sportmonks_features.merge_sportmonks_features(
+        rolling,
+        fixtures,
+        allow_exact_name_fallback=True,
+        as_of_date="2026-06-10",
+    )
 
     assert fixtures.read_text(encoding="utf-8") == original
     assert enriched.loc[0, "sportmonks_team_a_coverage_score"] == 0.8
     assert enriched.loc[0, "sportmonks_team_b_coverage_score"] == 0.0
     assert enriched.loc[0, "sportmonks_team_b_source"] == "missing"
+
+
+def test_sportmonks_readiness_gate_with_full_coverage(tmp_path: Path) -> None:
+    readiness = tmp_path / "readiness.csv"
+    team_cov = tmp_path / "team_cov.csv"
+    rolling = tmp_path / "rolling.csv"
+    pd.DataFrame(
+        [
+            {"feature_family": "fixtures_and_scores", "fixture_coverage_rate": 1.0, "team_coverage_rate": 1.0, "usable_for_modeling": True},
+            {"feature_family": "team_xg", "fixture_coverage_rate": 1.0, "team_coverage_rate": 1.0, "usable_for_modeling": True},
+        ]
+    ).to_csv(readiness, index=False)
+    pd.DataFrame([{"metric": "xg", "coverage_rate": 1.0}]).to_csv(team_cov, index=False)
+    pd.DataFrame([{"team_name": "A", "prior_matches": 2}]).to_csv(rolling, index=False)
+
+    summary, report = check_sportmonks_feature_readiness.evaluate_readiness(readiness, team_cov, rolling)
+
+    assert summary["pass_gate"] is True
+    assert summary["status"] == "pass"
+    assert "team_xg" in summary["usable_predictive_families"]
+    assert "Sportmonks Feature Readiness" in report
+
+
+def test_sportmonks_readiness_gate_with_fixtures_only(tmp_path: Path) -> None:
+    readiness = tmp_path / "readiness.csv"
+    team_cov = tmp_path / "team_cov.csv"
+    rolling = tmp_path / "rolling.csv"
+    pd.DataFrame(
+        [
+            {"feature_family": "fixtures_and_scores", "fixture_coverage_rate": 1.0, "team_coverage_rate": 0.0, "usable_for_modeling": True},
+            {"feature_family": "team_xg", "fixture_coverage_rate": 0.0, "team_coverage_rate": 0.0, "usable_for_modeling": False},
+        ]
+    ).to_csv(readiness, index=False)
+    pd.DataFrame([{"metric": "xg", "coverage_rate": 0.0}]).to_csv(team_cov, index=False)
+    pd.DataFrame([{"team_name": "A", "prior_matches": 0}]).to_csv(rolling, index=False)
+
+    summary, report = check_sportmonks_feature_readiness.evaluate_readiness(
+        readiness,
+        team_cov,
+        rolling,
+        allow_fixtures_only=True,
+    )
+
+    assert summary["status"] == "pass_low_value"
+    assert "low-value" in report
+
+
+def test_sportmonks_readiness_gate_missing_files(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        check_sportmonks_feature_readiness.evaluate_readiness(
+            tmp_path / "missing.csv",
+            tmp_path / "team.csv",
+            tmp_path / "rolling.csv",
+        )
+
+
+def test_sportmonks_adjustment_zero_partial_and_cap() -> None:
+    zero = compute_sportmonks_adjustment({"sportmonks_team_a_coverage_score": 0, "sportmonks_team_b_coverage_score": 1})
+    assert zero.log_adjustment == 0
+    assert zero.used is False
+
+    partial = compute_sportmonks_adjustment(
+        {
+            "sportmonks_team_a_coverage_score": 0.5,
+            "sportmonks_team_b_coverage_score": 0.5,
+            "sportmonks_team_a_goals_for_per_match": 2.0,
+            "sportmonks_team_b_goals_for_per_match": 1.0,
+        }
+    )
+    full = compute_sportmonks_adjustment(
+        {
+            "sportmonks_team_a_coverage_score": 1.0,
+            "sportmonks_team_b_coverage_score": 1.0,
+            "sportmonks_team_a_goals_for_per_match": 2.0,
+            "sportmonks_team_b_goals_for_per_match": 1.0,
+        }
+    )
+    assert 0 < partial.log_adjustment < full.log_adjustment
+
+    capped = compute_sportmonks_adjustment(
+        {
+            "sportmonks_team_a_coverage_score": 1.0,
+            "sportmonks_team_b_coverage_score": 1.0,
+            "sportmonks_team_a_goals_for_per_match": 100.0,
+            "sportmonks_team_b_goals_for_per_match": 0.0,
+        },
+        SportmonksEnrichmentConfig(max_log_adjustment=0.02),
+    )
+    assert capped.log_adjustment == 0.02
+
+
+def test_sportmonks_enriched_model_falls_back_without_columns() -> None:
+    training = pd.DataFrame(
+        [
+            {"date": "2025-01-01", "team_a": "A", "team_b": "B", "goals_a": 2, "goals_b": 0, "neutral_site": True},
+            {"date": "2025-01-02", "team_a": "B", "team_b": "A", "goals_a": 1, "goals_b": 1, "neutral_site": True},
+        ]
+    )
+    baseline = FeatureAwareBaselineModel().fit(training)
+    sport = SportmonksEnrichedBaselineModel().fit(training)
+
+    assert sport.predict_score_rates("A", "B", neutral_site=True) == baseline.predict_score_rates("A", "B", neutral_site=True)
+
+
+def test_sportmonks_enriched_model_uses_columns_when_covered() -> None:
+    training = pd.DataFrame(
+        [
+            {"date": "2025-01-01", "team_a": "A", "team_b": "B", "goals_a": 2, "goals_b": 0, "neutral_site": True},
+            {"date": "2025-01-02", "team_a": "B", "team_b": "A", "goals_a": 1, "goals_b": 1, "neutral_site": True},
+        ]
+    )
+    model = SportmonksEnrichedBaselineModel().fit(training)
+    context = pd.Series(
+        {
+            "team_a": "A",
+            "team_b": "B",
+            "sportmonks_team_a_coverage_score": 1.0,
+            "sportmonks_team_b_coverage_score": 1.0,
+            "sportmonks_team_a_goals_for_per_match": 2.0,
+            "sportmonks_team_b_goals_for_per_match": 0.5,
+        }
+    )
+
+    rows = model.predict_fixture_rows(pd.DataFrame([context]))
+
+    assert bool(rows.loc[0, "sportmonks_adjustment_used"]) is True
+    assert rows.loc[0, "sportmonks_log_adjustment"] > 0
 
 
 def test_legacy_sportmonks_adapter_is_compatibility_wrapper(monkeypatch: pytest.MonkeyPatch) -> None:
