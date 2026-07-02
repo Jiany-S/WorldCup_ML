@@ -1,0 +1,15 @@
+# Experimental team_strength_v1 settings. Baseline_v2 remains the default model.
+model_variant: team_strength_v1
+index_path: data/processed/team_strength_indexes.csv
+coefficients:
+  attack: 0.12
+  defense: 0.12
+  form: 0.05
+  pressure: 0.04
+  rating_prior: 0.05
+  max_log_adjustment: 0.45
+features:
+  xg_optional: true
+  pressure_separate_from_creation: true
+  coverage_shrinkage: true
+  low_match_shrinkage: true

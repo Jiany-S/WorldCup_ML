@@ -34,6 +34,8 @@ ROLLING_COLUMNS = [
     "corners_against_per_match",
     "cards_for_per_match",
     "cards_against_per_match",
+    "pressure_for_per_match",
+    "pressure_against_per_match",
     "lineup_coverage_rate",
     "xg_coverage_rate",
     "pressure_coverage_rate",
@@ -53,6 +55,8 @@ PER_MATCH_PAIRS = [
     ("shots_on_target_against", "shots_on_target_against_per_match"),
     ("corners_for", "corners_for_per_match"),
     ("corners_against", "corners_against_per_match"),
+    ("pressure_for", "pressure_for_per_match"),
+    ("pressure_against", "pressure_against_per_match"),
 ]
 
 
@@ -125,6 +129,8 @@ def _numeric_columns() -> list[str]:
         "red_cards_for",
         "red_cards_against",
         "sportmonks_coverage_score",
+        "pressure_for",
+        "pressure_against",
     ]
 
 

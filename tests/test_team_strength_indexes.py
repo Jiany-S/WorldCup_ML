@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+from scripts import audit_feature_redundancy, backtest_team_strength_model
+from wc26.features.team_strength_indexes import build_team_strength_indexes, robust_zscore
+from wc26.models.baseline_v2 import FeatureAwareBaselineModel
+from wc26.models.regularized_team_strength import TeamStrengthModel
+from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel
+
+
+def _write_team_strength_inputs(tmp_path: Path) -> tuple[Path, Path, Path]:
+    team_match = pd.DataFrame(
+        [
+            {"provider_fixture_id": "1", "date": "2025-01-01", "team_id": "10", "team_name": "A", "home_away": "home", "goals_for": 2, "goals_against": 1},
+            {"provider_fixture_id": "1", "date": "2025-01-01", "team_id": "20", "team_name": "B", "home_away": "away", "goals_for": 1, "goals_against": 2},
+            {"provider_fixture_id": "2", "date": "2026-07-01", "team_id": "10", "team_name": "A", "home_away": "home", "goals_for": 9, "goals_against": 0},
+            {"provider_fixture_id": "2", "date": "2026-07-01", "team_id": "20", "team_name": "B", "home_away": "away", "goals_for": 0, "goals_against": 9},
+        ]
+    )
+    rolling = pd.DataFrame(
+        [
+            {
+                "date": "2025-06-01",
+                "team_id": "10",
+                "team_name": "A",
+                "prior_matches": 4,
+                "goals_for_per_match": 2.0,
+                "goals_against_per_match": 1.0,
+                "xg_for_per_match": 1.5,
+                "xg_against_per_match": 0.8,
+                "shots_for_per_match": 10.0,
+                "shots_against_per_match": 6.0,
+                "shots_on_target_for_per_match": 4.0,
+                "shots_on_target_against_per_match": 2.0,
+                "pressure_for_per_match": 60.0,
+                "pressure_against_per_match": 40.0,
+                "lineup_coverage_rate": 1.0,
+                "xg_coverage_rate": 1.0,
+                "pressure_coverage_rate": 1.0,
+                "sportmonks_coverage_score": 1.0,
+                "leakage_safe": True,
+                "source": "sportmonks",
+            },
+            {
+                "date": "2025-06-01",
+                "team_id": "20",
+                "team_name": "B",
+                "prior_matches": 1,
+                "goals_for_per_match": 0.7,
+                "goals_against_per_match": 1.8,
+                "xg_for_per_match": pd.NA,
+                "xg_against_per_match": pd.NA,
+                "shots_for_per_match": 5.0,
+                "shots_against_per_match": 11.0,
+                "shots_on_target_for_per_match": 1.0,
+                "shots_on_target_against_per_match": 5.0,
+                "pressure_for_per_match": 30.0,
+                "pressure_against_per_match": 70.0,
+                "lineup_coverage_rate": 1.0,
+                "xg_coverage_rate": 0.0,
+                "pressure_coverage_rate": 1.0,
+                "sportmonks_coverage_score": 0.8,
+                "leakage_safe": True,
+                "source": "sportmonks",
+            },
+            {
+                "date": "2026-07-01",
+                "team_id": "30",
+                "team_name": "Future",
+                "prior_matches": 1,
+                "goals_for_per_match": 5.0,
+                "goals_against_per_match": 0.1,
+                "sportmonks_coverage_score": 1.0,
+            },
+        ]
+    )
+    fixture = pd.DataFrame(
+        [
+            {"team_a": "A", "team_b": "B", "sportmonks_team_a_id": "10", "sportmonks_team_b_id": "20", "team_a_rating": 1700, "team_b_rating": 1500}
+        ]
+    )
+    team_match_path = tmp_path / "team_match.csv"
+    rolling_path = tmp_path / "rolling.csv"
+    fixture_path = tmp_path / "fixtures.csv"
+    team_match.to_csv(team_match_path, index=False)
+    rolling.to_csv(rolling_path, index=False)
+    fixture.to_csv(fixture_path, index=False)
+    return team_match_path, rolling_path, fixture_path
+
+
+def test_team_strength_indexes_no_future_leakage_and_missing_xg(tmp_path: Path) -> None:
+    team_match, rolling, fixture = _write_team_strength_inputs(tmp_path)
+    indexes = build_team_strength_indexes(team_match, rolling, fixture_input=fixture, as_of_date="2026-06-10")
+
+    assert "Future" not in set(indexes["team_name"])
+    assert len(indexes) == 2
+    team_b = indexes[indexes["team_name"].eq("B")].iloc[0]
+    assert team_b["xg_coverage_rate"] == 0.0
+    assert abs(team_b["attack_finishing_score"]) < abs(indexes["attack_creation_score"]).max()
+
+
+def test_robust_zscore_winsorizes_extreme_values() -> None:
+    z = robust_zscore(pd.Series([1, 1, 1, 2, 1000]))
+    assert z.abs().max() <= 4.0
+
+
+def test_low_match_and_coverage_shrinkage(tmp_path: Path) -> None:
+    team_match, rolling, fixture = _write_team_strength_inputs(tmp_path)
+    indexes = build_team_strength_indexes(team_match, rolling, fixture_input=fixture, as_of_date="2026-06-10")
+    a = indexes[indexes["team_name"].eq("A")].iloc[0]
+    b = indexes[indexes["team_name"].eq("B")].iloc[0]
+    assert b["score_confidence"] < a["score_confidence"]
+    assert abs(b["overall_team_strength_score"]) < 2.0
+
+
+def test_team_strength_model_fallback_and_positive_lambdas(tmp_path: Path) -> None:
+    train = pd.DataFrame(
+        [
+            {"team_a": "A", "team_b": "B", "goals_a": 2, "goals_b": 1},
+            {"team_a": "B", "team_b": "A", "goals_a": 1, "goals_b": 1},
+        ]
+    )
+    fallback = TeamStrengthModel(index_path=tmp_path / "missing.csv").fit(train)
+    baseline = FeatureAwareBaselineModel().fit(train)
+    assert fallback.predict_score_rates("A", "B") == baseline.predict_score_rates("A", "B")
+
+    team_match, rolling, fixture = _write_team_strength_inputs(tmp_path)
+    indexes = build_team_strength_indexes(team_match, rolling, fixture_input=fixture, as_of_date="2026-06-10")
+    index_path = tmp_path / "indexes.csv"
+    indexes.to_csv(index_path, index=False)
+    model = TeamStrengthModel(index_path=index_path).fit(train)
+    lambda_a, lambda_b = model.predict_score_rates("A", "B", context=pd.Series({"sportmonks_team_a_id": "10", "sportmonks_team_b_id": "20"}))
+    assert lambda_a > 0
+    assert lambda_b > 0
+
+
+def test_feature_redundancy_audit_flags_correlated_features(tmp_path: Path) -> None:
+    rolling = pd.DataFrame(
+        {
+            "goals_for_per_match": [1, 2, 3, 4],
+            "xg_for_per_match": [1, 2, 3, 4],
+            "shots_for_per_match": [2, 3, 4, 5],
+            "sportmonks_coverage_score": [1, 1, 1, 1],
+        }
+    )
+    indexes = pd.DataFrame({"data_coverage_score": [1, 1], "xg_coverage_rate": [1, 0]})
+    rolling_path = tmp_path / "rolling.csv"
+    index_path = tmp_path / "indexes.csv"
+    rolling.to_csv(rolling_path, index=False)
+    indexes.to_csv(index_path, index=False)
+    _, report = audit_feature_redundancy.build_redundancy_audit(rolling_path, index_path, threshold=0.8)
+    assert "goals_for_per_match" in report
+    assert "Features That Should Not Be Summed Directly" in report
+
+
+def test_backtest_uses_time_splits(tmp_path: Path) -> None:
+    team_match = pd.DataFrame(
+        [
+            {"provider_fixture_id": "1", "date": "2023-01-01", "team_id": "10", "team_name": "A", "home_away": "home", "goals_for": 2, "goals_against": 1},
+            {"provider_fixture_id": "1", "date": "2023-01-01", "team_id": "20", "team_name": "B", "home_away": "away", "goals_for": 1, "goals_against": 2},
+            {"provider_fixture_id": "2", "date": "2025-01-01", "team_id": "10", "team_name": "A", "home_away": "home", "goals_for": 1, "goals_against": 0},
+            {"provider_fixture_id": "2", "date": "2025-01-01", "team_id": "20", "team_name": "B", "home_away": "away", "goals_for": 0, "goals_against": 1},
+        ]
+    )
+    rolling = pd.DataFrame(
+        [
+            {"date": "2024-01-01", "team_id": "10", "team_name": "A", "prior_matches": 1, "goals_for_per_match": 2, "goals_against_per_match": 1, "sportmonks_coverage_score": 1.0},
+            {"date": "2024-01-01", "team_id": "20", "team_name": "B", "prior_matches": 1, "goals_for_per_match": 1, "goals_against_per_match": 2, "sportmonks_coverage_score": 1.0},
+        ]
+    )
+    team_match_path = tmp_path / "team_match.csv"
+    rolling_path = tmp_path / "rolling.csv"
+    team_match.to_csv(team_match_path, index=False)
+    rolling.to_csv(rolling_path, index=False)
+    metrics = backtest_team_strength_model.run_backtest(team_match_path, rolling_path, date_splits=["2024-01-01"])
+    assert set(metrics["model_variant"]) == {"baseline_v2", "sportmonks_enriched_v1", "team_strength_v1"}
+    assert metrics["n_predictions"].min() == 1
+
+
+def test_existing_baselines_still_instantiate() -> None:
+    assert FeatureAwareBaselineModel().model_name == "feature_aware_baseline_v2"
+    assert SportmonksEnrichedBaselineModel().model_name == "sportmonks_enriched_baseline"

@@ -298,6 +298,24 @@ Run the national enriched smoke experiment only after the enriched fixture file 
 python scripts\run_final_pipeline.py --config configs\final_pipeline_report_sportmonks_national_enriched_smoke.yaml
 ```
 
+## Team Strength v1 Experiment
+
+`team_strength_v1` is a separate experiment that consumes the national Sportmonks rolling features through team-strength indexes instead of directly summing raw goals, xG, shots, shots on target, pressure, and ratings.
+
+Build the indexes and audits with:
+
+```powershell
+python scripts\build_team_strength_indexes.py --as-of-date 2026-06-10 --output data\processed\team_strength_indexes.csv --report reports\tables\team_strength_indexes.md
+python scripts\audit_feature_redundancy.py --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --indexes data\processed\team_strength_indexes.csv --output reports\tables\feature_redundancy_audit.md --corr-output data\processed\feature_correlation_matrix.csv
+python scripts\backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports\tables\team_strength_backtest.md --metrics-output data\processed\team_strength_backtest_metrics.csv
+python scripts\run_final_pipeline.py --config configs\final_pipeline_report_team_strength_smoke.yaml
+python scripts\explain_team_strength_predictions.py --output reports\tables\team_strength_fixture_explanations.md
+```
+
+The index builder uses winsorized robust z-scores, low-match shrinkage, coverage shrinkage, and optional xG contribution. Pressure remains its own index. Rating/Elo remains a prior.
+
+This model is experimental. `baseline_v2` remains the default until time-based backtests have scored targets and show better performance.
+
 ## Feature-Building Rules
 
 `scripts/build_sportmonks_team_match_features.py` builds one row per fixture-team from normalized Sportmonks CSVs. Goals are only populated when safe mapped statistic names are present in `sportmonks_fixture_statistics.csv`; the script does not invent scores or xG.

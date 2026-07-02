@@ -5,12 +5,15 @@ from pathlib import Path
 import pytest
 
 from scripts import (
+    audit_feature_redundancy,
     audit_sportmonks_data,
+    backtest_team_strength_model,
     build_team_elo_ratings,
     build_statsbomb_match_metadata,
     build_features,
     build_sportmonks_rolling_features,
     build_sportmonks_team_match_features,
+    build_team_strength_indexes,
     build_xg_features,
     check_sportmonks_feature_readiness,
     discover_sportmonks_national_teams,
@@ -32,6 +35,7 @@ from scripts import (
     run_simulation,
     report_sportmonks_wc_team_coverage,
     resolve_sportmonks_team_mapping,
+    explain_team_strength_predictions,
     simulate_bayesian_dynamic,
     simulate_bayesian_static,
     validate_final_inputs,
@@ -175,6 +179,18 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     sportmonks_wc_coverage_args = report_sportmonks_wc_team_coverage.build_parser().parse_args(
         ["--fixture-input", "fixtures.csv", "--mapping", "resolved.csv", "--rolling-features", "rolling.csv", "--output", "coverage.md"]
     )
+    strength_index_args = build_team_strength_indexes.build_parser().parse_args(
+        ["--as-of-date", "2026-06-10", "--output", "indexes.csv", "--report", "indexes.md"]
+    )
+    redundancy_args = audit_feature_redundancy.build_parser().parse_args(
+        ["--rolling-features", "rolling.csv", "--indexes", "indexes.csv", "--output", "redundancy.md", "--corr-output", "corr.csv"]
+    )
+    strength_backtest_args = backtest_team_strength_model.build_parser().parse_args(
+        ["--date-splits", "2024-01-01,2025-01-01", "--output", "backtest.md", "--metrics-output", "metrics.csv"]
+    )
+    strength_explain_args = explain_team_strength_predictions.build_parser().parse_args(
+        ["--output", "explain.md", "--csv-output", "explain.csv"]
+    )
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
@@ -194,6 +210,10 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     assert sportmonks_resolve_args.output == "resolved.csv"
     assert sportmonks_national_ingest_args.output_prefix == "sportmonks_national"
     assert sportmonks_wc_coverage_args.output == "coverage.md"
+    assert strength_index_args.output == "indexes.csv"
+    assert redundancy_args.corr_output == "corr.csv"
+    assert strength_backtest_args.metrics_output == "metrics.csv"
+    assert strength_explain_args.csv_output == "explain.csv"
     assert statsbomb_args.input == "events_dir"
     assert statsbomb_args.home_team == "A"
     assert statsbomb_args.away_team == "B"

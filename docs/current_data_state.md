@@ -368,6 +368,36 @@ data/raw/sportmonks/sportmonks_national_team_mapping.csv
 
 ## Simulation And Diagnostics State
 
+## Team Strength v1 State
+
+`team_strength_v1` is an explicit experimental model and is not the default.
+
+Current local generated artifacts:
+
+```text
+data/processed/team_strength_indexes.csv
+data/processed/feature_correlation_matrix.csv
+data/processed/team_strength_backtest_metrics.csv
+data/processed/team_strength_fixture_explanations.csv
+reports/tables/team_strength_indexes.md
+reports/tables/team_strength_index_report.md
+reports/tables/feature_redundancy_audit.md
+reports/tables/team_strength_backtest.md
+reports/tables/team_strength_fixture_explanations.md
+```
+
+Commands:
+
+```powershell
+python scripts\build_team_strength_indexes.py --as-of-date 2026-06-10 --output data\processed\team_strength_indexes.csv --report reports\tables\team_strength_indexes.md
+python scripts\audit_feature_redundancy.py --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --indexes data\processed\team_strength_indexes.csv --output reports\tables\feature_redundancy_audit.md --corr-output data\processed\feature_correlation_matrix.csv
+python scripts\backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports\tables\team_strength_backtest.md --metrics-output data\processed\team_strength_backtest_metrics.csv
+python scripts\run_final_pipeline.py --config configs\final_pipeline_report_team_strength_smoke.yaml
+python scripts\explain_team_strength_predictions.py --output reports\tables\team_strength_fixture_explanations.md
+```
+
+Current caveat: normalized Sportmonks national team-match features have strong coverage for stats, lineups, pressure, and partial xG, but scored goal targets are not currently parsed from provider payloads into `goals_for`/`goals_against`. The team-strength backtest therefore reports no valid metric rows until score targets are available. Do not claim that `team_strength_v1` beats `baseline_v2`.
+
 Current simulation diagnostics include path tracing artifacts:
 
 ```text

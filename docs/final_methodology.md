@@ -92,6 +92,34 @@ python scripts/report_sportmonks_wc_team_coverage.py --fixture-input data/proces
 
 The national workflow never auto-accepts ambiguous team search results, never treats club teams as national teams, and uses exact-name fallback only when explicitly requested.
 
+## Team Strength v1 Methodology
+
+`team_strength_v1` is an explicit experimental model. It does not replace `baseline_v2`, `dynamic_v1`, or `sportmonks_enriched_v1`.
+
+The purpose is to avoid hand-coded overlapping feature sums by building team indexes first:
+
+- attack creation: xG, shots, and shots on target where xG coverage exists
+- attack finishing: goals above/below xG, shrunk when xG is unavailable
+- defense prevention: opponent xG, shots, and shots on target allowed
+- defense outcome: goals conceded
+- pressure: pressure edge kept separate from shot and xG creation
+- form: recent goal differential signal
+- rating prior: Elo/rating signal as a separate prior, not copied into attack or defense
+
+Indexes are built from leakage-safe rolling Sportmonks national-team rows before `as_of_date`. Raw values are winsorized and robust-standardized before scoring. Low-match teams and low-coverage teams are shrunk toward neutral. xG remains optional because coverage is incomplete.
+
+Build and audit the indexes with:
+
+```bash
+python scripts/build_team_strength_indexes.py --as-of-date 2026-06-10 --output data/processed/team_strength_indexes.csv --report reports/tables/team_strength_indexes.md
+python scripts/audit_feature_redundancy.py --rolling-features data/processed/sportmonks_national_team_rolling_features.csv --indexes data/processed/team_strength_indexes.csv --output reports/tables/feature_redundancy_audit.md --corr-output data/processed/feature_correlation_matrix.csv
+python scripts/backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports/tables/team_strength_backtest.md --metrics-output data/processed/team_strength_backtest_metrics.csv
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_team_strength_smoke.yaml
+python scripts/explain_team_strength_predictions.py --output reports/tables/team_strength_fixture_explanations.md
+```
+
+Backtesting is time-split only. If scored Sportmonks targets are unavailable, the backtest reports that metrics cannot be computed rather than inventing results. `baseline_v2` remains the default until evaluation supports replacement.
+
 Optional player enrichment is separate and coverage-gated:
 
 ```bash

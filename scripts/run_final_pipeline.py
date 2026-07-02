@@ -21,6 +21,7 @@ from wc26.evaluation.model_comparison import build_model_comparison_table
 from wc26.models.baseline import BaselinePoissonModel
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.dynamic_strength import DynamicStrengthModel
+from wc26.models.regularized_team_strength import TeamStrengthCoefficients, TeamStrengthModel
 from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel, SportmonksEnrichmentConfig
 from wc26.reporting.plots import calibration_plot, champion_probability_bar_plot, stage_probability_plot
 from wc26.reporting.tables import champion_probability_table, metric_comparison_table, top_stage_probability_table
@@ -129,6 +130,27 @@ def _sportmonks_enriched_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
             ),
             min_team_coverage=values.get("sportmonks_min_team_coverage", SportmonksEnrichmentConfig.min_team_coverage),
         )
+    return params
+
+
+def _team_strength_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Extract explicit team-strength v1 parameters from config."""
+    params: dict[str, Any] = {}
+    if "index_path" in model_cfg:
+        params["index_path"] = str(model_cfg["index_path"])
+    coeff_names = {
+        "team_strength_intercept": "intercept",
+        "team_strength_attack": "attack",
+        "team_strength_defense": "defense",
+        "team_strength_form": "form",
+        "team_strength_pressure": "pressure",
+        "team_strength_rating_prior": "rating_prior",
+        "team_strength_home_advantage": "home_advantage",
+        "team_strength_max_log_adjustment": "max_log_adjustment",
+    }
+    values = {target: float(model_cfg[source]) for source, target in coeff_names.items() if source in model_cfg}
+    if values:
+        params["coefficients"] = TeamStrengthCoefficients(**values)
     return params
 
 
@@ -411,7 +433,12 @@ def _write_sportmonks_usage_reports(
     table_out.mkdir(parents=True, exist_ok=True)
     report_targets = [table_out]
     root_table_out = ROOT / "reports" / "tables"
-    if table_out.resolve() != root_table_out.resolve():
+    table_parts = {part.lower() for part in table_out.parts}
+    should_write_root_alias = (
+        table_out.resolve() == root_table_out.resolve()
+        or any(part.startswith("sportmonks_enriched") for part in table_parts)
+    )
+    if should_write_root_alias and table_out.resolve() != root_table_out.resolve():
         report_targets.append(root_table_out)
     for target in report_targets:
         target.mkdir(parents=True, exist_ok=True)
@@ -632,6 +659,28 @@ def main(argv: list[str] | None = None) -> None:
             metrics_by_model[model_variant] = result["metrics"]
             predictions_by_model[model_variant] = result["predictions"]
             model = SportmonksEnrichedBaselineModel(**params).fit(matches)
+            fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
+            simulation_candidates[model_variant] = {
+                "model_name": model_name,
+                "model_variant": model_variant,
+                "model": model,
+                "posterior_draws": None,
+            }
+
+        if _enabled(config, "team_strength"):
+            model_cfg = _section(models_cfg, "team_strength")
+            model_name, model_variant = _model_labels(model_cfg, "regularized_team_strength")
+            params = _team_strength_params(model_cfg)
+            result = _run_backtest(
+                matches,
+                lambda: TeamStrengthModel(**params),
+                cutoffs,
+                model_name,
+                model_variant,
+            )
+            metrics_by_model[model_variant] = result["metrics"]
+            predictions_by_model[model_variant] = result["predictions"]
+            model = TeamStrengthModel(**params).fit(matches)
             fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
             simulation_candidates[model_variant] = {
                 "model_name": model_name,
