@@ -1,0 +1,5 @@
+model_name,model_variant,n_splits,n_predictions,log_loss,brier_score
+feature_aware_baseline_v2,baseline_v2,1,1099,0.8895864613677121,0.5258972338747465
+sportmonks_enriched_baseline,sportmonks_enriched_v1,1,1099,0.8895864613677121,0.5258972338747465
+dynamic_strength_model,dynamic_v1,1,1099,0.9122645169351813,0.540270028996033
+baseline_poisson,baseline_v1,1,1099,0.9254479445829882,0.547614817412541
