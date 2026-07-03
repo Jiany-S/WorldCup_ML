@@ -1,0 +1,65 @@
+fixture_id,team_a,team_b,goals_a,goals_b,knockout_winner,decided_by
+2018_001,Russia,Saudi Arabia,5,0,,
+2018_002,Egypt,Uruguay,0,1,,
+2018_003,Morocco,Iran,0,1,,
+2018_004,Portugal,Spain,3,3,,
+2018_005,France,Australia,2,1,,
+2018_006,Peru,Denmark,0,1,,
+2018_007,Argentina,Iceland,1,1,,
+2018_008,Croatia,Nigeria,2,0,,
+2018_009,Brazil,Switzerland,1,1,,
+2018_010,Costa Rica,Serbia,0,1,,
+2018_011,Germany,Mexico,0,1,,
+2018_012,Sweden,South Korea,1,0,,
+2018_013,Belgium,Panama,3,0,,
+2018_014,Tunisia,England,1,2,,
+2018_015,Russia,Egypt,3,1,,
+2018_016,Colombia,Japan,1,2,,
+2018_017,Poland,Senegal,1,2,,
+2018_018,Uruguay,Saudi Arabia,1,0,,
+2018_019,Iran,Spain,0,1,,
+2018_020,Portugal,Morocco,1,0,,
+2018_021,Denmark,Australia,1,1,,
+2018_022,France,Peru,1,0,,
+2018_023,Argentina,Croatia,0,3,,
+2018_024,Nigeria,Iceland,2,0,,
+2018_025,Brazil,Costa Rica,2,0,,
+2018_026,Serbia,Switzerland,1,2,,
+2018_027,Germany,Sweden,2,1,,
+2018_028,South Korea,Mexico,1,2,,
+2018_029,Belgium,Tunisia,5,2,,
+2018_030,England,Panama,6,1,,
+2018_031,Japan,Senegal,2,2,,
+2018_032,Poland,Colombia,0,3,,
+2018_033,Saudi Arabia,Egypt,2,1,,
+2018_034,Uruguay,Russia,3,0,,
+2018_035,Iran,Portugal,1,1,,
+2018_036,Spain,Morocco,2,2,,
+2018_037,Australia,Peru,0,2,,
+2018_038,Denmark,France,0,0,,
+2018_039,Iceland,Croatia,1,2,,
+2018_040,Nigeria,Argentina,1,2,,
+2018_041,Serbia,Brazil,0,2,,
+2018_042,Switzerland,Costa Rica,2,2,,
+2018_043,Mexico,Sweden,0,3,,
+2018_044,South Korea,Germany,2,0,,
+2018_045,England,Belgium,0,1,,
+2018_046,Panama,Tunisia,1,2,,
+2018_047,Japan,Poland,0,1,,
+2018_048,Senegal,Colombia,0,1,,
+2018_049,France,Argentina,4,3,France,regular_time
+2018_050,Uruguay,Portugal,2,1,Uruguay,regular_time
+2018_051,Croatia,Denmark,1,1,Croatia,penalties
+2018_052,Spain,Russia,1,1,Russia,penalties
+2018_053,Belgium,Japan,3,2,Belgium,regular_time
+2018_054,Brazil,Mexico,2,0,Brazil,regular_time
+2018_055,Colombia,England,1,1,England,penalties
+2018_056,Sweden,Switzerland,1,0,Sweden,regular_time
+2018_057,Brazil,Belgium,1,2,Belgium,regular_time
+2018_058,Uruguay,France,0,2,France,regular_time
+2018_059,Russia,Croatia,2,2,Croatia,penalties
+2018_060,Sweden,England,0,2,England,regular_time
+2018_061,France,Belgium,1,0,France,regular_time
+2018_062,Croatia,England,2,1,Croatia,regular_time
+2018_063,Belgium,England,2,0,Belgium,regular_time
+2018_064,France,Croatia,4,2,France,regular_time

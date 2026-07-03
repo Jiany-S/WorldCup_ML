@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from scripts.build_squad_quality_features import build_squad_quality_features
+from scripts.build_squad_quality_features import build_squad_quality_features, write_squad_quality_coverage_report
 from scripts.compare_historical_replay_models import compare_models, write_report
 from scripts.run_final_pipeline import build_parser as build_final_pipeline_parser
 from scripts.replay_historical_world_cups import (
@@ -14,6 +14,7 @@ from scripts.replay_historical_world_cups import (
     prepare_fixture_features,
     run_replays,
     simulate_historical_replay,
+    write_replay_summary,
 )
 from wc26.evaluation.tournament_replay_metrics import match_replay_metrics, tournament_replay_metrics
 from wc26.models.regularized_worldcup_poisson import RegularizedWorldCupPoissonModel
@@ -124,6 +125,22 @@ def test_squad_quality_builder_writes_expected_columns(tmp_path: Path) -> None:
     assert out.exists()
     assert frame.loc[0, "year"] == 2018
     assert "champions_league_players" in frame.columns
+    assert "has_squad_value" in frame.columns
+    assert frame.loc[0, "has_squad_value"] is True or bool(frame.loc[0, "has_squad_value"])
+
+
+def test_squad_quality_builder_handles_missing_optional_columns_and_writes_report(tmp_path: Path) -> None:
+    src = tmp_path / "squad.csv"
+    out = tmp_path / "out.csv"
+    report = tmp_path / "coverage.md"
+    pd.DataFrame([{"team": "A"}]).to_csv(src, index=False)
+
+    frame = build_squad_quality_features(src, out, year=2022)
+    write_squad_quality_coverage_report([frame], report)
+
+    assert frame.loc[0, "squad_quality_coverage_score"] == 0
+    assert report.exists()
+    assert "Teams With Missing Squad-Quality Data" in report.read_text(encoding="utf-8")
 
 
 def test_model_comparison_report_writes_successfully(tmp_path: Path) -> None:
@@ -193,6 +210,67 @@ def test_committed_2022_historical_pack_validates() -> None:
     assert loaded is not None
     assert len(loaded["fixtures"]) == 64
     assert len(loaded["teams"]) == 32
+
+
+def test_committed_2018_historical_pack_validates() -> None:
+    root = Path("data/historical/world_cups/2018")
+    loaded, status = load_world_cup_inputs(root.parent, 2018)
+
+    assert status == "loaded"
+    assert loaded is not None
+    assert len(loaded["fixtures"]) == 64
+    assert len(loaded["teams"]) == 32
+
+
+def test_2018_replay_runs_without_skipped_status(tmp_path: Path) -> None:
+    class Args:
+        years = "2018"
+        n_sims = 5
+        models = "baseline_v2"
+        historical_root = "data/historical/world_cups"
+        match_features = "data/processed/match_features_rated.csv"
+        output_dir = str(tmp_path / "out")
+        report_dir = str(tmp_path / "reports")
+        seed = 42
+
+    metrics = run_replays(Args())
+
+    assert metrics.loc[0, "status"] == "ok"
+    assert int(metrics.loc[0, "training_rows"]) > 0
+
+
+def test_replay_summary_includes_team_strength_fallback_warning(tmp_path: Path) -> None:
+    metrics = pd.DataFrame(
+        [
+            {
+                "year": 2018,
+                "model_variant": "team_strength_v1",
+                "status": "ok",
+                "skip_reason": "",
+                "model_warning": "team_strength_v1 fallback active: no historical team-strength index found for 2018; predictions equal baseline_v2.",
+                "match_log_loss": 1.0,
+                "actual_champion_probability": 0.1,
+                "actual_runner_up_reach_final_probability": 0.1,
+                "actual_semi_finalists_reach_semi_probability": 0.1,
+                "average_probability_assigned_to_actual_stage": 0.1,
+            }
+        ]
+    )
+    report = tmp_path / "summary.md"
+
+    write_replay_summary(metrics, report, tmp_path / "out", tmp_path / "reports")
+
+    assert "team_strength_v1 fallback active" in report.read_text(encoding="utf-8")
+
+
+def test_historical_pre_tournament_features_do_not_use_future_as_of_dates() -> None:
+    for year, start in [(2018, pd.Timestamp("2018-06-14")), (2022, pd.Timestamp("2022-11-20"))]:
+        features = pd.read_csv(Path("data/historical/world_cups") / str(year) / "pre_tournament_features.csv")
+        for col in features.columns:
+            if "date" not in col.lower() and "as_of" not in col.lower():
+                continue
+            values = pd.to_datetime(features[col], errors="coerce").dropna()
+            assert values.empty or values.lt(start).all()
 
 
 def test_32_team_historical_replay_produces_tournament_stage_rates() -> None:

@@ -1,0 +1,65 @@
+fixture_id,date,stage,group,team_a,team_b,neutral_site,host_team_a,host_team_b,venue,match_no
+2018_001,2018-06-14,group,A,Russia,Saudi Arabia,True,True,False,,1
+2018_002,2018-06-15,group,A,Egypt,Uruguay,True,False,False,,2
+2018_003,2018-06-15,group,B,Morocco,Iran,True,False,False,,3
+2018_004,2018-06-15,group,B,Portugal,Spain,True,False,False,,4
+2018_005,2018-06-16,group,C,France,Australia,True,False,False,,5
+2018_006,2018-06-16,group,C,Peru,Denmark,True,False,False,,6
+2018_007,2018-06-16,group,D,Argentina,Iceland,True,False,False,,7
+2018_008,2018-06-16,group,D,Croatia,Nigeria,True,False,False,,8
+2018_009,2018-06-17,group,E,Brazil,Switzerland,True,False,False,,9
+2018_010,2018-06-17,group,E,Costa Rica,Serbia,True,False,False,,10
+2018_011,2018-06-17,group,F,Germany,Mexico,True,False,False,,11
+2018_012,2018-06-18,group,F,Sweden,South Korea,True,False,False,,12
+2018_013,2018-06-18,group,G,Belgium,Panama,True,False,False,,13
+2018_014,2018-06-18,group,G,Tunisia,England,True,False,False,,14
+2018_015,2018-06-19,group,A,Russia,Egypt,True,True,False,,15
+2018_016,2018-06-19,group,H,Colombia,Japan,True,False,False,,16
+2018_017,2018-06-19,group,H,Poland,Senegal,True,False,False,,17
+2018_018,2018-06-20,group,A,Uruguay,Saudi Arabia,True,False,False,,18
+2018_019,2018-06-20,group,B,Iran,Spain,True,False,False,,19
+2018_020,2018-06-20,group,B,Portugal,Morocco,True,False,False,,20
+2018_021,2018-06-21,group,C,Denmark,Australia,True,False,False,,21
+2018_022,2018-06-21,group,C,France,Peru,True,False,False,,22
+2018_023,2018-06-21,group,D,Argentina,Croatia,True,False,False,,23
+2018_024,2018-06-22,group,D,Nigeria,Iceland,True,False,False,,24
+2018_025,2018-06-22,group,E,Brazil,Costa Rica,True,False,False,,25
+2018_026,2018-06-22,group,E,Serbia,Switzerland,True,False,False,,26
+2018_027,2018-06-23,group,F,Germany,Sweden,True,False,False,,27
+2018_028,2018-06-23,group,F,South Korea,Mexico,True,False,False,,28
+2018_029,2018-06-23,group,G,Belgium,Tunisia,True,False,False,,29
+2018_030,2018-06-24,group,G,England,Panama,True,False,False,,30
+2018_031,2018-06-24,group,H,Japan,Senegal,True,False,False,,31
+2018_032,2018-06-24,group,H,Poland,Colombia,True,False,False,,32
+2018_033,2018-06-25,group,A,Saudi Arabia,Egypt,True,False,False,,33
+2018_034,2018-06-25,group,A,Uruguay,Russia,True,False,True,,34
+2018_035,2018-06-25,group,B,Iran,Portugal,True,False,False,,35
+2018_036,2018-06-25,group,B,Spain,Morocco,True,False,False,,36
+2018_037,2018-06-26,group,C,Australia,Peru,True,False,False,,37
+2018_038,2018-06-26,group,C,Denmark,France,True,False,False,,38
+2018_039,2018-06-26,group,D,Iceland,Croatia,True,False,False,,39
+2018_040,2018-06-26,group,D,Nigeria,Argentina,True,False,False,,40
+2018_041,2018-06-27,group,E,Serbia,Brazil,True,False,False,,41
+2018_042,2018-06-27,group,E,Switzerland,Costa Rica,True,False,False,,42
+2018_043,2018-06-27,group,F,Mexico,Sweden,True,False,False,,43
+2018_044,2018-06-27,group,F,South Korea,Germany,True,False,False,,44
+2018_045,2018-06-28,group,G,England,Belgium,True,False,False,,45
+2018_046,2018-06-28,group,G,Panama,Tunisia,True,False,False,,46
+2018_047,2018-06-28,group,H,Japan,Poland,True,False,False,,47
+2018_048,2018-06-28,group,H,Senegal,Colombia,True,False,False,,48
+2018_049,2018-06-30,round_of_16,,France,Argentina,True,False,False,,49
+2018_050,2018-06-30,round_of_16,,Uruguay,Portugal,True,False,False,,50
+2018_051,2018-07-01,round_of_16,,Croatia,Denmark,True,False,False,,51
+2018_052,2018-07-01,round_of_16,,Spain,Russia,True,False,True,,52
+2018_053,2018-07-02,round_of_16,,Belgium,Japan,True,False,False,,53
+2018_054,2018-07-02,round_of_16,,Brazil,Mexico,True,False,False,,54
+2018_055,2018-07-03,round_of_16,,Colombia,England,True,False,False,,55
+2018_056,2018-07-03,round_of_16,,Sweden,Switzerland,True,False,False,,56
+2018_057,2018-07-06,quarter_final,,Brazil,Belgium,True,False,False,,57
+2018_058,2018-07-06,quarter_final,,Uruguay,France,True,False,False,,58
+2018_059,2018-07-07,quarter_final,,Russia,Croatia,True,True,False,,59
+2018_060,2018-07-07,quarter_final,,Sweden,England,True,False,False,,60
+2018_061,2018-07-10,semi_final,,France,Belgium,True,False,False,,61
+2018_062,2018-07-11,semi_final,,Croatia,England,True,False,False,,62
+2018_063,2018-07-14,third_place,,Belgium,England,True,False,False,,63
+2018_064,2018-07-15,final,,France,Croatia,True,False,False,,64

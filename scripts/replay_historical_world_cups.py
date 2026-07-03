@@ -48,6 +48,12 @@ PRE_TOURNAMENT_COLUMNS = [
     "recent_xg_against",
     "data_coverage_score",
 ]
+SQUAD_SIGNAL_COLUMNS = [
+    "squad_value",
+    "top5_league_players",
+    "champions_league_players",
+    "average_age",
+]
 STAGE_COLUMNS = [
     "team",
     "qualify_rate",
@@ -181,6 +187,16 @@ def build_model(variant: str, training: pd.DataFrame, year: int, output_dir: Pat
     if variant == "regularized_wc_poisson_v1":
         return RegularizedWorldCupPoissonModel().fit(training)
     raise ValueError(f"Unsupported replay model variant: {variant}")
+
+
+def model_warning(variant: str, year: int, output_dir: Path) -> str:
+    """Return diagnostic warning for replay model setup."""
+    if variant == "team_strength_v1" and not (output_dir / f"{year}_team_strength_indexes.csv").exists():
+        return (
+            f"team_strength_v1 fallback active: no historical team-strength index found for {year}; "
+            "predictions equal baseline_v2."
+        )
+    return ""
 
 
 def predict_fixture_rows(model: Any, fixtures: pd.DataFrame, variant: str) -> pd.DataFrame:
@@ -514,6 +530,10 @@ def write_replay_summary(metrics: pd.DataFrame, report_path: Path, output_dir: P
                 "average_probability_assigned_to_actual_stage",
             ]
             lines.extend(["## Replay Metrics", "", _markdown_table(complete[[c for c in cols if c in complete.columns]], max_rows=80), ""])
+            warnings = complete.get("model_warning", pd.Series(dtype=str)).dropna().astype(str)
+            warnings = sorted({warning for warning in warnings if warning.strip()})
+            if warnings:
+                lines.extend(["## Model Warnings", "", *[f"- {warning}" for warning in warnings], ""])
         else:
             lines.extend(
                 [
@@ -525,6 +545,79 @@ def write_replay_summary(metrics: pd.DataFrame, report_path: Path, output_dir: P
             )
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def write_squad_quality_replay_report(features_by_year: dict[int, pd.DataFrame], report_dir: Path) -> None:
+    """Write replay-time squad-quality coverage diagnostics."""
+    lines = [
+        "# Squad Quality Coverage",
+        "",
+        "Diagnostic only. Missing values are not imputed and no team-name corrections are applied.",
+        "",
+    ]
+    if not features_by_year:
+        lines.extend(["No replay years with pre-tournament features were loaded.", ""])
+    else:
+        rows = []
+        missing_rows = []
+        scored_frames = []
+        for year, frame in sorted(features_by_year.items()):
+            data = frame.copy()
+            data.insert(0, "year", year)
+            for col in SQUAD_SIGNAL_COLUMNS:
+                if col not in data.columns:
+                    data[col] = pd.NA
+            data["has_squad_value"] = pd.to_numeric(data["squad_value"], errors="coerce").notna()
+            data["has_top5_league_players"] = pd.to_numeric(data["top5_league_players"], errors="coerce").notna()
+            data["has_cl_players"] = pd.to_numeric(data["champions_league_players"], errors="coerce").notna()
+            data["has_age_profile"] = pd.to_numeric(data["average_age"], errors="coerce").notna()
+            data["squad_quality_coverage_score"] = data[
+                ["has_squad_value", "has_top5_league_players", "has_cl_players", "has_age_profile"]
+            ].mean(axis=1)
+            rows.append(
+                {
+                    "year": year,
+                    "teams": len(data),
+                    "has_squad_value_rate": data["has_squad_value"].mean(),
+                    "has_top5_league_players_rate": data["has_top5_league_players"].mean(),
+                    "has_cl_players_rate": data["has_cl_players"].mean(),
+                    "has_age_profile_rate": data["has_age_profile"].mean(),
+                    "avg_coverage_score": data["squad_quality_coverage_score"].mean(),
+                }
+            )
+            missing_rows.append(
+                data.loc[data["squad_quality_coverage_score"].lt(1.0), ["year", "team", "squad_quality_coverage_score"]]
+            )
+            score_cols = []
+            for col in SQUAD_SIGNAL_COLUMNS:
+                numeric = pd.to_numeric(data[col], errors="coerce")
+                if numeric.notna().any():
+                    std = numeric.std()
+                    data[f"{col}_z"] = 0.0 if not std else (numeric - numeric.mean()) / std
+                    score_cols.append(f"{col}_z")
+            data["squad_quality_score"] = data[score_cols].mean(axis=1, skipna=True) if score_cols else pd.NA
+            scored_frames.append(data[["year", "team", "squad_quality_score", "squad_quality_coverage_score"]])
+        coverage = pd.DataFrame(rows)
+        missing = pd.concat(missing_rows, ignore_index=True) if missing_rows else pd.DataFrame()
+        scored = pd.concat(scored_frames, ignore_index=True) if scored_frames else pd.DataFrame()
+        lines.extend(["## Coverage By Year", "", _markdown_table(coverage), ""])
+        lines.extend(["## Teams With Missing Squad-Quality Data", "", _markdown_table(missing, max_rows=100), ""])
+        lines.extend(
+            [
+                "## Biggest Squad-Quality Scores",
+                "",
+                _markdown_table(scored.dropna(subset=["squad_quality_score"]).sort_values("squad_quality_score", ascending=False), max_rows=20),
+                "",
+                "## Lowest Squad-Quality Scores",
+                "",
+                _markdown_table(scored.dropna(subset=["squad_quality_score"]).sort_values("squad_quality_score"), max_rows=20),
+                "",
+            ]
+        )
+        if coverage["avg_coverage_score"].fillna(0).lt(1.0).any():
+            lines.append("Warning: one or more replay years lack complete squad-quality data, so replay models have limited squad-depth signal.")
+    report_dir.mkdir(parents=True, exist_ok=True)
+    (report_dir / "squad_quality_coverage.md").write_text("\n".join(lines), encoding="utf-8")
 
 
 def _markdown_table(frame: pd.DataFrame, *, max_rows: int = 20) -> str:
@@ -548,11 +641,13 @@ def run_replays(args: argparse.Namespace) -> pd.DataFrame:
     report_dir.mkdir(parents=True, exist_ok=True)
 
     metric_rows: list[dict[str, Any]] = []
+    features_by_year: dict[int, pd.DataFrame] = {}
     for year in years:
         loaded, status = load_world_cup_inputs(historical_root, year)
         if loaded is None:
             metric_rows.extend(skipped_metrics(year, model, status, args.n_sims) for model in models)
             continue
+        features_by_year[year] = loaded["features"].copy()
 
         start = tournament_start_date(loaded["fixtures"])
         training = load_training_matches(Path(args.match_features), start)
@@ -604,6 +699,7 @@ def run_replays(args: argparse.Namespace) -> pd.DataFrame:
                     "model_variant": model_variant,
                     "status": "ok",
                     "skip_reason": "",
+                    "model_warning": model_warning(model_variant, year, output_dir),
                     "n_sims": args.n_sims,
                     "training_rows": len(training),
                     **match_replay_metrics(predictions, loaded["actual"]),
@@ -621,6 +717,7 @@ def run_replays(args: argparse.Namespace) -> pd.DataFrame:
         params={"years": years, "models": models, "n_sims": args.n_sims, "seed": args.seed},
     )
     write_replay_summary(metrics, report_dir / "replay_summary.md", output_dir, report_dir)
+    write_squad_quality_replay_report(features_by_year, report_dir)
     return metrics
 
 
