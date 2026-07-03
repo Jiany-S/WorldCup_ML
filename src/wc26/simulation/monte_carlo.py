@@ -22,6 +22,35 @@ from wc26.simulation.rules_2026 import (
 from wc26.utils.parsing import parse_bool
 
 
+def _progress_iter(
+    n_sims: int,
+    *,
+    show_progress: bool = False,
+    progress_label: str | None = None,
+    progress_update_every: int = 1000,
+):
+    """Return an iterator over simulation indexes with optional progress reporting."""
+    if not show_progress:
+        return range(n_sims)
+    label = progress_label or "simulations"
+    try:
+        from tqdm import tqdm  # type: ignore
+
+        return tqdm(range(n_sims), total=n_sims, desc=label)
+    except Exception:
+        update_every = max(int(progress_update_every), 1)
+
+        def _fallback():
+            for idx in range(n_sims):
+                current = idx + 1
+                if current == 1 or current == n_sims or current % update_every == 0:
+                    pct = 100.0 * current / max(n_sims, 1)
+                    print(f"{label}: {current}/{n_sims} simulations ({pct:.1f}%)")
+                yield idx
+
+        return _fallback()
+
+
 def _sample_goals_from_rates(lambda_a: float, lambda_b: float, rng: np.random.Generator) -> tuple[int, int]:
     return int(rng.poisson(lambda_a)), int(rng.poisson(lambda_b))
 
@@ -658,6 +687,9 @@ def _simulate_tournament_fast(
     model: MatchPredictionModel,
     collect_traces: bool = False,
     model_variant: str | None = None,
+    show_progress: bool = False,
+    progress_label: str | None = None,
+    progress_update_every: int = 1000,
 ) -> dict[str, Any]:
     rng = np.random.default_rng(rng_seed)
     rows_by_group = _fixture_rows_by_group(fixtures)
@@ -674,7 +706,12 @@ def _simulate_tournament_fast(
     rate_cache: dict[tuple[str, str], tuple[float, float]] = {}
     trace_rows: list[dict[str, Any]] = []
 
-    for sim_idx in range(n_sims):
+    for sim_idx in _progress_iter(
+        n_sims,
+        show_progress=show_progress,
+        progress_label=progress_label,
+        progress_update_every=progress_update_every,
+    ):
         ranked_groups = {
             group: _simulate_group_rows(group_rows, rng)
             for group, group_rows in rows_by_group.items()
@@ -778,6 +815,9 @@ def simulate_tournament(
     model: MatchPredictionModel | None = None,
     collect_traces: bool = False,
     model_variant: str | None = None,
+    show_progress: bool = False,
+    progress_label: str | None = None,
+    progress_update_every: int = 1000,
 ) -> dict[str, Any]:
     """Run tournament-level Monte Carlo simulation.
 
@@ -794,6 +834,9 @@ def simulate_tournament(
             model=model,
             collect_traces=collect_traces,
             model_variant=model_variant,
+            show_progress=show_progress,
+            progress_label=progress_label,
+            progress_update_every=progress_update_every,
         )
 
     rng = np.random.default_rng(rng_seed)
@@ -810,7 +853,12 @@ def simulate_tournament(
     rate_cache: dict[tuple[str, str], tuple[float, float]] = {}
     trace_rows: list[dict[str, Any]] = []
 
-    for sim_idx in range(n_sims):
+    for sim_idx in _progress_iter(
+        n_sims,
+        show_progress=show_progress,
+        progress_label=progress_label,
+        progress_update_every=progress_update_every,
+    ):
         ranked_groups = simulate_group_stage(fixtures, rng=rng, model=model)
         advancers = advance_from_groups(ranked_groups)
         last_advancers = advancers

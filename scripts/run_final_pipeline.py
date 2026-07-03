@@ -358,7 +358,16 @@ def _simulate_candidate(
         str(candidate["model_name"]),
         str(candidate["model_variant"]),
     )
-    return simulate_tournament(sim_fixtures, n_sims=n_sims, rng_seed=random_seed, model=model)
+    return simulate_tournament(
+        sim_fixtures,
+        n_sims=n_sims,
+        rng_seed=random_seed,
+        model=model,
+        model_variant=str(candidate["model_variant"]),
+        show_progress=parse_bool(sim_cfg.get("show_progress", False)),
+        progress_label=f"{candidate['model_variant']} Monte Carlo",
+        progress_update_every=int(sim_cfg.get("progress_update_every", 1000)),
+    )
 
 
 def _tag_simulation_frame(frame: pd.DataFrame, candidate: dict[str, Any]) -> pd.DataFrame:
