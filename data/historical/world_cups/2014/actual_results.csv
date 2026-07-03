@@ -1,0 +1,65 @@
+fixture_id,team_a,team_b,goals_a,goals_b,knockout_winner,decided_by
+2014_001,Brazil,Croatia,3,1,,
+2014_002,Mexico,Cameroon,1,0,,
+2014_003,Chile,Australia,3,1,,
+2014_004,Spain,Netherlands,1,5,,
+2014_005,Colombia,Greece,3,0,,
+2014_006,Ivory Coast,Japan,2,1,,
+2014_007,England,Italy,1,2,,
+2014_008,Uruguay,Costa Rica,1,3,,
+2014_009,France,Honduras,3,0,,
+2014_010,Switzerland,Ecuador,2,1,,
+2014_011,Argentina,Bosnia-Herzegovina,2,1,,
+2014_012,Iran,Nigeria,0,0,,
+2014_013,Germany,Portugal,4,0,,
+2014_014,Ghana,United States,1,2,,
+2014_015,Brazil,Mexico,0,0,,
+2014_016,Belgium,Algeria,2,1,,
+2014_017,Russia,South Korea,1,1,,
+2014_018,Cameroon,Croatia,0,4,,
+2014_019,Australia,Netherlands,2,3,,
+2014_020,Spain,Chile,0,2,,
+2014_021,Colombia,Ivory Coast,2,1,,
+2014_022,Japan,Greece,0,0,,
+2014_023,Uruguay,England,2,1,,
+2014_024,Italy,Costa Rica,0,1,,
+2014_025,Honduras,Ecuador,1,2,,
+2014_026,Switzerland,France,2,5,,
+2014_027,Argentina,Iran,1,0,,
+2014_028,Nigeria,Bosnia-Herzegovina,1,0,,
+2014_029,Germany,Ghana,2,2,,
+2014_030,United States,Portugal,2,2,,
+2014_031,Belgium,Russia,1,0,,
+2014_032,South Korea,Algeria,2,4,,
+2014_033,Cameroon,Brazil,1,4,,
+2014_034,Croatia,Mexico,1,3,,
+2014_035,Australia,Spain,0,3,,
+2014_036,Netherlands,Chile,2,0,,
+2014_037,Greece,Ivory Coast,2,1,,
+2014_038,Japan,Colombia,1,4,,
+2014_039,Costa Rica,England,0,0,,
+2014_040,Italy,Uruguay,0,1,,
+2014_041,Ecuador,France,0,0,,
+2014_042,Honduras,Switzerland,0,3,,
+2014_043,Bosnia-Herzegovina,Iran,3,1,,
+2014_044,Nigeria,Argentina,2,3,,
+2014_045,Portugal,Ghana,2,1,,
+2014_046,United States,Germany,0,1,,
+2014_047,Algeria,Russia,1,1,,
+2014_048,South Korea,Belgium,0,1,,
+2014_049,Brazil,Chile,1,1,Brazil,penalties
+2014_050,Colombia,Uruguay,2,0,Colombia,regular_time
+2014_051,Costa Rica,Greece,1,1,Costa Rica,penalties
+2014_052,Netherlands,Mexico,2,1,Netherlands,regular_time
+2014_053,France,Nigeria,2,0,France,regular_time
+2014_054,Germany,Algeria,2,1,Germany,regular_time
+2014_055,Argentina,Switzerland,1,0,Argentina,regular_time
+2014_056,Belgium,United States,2,1,Belgium,regular_time
+2014_057,Brazil,Colombia,2,1,Brazil,regular_time
+2014_058,France,Germany,0,1,Germany,regular_time
+2014_059,Argentina,Belgium,1,0,Argentina,regular_time
+2014_060,Netherlands,Costa Rica,0,0,Netherlands,penalties
+2014_061,Brazil,Germany,1,7,Germany,regular_time
+2014_062,Netherlands,Argentina,0,0,Argentina,penalties
+2014_063,Brazil,Netherlands,0,3,Netherlands,regular_time
+2014_064,Germany,Argentina,1,0,Germany,regular_time

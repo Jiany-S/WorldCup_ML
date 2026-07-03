@@ -6,11 +6,16 @@ import numpy as np
 import pandas as pd
 
 from scripts.build_squad_quality_features import build_squad_quality_features, write_squad_quality_coverage_report
+from scripts.build_fifa_ranking_features import build_fifa_ranking_features
 from scripts.compare_historical_replay_models import compare_models, write_report
 from scripts.run_final_pipeline import build_parser as build_final_pipeline_parser
+from scripts.audit_rating_prior_sources import build_rating_prior_audit, write_audit_report
 from scripts.replay_historical_world_cups import (
+    RATING_PRIOR_SOURCES,
     load_training_matches,
     load_world_cup_inputs,
+    missing_rating_source_reason,
+    prepare_rating_prior_features,
     prepare_fixture_features,
     run_replays,
     simulate_historical_replay,
@@ -222,6 +227,17 @@ def test_committed_2018_historical_pack_validates() -> None:
     assert len(loaded["teams"]) == 32
 
 
+def test_committed_2014_and_2010_historical_packs_validate() -> None:
+    for year in (2014, 2010):
+        loaded, status = load_world_cup_inputs(Path("data/historical/world_cups"), year)
+        assert status == "loaded"
+        assert loaded is not None
+        assert len(loaded["fixtures"]) == 64
+        assert len(loaded["teams"]) == 32
+        assert len(loaded["actual"]) == 64
+        assert len(loaded["features"]) == 32
+
+
 def test_2018_replay_runs_without_skipped_status(tmp_path: Path) -> None:
     class Args:
         years = "2018"
@@ -237,6 +253,99 @@ def test_2018_replay_runs_without_skipped_status(tmp_path: Path) -> None:
 
     assert metrics.loc[0, "status"] == "ok"
     assert int(metrics.loc[0, "training_rows"]) > 0
+
+
+def test_2014_and_2010_replay_runs_without_skipped_status(tmp_path: Path) -> None:
+    class Args:
+        years = "2014,2010"
+        n_sims = 3
+        models = "baseline_v2"
+        rating_prior_sources = "internal_rating"
+        strict_rating_source = False
+        historical_root = "data/historical/world_cups"
+        match_features = "data/processed/match_features_rated.csv"
+        output_dir = str(tmp_path / "out")
+        report_dir = str(tmp_path / "reports")
+        seed = 42
+
+    metrics = run_replays(Args())
+
+    assert set(metrics["year"]) == {2014, 2010}
+    assert set(metrics["status"]) == {"ok"}
+
+
+def test_missing_fifa_rankings_produce_skipped_rating_source(tmp_path: Path) -> None:
+    class Args:
+        years = "2022"
+        n_sims = 2
+        models = "baseline_v2"
+        rating_prior_sources = "fifa_rank"
+        strict_rating_source = False
+        historical_root = "data/historical/world_cups"
+        match_features = "data/processed/match_features_rated.csv"
+        output_dir = str(tmp_path / "out")
+        report_dir = str(tmp_path / "reports")
+        seed = 42
+
+    metrics = run_replays(Args())
+
+    assert metrics.loc[0, "status"] == "skipped"
+    assert "rating_prior_source=fifa_rank" in metrics.loc[0, "skip_reason"]
+
+
+def test_fifa_ranking_feature_builder_scores_direction_correctly(tmp_path: Path) -> None:
+    rankings = tmp_path / "rankings.csv"
+    features = tmp_path / "features.csv"
+    output = tmp_path / "out.csv"
+    report = tmp_path / "report.md"
+    pd.DataFrame(
+        [
+            {"team": "A", "fifa_rank": 1, "fifa_points": 1700, "ranking_date": "2022-10-01", "source": "manual", "notes": ""},
+            {"team": "B", "fifa_rank": 20, "fifa_points": 1200, "ranking_date": "2022-10-01", "source": "manual", "notes": ""},
+        ]
+    ).to_csv(rankings, index=False)
+    pd.DataFrame([{"team": "A"}, {"team": "B"}]).to_csv(features, index=False)
+
+    out = build_fifa_ranking_features(rankings, features, output, report, year=2022)
+
+    score_a = out.loc[out["team"].eq("A")].iloc[0]
+    score_b = out.loc[out["team"].eq("B")].iloc[0]
+    assert score_a["fifa_rank_score"] > score_b["fifa_rank_score"]
+    assert score_a["fifa_points_score"] > score_b["fifa_points_score"]
+    assert report.exists()
+
+
+def test_rating_prior_source_variants_do_not_overwrite_internal_rating() -> None:
+    fixtures = pd.DataFrame([{"fixture_id": "f", "date": "2022-01-01", "stage": "group", "group": "A", "team_a": "A", "team_b": "B"}])
+    features = pd.DataFrame(
+        [
+            {"team": "A", "elo_rating": 1800, "fifa_rank": 1, "fifa_points": 1700},
+            {"team": "B", "elo_rating": 1600, "fifa_rank": 20, "fifa_points": 1200},
+        ]
+    )
+
+    internal = prepare_rating_prior_features(fixtures, features, rating_prior_source="internal_rating")
+    fifa = prepare_rating_prior_features(fixtures, features, rating_prior_source="fifa_rank")
+
+    assert internal.loc[0, "team_a_rating"] == 1800
+    assert pd.isna(fifa.loc[0, "team_a_elo_rating"])
+    assert fifa.loc[0, "team_a_rating_rank"] == 1
+
+
+def test_rating_audit_report_writes(tmp_path: Path) -> None:
+    metrics = pd.DataFrame(
+        [
+            {"year": 2022, "model_variant": "baseline_v2", "rating_prior_source": "internal_rating", "status": "ok", "match_log_loss": 1.0, "match_brier_score": 0.5, "average_probability_assigned_to_actual_stage": 0.4, "actual_champion_probability": 0.1, "actual_runner_up_reach_final_probability": 0.2},
+            {"year": 2022, "model_variant": "baseline_v2", "rating_prior_source": "fifa_rank", "status": "skipped", "skip_reason": "missing"},
+        ]
+    )
+    audit = build_rating_prior_audit(metrics, tmp_path)
+    report = tmp_path / "audit.md"
+
+    write_audit_report(audit, report)
+
+    assert report.exists()
+    assert "Skipped Rating Sources" in report.read_text(encoding="utf-8")
 
 
 def test_replay_summary_includes_team_strength_fallback_warning(tmp_path: Path) -> None:

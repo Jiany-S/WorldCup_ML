@@ -17,6 +17,7 @@ COVARIATE_PAIRS: tuple[tuple[str, str, str], ...] = (
     ("team_a_rating", "team_b_rating", "rating",),
     ("team_a_elo_rating", "team_b_elo_rating", "elo_rating"),
     ("team_a_fifa_rank", "team_b_fifa_rank", "fifa_rank_inverse"),
+    ("team_a_fifa_points", "team_b_fifa_points", "fifa_points"),
     ("rolling_goals_for_a", "rolling_goals_for_b", "recent_goals_for"),
     ("rolling_goals_against_b", "rolling_goals_against_a", "recent_goals_against_inverse"),
     ("team_a_xg_diff_per90", "team_b_xg_diff_per90", "recent_xg_diff"),

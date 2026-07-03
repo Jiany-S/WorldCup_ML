@@ -55,8 +55,11 @@ def compare_models(metrics: pd.DataFrame) -> pd.DataFrame:
     for column in metric_columns:
         if column not in complete.columns:
             complete[column] = pd.NA
+    group_cols = ["model_variant"]
+    if "rating_prior_source" in complete.columns:
+        group_cols.append("rating_prior_source")
     summary = (
-        complete.groupby("model_variant", as_index=False)
+        complete.groupby(group_cols, as_index=False)
         .agg(
             replayed_world_cups=("year", "nunique"),
             average_log_loss=("match_log_loss", "mean"),

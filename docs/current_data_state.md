@@ -393,7 +393,7 @@ data/templates/historical_world_cup_pre_tournament_features_template.csv
 Replay command:
 
 ```powershell
-python scripts\replay_historical_world_cups.py --years 2010,2014,2018,2022 --n-sims 100000 --models baseline_v2,team_strength_v1,calibrated_ensemble_v1,regularized_wc_poisson_v1 --output-dir data\processed\historical_replays --report-dir reports\tables\historical_replays
+python scripts\replay_historical_world_cups.py --years 2010,2014,2018,2022 --n-sims 100000 --models baseline_v2,team_strength_v1,calibrated_ensemble_v1,regularized_wc_poisson_v1 --rating-prior-sources internal_rating,fifa_rank,fifa_points,fifa_rank_and_points,none --output-dir data\processed\historical_replays --report-dir reports\tables\historical_replays
 ```
 
 Comparison command:
@@ -402,10 +402,22 @@ Comparison command:
 python scripts\compare_historical_replay_models.py --metrics data\processed\historical_replays\replay_metrics.csv --output reports\tables\historical_replays\model_comparison.md
 ```
 
+Rating-prior source audit command:
+
+```powershell
+python scripts\audit_rating_prior_sources.py --metrics data\processed\historical_replays\replay_metrics.csv --output reports\tables\historical_replays\rating_prior_source_audit.md --csv-output data\processed\historical_replays\rating_prior_source_audit.csv
+```
+
 Squad-quality feature command for manually supplied local CSVs:
 
 ```powershell
 python scripts\build_squad_quality_features.py --year 2018 --input data\external\squad_quality\2018_squad_quality.csv --output data\processed\squad_quality_features_2018.csv
+```
+
+FIFA ranking feature command for manually supplied local CSVs:
+
+```powershell
+python scripts\build_fifa_ranking_features.py --year 2018 --input data\external\fifa_rankings\fifa_rankings_2018_pre_wc.csv --output data\processed\historical_replays\fifa_ranking_features_2018.csv --report reports\tables\historical_replays\fifa_ranking_coverage_2018.md
 ```
 
 Replay outputs are local-only:
@@ -417,30 +429,53 @@ reports/tables/historical_replays/
 
 The replay runner filters training matches strictly before each tournament start date. It does not train on the replay tournament's actual results. If local historical inputs or pre-tournament training rows are missing, it writes explicit skipped metrics instead of faking data.
 
-The 2022 pack has been populated from local OpenFootball-derived World Cup match data and local pre-start match/rating artifacts:
+The 2010, 2014, 2018, and 2022 packs have been populated from local OpenFootball-derived World Cup match data and local pre-start match/rating artifacts where available:
 
 ```text
+data/historical/world_cups/2010/fixtures.csv
+data/historical/world_cups/2010/teams.csv
+data/historical/world_cups/2010/actual_results.csv
+data/historical/world_cups/2010/pre_tournament_features.csv
+data/historical/world_cups/2014/fixtures.csv
+data/historical/world_cups/2014/teams.csv
+data/historical/world_cups/2014/actual_results.csv
+data/historical/world_cups/2014/pre_tournament_features.csv
+data/historical/world_cups/2018/fixtures.csv
+data/historical/world_cups/2018/teams.csv
+data/historical/world_cups/2018/actual_results.csv
+data/historical/world_cups/2018/pre_tournament_features.csv
 data/historical/world_cups/2022/fixtures.csv
 data/historical/world_cups/2022/teams.csv
 data/historical/world_cups/2022/actual_results.csv
 data/historical/world_cups/2022/pre_tournament_features.csv
 ```
 
-2022 pack status:
+Pack status for each populated year:
 
 - fixtures: `64`
 - teams: `32`
 - actual result rows: `64`
 - pre-tournament feature rows: `32`
-- internal Elo ratings: populated from `data/interim/team_ratings_canonical.csv` strictly before `2022-11-20`
-- recent goals for/against: derived from `data/processed/match_features_rated.csv` strictly before `2022-11-20`
-- FIFA rank, squad value, player-depth fields, coach tenure, and xG fields: intentionally blank until a local pre-tournament source is added
+- 2018/2022 internal Elo ratings: populated from local rated artifacts strictly before tournament start
+- 2010/2014 internal Elo ratings: blank where local rated artifacts do not cover those dates
+- recent goals for/against: derived from local pre-start match rows only
+- FIFA rank, FIFA points, squad value, player-depth fields, coach tenure, and xG fields: intentionally blank until a local pre-tournament source is added
 
 Validation command:
 
 ```powershell
+python scripts\validate_historical_world_cup_data.py --year 2010
+python scripts\validate_historical_world_cup_data.py --year 2014
+python scripts\validate_historical_world_cup_data.py --year 2018
 python scripts\validate_historical_world_cup_data.py --year 2022
 ```
+
+Rating-prior source state:
+
+- `internal_rating` completed for 2010, 2014, 2018, and 2022.
+- `none` completed as a sensitivity check with rating-prior columns removed.
+- `fifa_rank`, `fifa_points`, and `fifa_rank_and_points` are implemented but currently skip because local `data/external/fifa_rankings/fifa_rankings_{year}_pre_wc.csv` files are not populated.
+- Missing FIFA ranking values are not fabricated. The zero-coverage reports live under `reports/tables/historical_replays/fifa_ranking_coverage_{year}.md`.
 
 Current implementation note: 32-team historical World Cups with eight groups use a simulated top-two group stage and historical 32-team knockout bracket path. Other fixture shapes fall back to the supplied fixture list until tournament-specific bracket rules are added.
 
@@ -541,7 +576,7 @@ python -m pytest tests -q
 Current result:
 
 ```text
-255 passed
+337 passed
 ```
 
 ## Reproduction Order For A Fresh Local Machine

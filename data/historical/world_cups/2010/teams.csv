@@ -1,0 +1,33 @@
+team,group,confederation,host,same_continent_as_host
+Algeria,C,CAF,False,True
+Argentina,B,CONMEBOL,False,False
+Australia,D,AFC,False,False
+Brazil,G,CONMEBOL,False,False
+Cameroon,E,CAF,False,True
+Chile,H,CONMEBOL,False,False
+Denmark,E,UEFA,False,False
+England,C,UEFA,False,False
+France,A,UEFA,False,False
+Germany,D,UEFA,False,False
+Ghana,D,CAF,False,True
+Greece,B,UEFA,False,False
+Honduras,H,CONCACAF,False,False
+Italy,F,UEFA,False,False
+Ivory Coast,G,CAF,False,True
+Japan,E,AFC,False,False
+Mexico,A,CONCACAF,False,False
+Netherlands,E,UEFA,False,False
+New Zealand,F,OFC,False,False
+Nigeria,B,CAF,False,True
+North Korea,G,AFC,False,False
+Paraguay,F,CONMEBOL,False,False
+Portugal,G,UEFA,False,False
+Serbia,D,UEFA,False,False
+Slovakia,F,UEFA,False,False
+Slovenia,C,UEFA,False,False
+South Africa,A,CAF,True,True
+South Korea,B,AFC,False,False
+Spain,H,UEFA,False,False
+Switzerland,H,UEFA,False,False
+United States,C,CONCACAF,False,False
+Uruguay,A,CONMEBOL,False,False

@@ -1,0 +1,65 @@
+fixture_id,date,stage,group,team_a,team_b,neutral_site,host_team_a,host_team_b,venue,match_no
+2010_001,2010-06-11,group,A,South Africa,Mexico,True,True,False,,1
+2010_002,2010-06-11,group,A,Uruguay,France,True,False,False,,2
+2010_003,2010-06-12,group,B,Argentina,Nigeria,True,False,False,,3
+2010_004,2010-06-12,group,B,South Korea,Greece,True,False,False,,4
+2010_005,2010-06-12,group,C,England,United States,True,False,False,,5
+2010_006,2010-06-13,group,C,Algeria,Slovenia,True,False,False,,6
+2010_007,2010-06-13,group,D,Germany,Australia,True,False,False,,7
+2010_008,2010-06-13,group,D,Serbia,Ghana,True,False,False,,8
+2010_009,2010-06-14,group,E,Japan,Cameroon,True,False,False,,9
+2010_010,2010-06-14,group,E,Netherlands,Denmark,True,False,False,,10
+2010_011,2010-06-14,group,F,Italy,Paraguay,True,False,False,,11
+2010_012,2010-06-15,group,F,New Zealand,Slovakia,True,False,False,,12
+2010_013,2010-06-15,group,G,Brazil,North Korea,True,False,False,,13
+2010_014,2010-06-15,group,G,Ivory Coast,Portugal,True,False,False,,14
+2010_015,2010-06-16,group,A,South Africa,Uruguay,True,True,False,,15
+2010_016,2010-06-16,group,H,Honduras,Chile,True,False,False,,16
+2010_017,2010-06-16,group,H,Spain,Switzerland,True,False,False,,17
+2010_018,2010-06-17,group,A,France,Mexico,True,False,False,,18
+2010_019,2010-06-17,group,B,Argentina,South Korea,True,False,False,,19
+2010_020,2010-06-17,group,B,Greece,Nigeria,True,False,False,,20
+2010_021,2010-06-18,group,C,England,Algeria,True,False,False,,21
+2010_022,2010-06-18,group,C,Slovenia,United States,True,False,False,,22
+2010_023,2010-06-18,group,D,Germany,Serbia,True,False,False,,23
+2010_024,2010-06-19,group,D,Ghana,Australia,True,False,False,,24
+2010_025,2010-06-19,group,E,Cameroon,Denmark,True,False,False,,25
+2010_026,2010-06-19,group,E,Netherlands,Japan,True,False,False,,26
+2010_027,2010-06-20,group,F,Italy,New Zealand,True,False,False,,27
+2010_028,2010-06-20,group,F,Slovakia,Paraguay,True,False,False,,28
+2010_029,2010-06-20,group,G,Brazil,Ivory Coast,True,False,False,,29
+2010_030,2010-06-21,group,G,Portugal,North Korea,True,False,False,,30
+2010_031,2010-06-21,group,H,Chile,Switzerland,True,False,False,,31
+2010_032,2010-06-21,group,H,Spain,Honduras,True,False,False,,32
+2010_033,2010-06-22,group,A,France,South Africa,True,False,True,,33
+2010_034,2010-06-22,group,A,Mexico,Uruguay,True,False,False,,34
+2010_035,2010-06-22,group,B,Greece,Argentina,True,False,False,,35
+2010_036,2010-06-22,group,B,Nigeria,South Korea,True,False,False,,36
+2010_037,2010-06-23,group,C,Slovenia,England,True,False,False,,37
+2010_038,2010-06-23,group,C,United States,Algeria,True,False,False,,38
+2010_039,2010-06-23,group,D,Australia,Serbia,True,False,False,,39
+2010_040,2010-06-23,group,D,Ghana,Germany,True,False,False,,40
+2010_041,2010-06-24,group,E,Cameroon,Netherlands,True,False,False,,41
+2010_042,2010-06-24,group,E,Denmark,Japan,True,False,False,,42
+2010_043,2010-06-24,group,F,Paraguay,New Zealand,True,False,False,,43
+2010_044,2010-06-24,group,F,Slovakia,Italy,True,False,False,,44
+2010_045,2010-06-25,group,G,North Korea,Ivory Coast,True,False,False,,45
+2010_046,2010-06-25,group,G,Portugal,Brazil,True,False,False,,46
+2010_047,2010-06-25,group,H,Chile,Spain,True,False,False,,47
+2010_048,2010-06-25,group,H,Switzerland,Honduras,True,False,False,,48
+2010_049,2010-06-26,round_of_16,,United States,Ghana,True,False,False,,49
+2010_050,2010-06-26,round_of_16,,Uruguay,South Korea,True,False,False,,50
+2010_051,2010-06-27,round_of_16,,Argentina,Mexico,True,False,False,,51
+2010_052,2010-06-27,round_of_16,,Germany,England,True,False,False,,52
+2010_053,2010-06-28,round_of_16,,Brazil,Chile,True,False,False,,53
+2010_054,2010-06-28,round_of_16,,Netherlands,Slovakia,True,False,False,,54
+2010_055,2010-06-29,round_of_16,,Paraguay,Japan,True,False,False,,55
+2010_056,2010-06-29,round_of_16,,Spain,Portugal,True,False,False,,56
+2010_057,2010-07-02,quarter_final,,Netherlands,Brazil,True,False,False,,57
+2010_058,2010-07-02,quarter_final,,Uruguay,Ghana,True,False,False,,58
+2010_059,2010-07-03,quarter_final,,Argentina,Germany,True,False,False,,59
+2010_060,2010-07-03,quarter_final,,Paraguay,Spain,True,False,False,,60
+2010_061,2010-07-06,semi_final,,Uruguay,Netherlands,True,False,False,,61
+2010_062,2010-07-07,semi_final,,Germany,Spain,True,False,False,,62
+2010_063,2010-07-10,third_place,,Uruguay,Germany,True,False,False,,63
+2010_064,2010-07-11,final,,Netherlands,Spain,True,False,False,,64

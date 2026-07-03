@@ -69,6 +69,35 @@ MODEL_VARIANTS = {
     "calibrated_ensemble_v1",
     "regularized_wc_poisson_v1",
 }
+RATING_PRIOR_SOURCES = {
+    "internal_rating",
+    "fifa_rank",
+    "fifa_points",
+    "fifa_rank_and_points",
+    "none",
+}
+ACTUAL_OUTCOMES = {
+    2010: {
+        "actual_champion": "Spain",
+        "actual_runner_up": "Netherlands",
+        "actual_semi_finalists": "Spain; Netherlands; Germany; Uruguay",
+    },
+    2014: {
+        "actual_champion": "Germany",
+        "actual_runner_up": "Argentina",
+        "actual_semi_finalists": "Germany; Argentina; Netherlands; Brazil",
+    },
+    2018: {
+        "actual_champion": "France",
+        "actual_runner_up": "Croatia",
+        "actual_semi_finalists": "France; Croatia; Belgium; England",
+    },
+    2022: {
+        "actual_champion": "Argentina",
+        "actual_runner_up": "France",
+        "actual_semi_finalists": "Argentina; France; Croatia; Morocco",
+    },
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -82,6 +111,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", default=str(ROOT / "data" / "processed" / "historical_replays"))
     parser.add_argument("--report-dir", default=str(ROOT / "reports" / "tables" / "historical_replays"))
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--rating-prior-sources", default="internal_rating")
+    parser.add_argument("--strict-rating-source", action="store_true")
     return parser
 
 
@@ -136,12 +167,30 @@ def tournament_start_date(fixtures: pd.DataFrame) -> pd.Timestamp:
 def load_training_matches(path: Path, start_date: pd.Timestamp) -> pd.DataFrame:
     """Load training matches strictly before tournament start."""
     if not path.exists():
-        return pd.DataFrame()
+        return _fallback_world_cup_training(start_date)
     matches = pd.read_csv(path)
     if "date" not in matches.columns:
-        return pd.DataFrame()
+        return _fallback_world_cup_training(start_date)
     matches["date"] = pd.to_datetime(matches["date"], errors="coerce")
-    return matches[matches["date"] < start_date].copy()
+    filtered = matches[matches["date"] < start_date].copy()
+    if filtered.empty:
+        return _fallback_world_cup_training(start_date)
+    return filtered
+
+
+def _fallback_world_cup_training(start_date: pd.Timestamp) -> pd.DataFrame:
+    """Use prior local World Cup rows when full match features do not cover an old replay."""
+    fallback = ROOT / "data" / "interim" / "world_cup_matches.csv"
+    if not fallback.exists():
+        return pd.DataFrame()
+    matches = pd.read_csv(fallback)
+    matches["date"] = pd.to_datetime(matches["date"], errors="coerce")
+    matches = matches[matches["date"] < start_date].copy()
+    if matches.empty:
+        return matches
+    if "competition" not in matches.columns:
+        matches["competition"] = "FIFA World Cup"
+    return matches
 
 
 def prepare_fixture_features(fixtures: pd.DataFrame, features: pd.DataFrame) -> pd.DataFrame:
@@ -160,6 +209,99 @@ def prepare_fixture_features(fixtures: pd.DataFrame, features: pd.DataFrame) -> 
     return out
 
 
+def prepare_rating_prior_features(
+    fixtures: pd.DataFrame,
+    features: pd.DataFrame,
+    *,
+    rating_prior_source: str,
+) -> pd.DataFrame:
+    """Prepare side-specific features for one rating-prior source."""
+    out = prepare_fixture_features(fixtures, features)
+    if rating_prior_source == "internal_rating":
+        _copy_pair_feature(out, "team_a_elo_rating", "team_b_elo_rating", "team_a_rating", "team_b_rating")
+        _clear_pair_feature(out, "team_a_fifa_rank", "team_b_fifa_rank")
+        _clear_pair_feature(out, "team_a_fifa_points", "team_b_fifa_points")
+    elif rating_prior_source == "fifa_rank":
+        _copy_pair_feature(out, "team_a_fifa_rank", "team_b_fifa_rank", "team_a_rating_rank", "team_b_rating_rank")
+        _clear_pair_feature(out, "team_a_rating", "team_b_rating")
+        _clear_pair_feature(out, "team_a_elo_rating", "team_b_elo_rating")
+        _clear_pair_feature(out, "team_a_fifa_points", "team_b_fifa_points")
+    elif rating_prior_source == "fifa_points":
+        _copy_pair_feature(out, "team_a_fifa_points", "team_b_fifa_points", "team_a_rating", "team_b_rating")
+        _clear_pair_feature(out, "team_a_rating_rank", "team_b_rating_rank")
+        _clear_pair_feature(out, "team_a_elo_rating", "team_b_elo_rating")
+        _clear_pair_feature(out, "team_a_fifa_rank", "team_b_fifa_rank")
+    elif rating_prior_source == "fifa_rank_and_points":
+        _copy_pair_feature(out, "team_a_fifa_points", "team_b_fifa_points", "team_a_rating", "team_b_rating")
+        _copy_pair_feature(out, "team_a_fifa_rank", "team_b_fifa_rank", "team_a_rating_rank", "team_b_rating_rank")
+        _clear_pair_feature(out, "team_a_elo_rating", "team_b_elo_rating")
+    elif rating_prior_source == "none":
+        _clear_pair_feature(out, "team_a_rating", "team_b_rating")
+        _clear_pair_feature(out, "team_a_rating_rank", "team_b_rating_rank")
+        _clear_pair_feature(out, "team_a_elo_rating", "team_b_elo_rating")
+        _clear_pair_feature(out, "team_a_fifa_rank", "team_b_fifa_rank")
+        _clear_pair_feature(out, "team_a_fifa_points", "team_b_fifa_points")
+    out["rating_prior_source"] = rating_prior_source
+    return out
+
+
+def _copy_pair_feature(out: pd.DataFrame, left_source: str, right_source: str, left_dest: str, right_dest: str) -> None:
+    if left_source in out.columns:
+        out[left_dest] = out[left_source]
+    if right_source in out.columns:
+        out[right_dest] = out[right_source]
+    if left_dest in out.columns and right_dest in out.columns:
+        diff = pd.to_numeric(out[left_dest], errors="coerce") - pd.to_numeric(out[right_dest], errors="coerce")
+        if left_dest.endswith("_rank"):
+            out["rating_rank_diff"] = diff
+        else:
+            out["rating_diff"] = diff
+
+
+def _clear_pair_feature(out: pd.DataFrame, left: str, right: str) -> None:
+    out[left] = pd.NA
+    out[right] = pd.NA
+    if left == "team_a_rating_rank":
+        out["rating_rank_diff"] = pd.NA
+    elif left == "team_a_rating":
+        out["rating_diff"] = pd.NA
+
+
+def apply_rating_prior_to_training(training: pd.DataFrame, *, rating_prior_source: str) -> pd.DataFrame:
+    """Return training rows adjusted for a rating-prior source comparison."""
+    out = training.copy()
+    if rating_prior_source == "none":
+        for col in ["team_a_rating", "team_b_rating", "rating_diff", "team_a_rating_rank", "team_b_rating_rank", "rating_rank_diff"]:
+            if col in out.columns:
+                out[col] = pd.NA
+    return out
+
+
+def features_for_rating_source(features: pd.DataFrame, *, rating_prior_source: str) -> pd.DataFrame:
+    """Return pre-tournament team features scoped to the requested rating source."""
+    out = features.copy()
+    if rating_prior_source == "internal_rating":
+        for col in ["fifa_rank", "fifa_points"]:
+            if col in out.columns:
+                out[col] = pd.NA
+    elif rating_prior_source == "fifa_rank":
+        for col in ["elo_rating", "fifa_points"]:
+            if col in out.columns:
+                out[col] = pd.NA
+    elif rating_prior_source == "fifa_points":
+        for col in ["elo_rating", "fifa_rank"]:
+            if col in out.columns:
+                out[col] = pd.NA
+    elif rating_prior_source == "fifa_rank_and_points":
+        if "elo_rating" in out.columns:
+            out["elo_rating"] = pd.NA
+    elif rating_prior_source == "none":
+        for col in ["elo_rating", "fifa_rank", "fifa_points"]:
+            if col in out.columns:
+                out[col] = pd.NA
+    return out
+
+
 def _feature_name(name: str) -> str:
     mapping = {
         "elo_rating": "elo_rating",
@@ -172,17 +314,27 @@ def _feature_name(name: str) -> str:
     return mapping.get(str(name), str(name))
 
 
-def build_model(variant: str, training: pd.DataFrame, year: int, output_dir: Path) -> Any:
+def build_model(
+    variant: str,
+    training: pd.DataFrame,
+    year: int,
+    output_dir: Path,
+    *,
+    rating_prior_source: str = "internal_rating",
+) -> Any:
     """Instantiate and fit a replay model variant."""
     if training.empty:
         raise ValueError("no training matches before tournament start")
+    no_rating = rating_prior_source == "none"
+    baseline = FeatureAwareBaselineModel(rating_weight=0.0, rank_weight=0.0) if no_rating else FeatureAwareBaselineModel()
     if variant == "baseline_v2":
-        return FeatureAwareBaselineModel().fit(training)
+        return baseline.fit(training)
     if variant == "team_strength_v1":
-        return TeamStrengthModel(index_path=output_dir / f"{year}_team_strength_indexes.csv").fit(training)
+        return TeamStrengthModel(index_path=output_dir / f"{year}_team_strength_indexes.csv", base_model=baseline).fit(training)
     if variant == "calibrated_ensemble_v1":
         return CalibratedEnsembleModel(
-            team_strength_model=TeamStrengthModel(index_path=output_dir / f"{year}_team_strength_indexes.csv")
+            baseline_model=baseline,
+            team_strength_model=TeamStrengthModel(index_path=output_dir / f"{year}_team_strength_indexes.csv", base_model=baseline),
         ).fit(training)
     if variant == "regularized_wc_poisson_v1":
         return RegularizedWorldCupPoissonModel().fit(training)
@@ -197,6 +349,24 @@ def model_warning(variant: str, year: int, output_dir: Path) -> str:
             "predictions equal baseline_v2."
         )
     return ""
+
+
+def missing_rating_source_reason(features: pd.DataFrame, rating_prior_source: str) -> str | None:
+    """Return an explicit skip reason for unavailable rating-prior sources."""
+    if rating_prior_source in {"internal_rating", "none"}:
+        return None
+    required = {
+        "fifa_rank": ["fifa_rank"],
+        "fifa_points": ["fifa_points"],
+        "fifa_rank_and_points": ["fifa_rank", "fifa_points"],
+    }[rating_prior_source]
+    missing_cols = [col for col in required if col not in features.columns]
+    if missing_cols:
+        return f"rating_prior_source={rating_prior_source} missing required columns: {missing_cols}"
+    missing_values = [col for col in required if pd.to_numeric(features[col], errors="coerce").isna().any()]
+    if missing_values:
+        return f"rating_prior_source={rating_prior_source} missing values for columns: {missing_values}"
+    return None
 
 
 def predict_fixture_rows(model: Any, fixtures: pd.DataFrame, variant: str) -> pd.DataFrame:
@@ -493,11 +663,19 @@ def _sample_knockout_winner(row: dict[str, Any], rng: np.random.Generator) -> st
     return str(rng.choice([team_a, team_b], p=[lambda_a / total, lambda_b / total]))
 
 
-def skipped_metrics(year: int, variant: str, reason: str, n_sims: int) -> dict[str, Any]:
+def skipped_metrics(
+    year: int,
+    variant: str,
+    reason: str,
+    n_sims: int,
+    *,
+    rating_prior_source: str = "internal_rating",
+) -> dict[str, Any]:
     """Return a skipped replay metrics row."""
     return {
         "year": year,
         "model_variant": variant,
+        "rating_prior_source": rating_prior_source,
         "status": "skipped",
         "skip_reason": reason,
         "n_sims": n_sims,
@@ -517,19 +695,48 @@ def write_replay_summary(metrics: pd.DataFrame, report_path: Path, output_dir: P
         "",
     ]
     if not metrics.empty:
-        lines.extend(["## Status", "", _markdown_table(metrics[["year", "model_variant", "status", "skip_reason"]].drop_duplicates(), max_rows=50), ""])
+        status_cols = ["year", "model_variant", "rating_prior_source", "status", "skip_reason"]
+        lines.extend(["## Status", "", _markdown_table(metrics[[c for c in status_cols if c in metrics.columns]].drop_duplicates(), max_rows=100), ""])
         complete = metrics[metrics["status"].eq("ok")]
         if not complete.empty:
             cols = [
                 "year",
                 "model_variant",
+                "rating_prior_source",
                 "match_log_loss",
+                "match_brier_score",
                 "actual_champion_probability",
                 "actual_runner_up_reach_final_probability",
                 "actual_semi_finalists_reach_semi_probability",
                 "average_probability_assigned_to_actual_stage",
             ]
             lines.extend(["## Replay Metrics", "", _markdown_table(complete[[c for c in cols if c in complete.columns]], max_rows=80), ""])
+            outcome_rows = []
+            for row in complete.to_dict("records"):
+                outcome = ACTUAL_OUTCOMES.get(int(row["year"]), {})
+                outcome_rows.append(
+                    {
+                        "year": row["year"],
+                        "model_variant": row["model_variant"],
+                        "rating_prior_source": row.get("rating_prior_source", "internal_rating"),
+                        **outcome,
+                        "actual_champion_probability": row.get("actual_champion_probability"),
+                        "actual_runner_up_reach_final_probability": row.get("actual_runner_up_reach_final_probability"),
+                        "actual_semi_finalists_reach_semi_probability": row.get("actual_semi_finalists_reach_semi_probability"),
+                    }
+                )
+            lines.extend(["## Actual Outcome Probability Rows", "", _markdown_table(pd.DataFrame(outcome_rows), max_rows=80), ""])
+            lines.extend(
+                [
+                    "## Rating Prior Notes",
+                    "",
+                    "- `internal_rating` uses the local pre-tournament rating prior when available.",
+                    "- `none` removes the rating-prior columns and is a sensitivity check, not a recommended default by itself.",
+                    "- FIFA rank/points variants skip when the local pre-tournament FIFA ranking files are missing or incomplete; no ranks or points are invented.",
+                    "- Spain 2014, Belgium 2018/2022, Morocco 2022, and the title-winning sides can be inspected in the generated stage-rate CSVs by `year`, `model_variant`, and `rating_prior_source`.",
+                    "",
+                ]
+            )
             warnings = complete.get("model_warning", pd.Series(dtype=str)).dropna().astype(str)
             warnings = sorted({warning for warning in warnings if warning.strip()})
             if warnings:
@@ -631,9 +838,13 @@ def run_replays(args: argparse.Namespace) -> pd.DataFrame:
     """Run all requested historical replays and write artifacts."""
     years = [int(year) for year in parse_list(args.years)]
     models = parse_list(args.models)
+    rating_sources = parse_list(getattr(args, "rating_prior_sources", "internal_rating"))
     unknown = sorted(set(models) - MODEL_VARIANTS)
     if unknown:
         raise ValueError(f"Unsupported models requested: {unknown}")
+    unknown_sources = sorted(set(rating_sources) - RATING_PRIOR_SOURCES)
+    if unknown_sources:
+        raise ValueError(f"Unsupported rating-prior sources requested: {unknown_sources}")
     historical_root = Path(args.historical_root)
     output_dir = Path(args.output_dir)
     report_dir = Path(args.report_dir)
@@ -645,7 +856,11 @@ def run_replays(args: argparse.Namespace) -> pd.DataFrame:
     for year in years:
         loaded, status = load_world_cup_inputs(historical_root, year)
         if loaded is None:
-            metric_rows.extend(skipped_metrics(year, model, status, args.n_sims) for model in models)
+            metric_rows.extend(
+                skipped_metrics(year, model, status, args.n_sims, rating_prior_source=source)
+                for source in rating_sources
+                for model in models
+            )
             continue
         features_by_year[year] = loaded["features"].copy()
 
@@ -653,68 +868,89 @@ def run_replays(args: argparse.Namespace) -> pd.DataFrame:
         training = load_training_matches(Path(args.match_features), start)
         if training.empty:
             reason = f"no pre-tournament training rows before {start.date()} in {args.match_features}"
-            metric_rows.extend(skipped_metrics(year, model, reason, args.n_sims) for model in models)
+            metric_rows.extend(
+                skipped_metrics(year, model, reason, args.n_sims, rating_prior_source=source)
+                for source in rating_sources
+                for model in models
+            )
             continue
 
-        fixtures = prepare_fixture_features(loaded["fixtures"], loaded["features"])
-        for model_variant in models:
-            try:
-                model = build_model(model_variant, training, year, output_dir)
-                predictions = predict_fixture_rows(model, fixtures, model_variant)
-                stage_rates, champion_rates = simulate_historical_replay(
-                    predictions,
-                    n_sims=args.n_sims,
-                    seed=args.seed,
-                    model=model,
-                    feature_source=loaded["features"],
+        for rating_source in rating_sources:
+            missing_source = missing_rating_source_reason(loaded["features"], rating_source)
+            if missing_source is not None:
+                if getattr(args, "strict_rating_source", False):
+                    raise ValueError(missing_source)
+                metric_rows.extend(
+                    skipped_metrics(year, model, missing_source, args.n_sims, rating_prior_source=rating_source)
+                    for model in models
                 )
-                stage_rates.insert(0, "model_variant", model_variant)
-                stage_rates.insert(0, "year", year)
-                champion_rates.insert(0, "model_variant", model_variant)
-                champion_rates.insert(0, "year", year)
-                predictions.insert(0, "year", year)
-                write_csv_artifact(
-                    stage_rates,
-                    output_dir / f"{year}_{model_variant}_stage_rates.csv",
-                    artifact_type="historical_replay_stage_rates",
-                    source_paths=[historical_root / str(year) / name for name in REQUIRED_FILES],
-                    params={"year": year, "model_variant": model_variant, "n_sims": args.n_sims, "seed": args.seed},
-                )
-                write_csv_artifact(
-                    champion_rates,
-                    output_dir / f"{year}_{model_variant}_champion_rates.csv",
-                    artifact_type="historical_replay_champion_rates",
-                    source_paths=[historical_root / str(year) / name for name in REQUIRED_FILES],
-                    params={"year": year, "model_variant": model_variant, "n_sims": args.n_sims, "seed": args.seed},
-                )
-                write_csv_artifact(
-                    predictions,
-                    output_dir / f"{year}_{model_variant}_fixture_predictions.csv",
-                    artifact_type="historical_replay_fixture_predictions",
-                    source_paths=[historical_root / str(year) / name for name in REQUIRED_FILES],
-                    params={"year": year, "model_variant": model_variant},
-                )
-                metrics = {
-                    "year": year,
-                    "model_variant": model_variant,
-                    "status": "ok",
-                    "skip_reason": "",
-                    "model_warning": model_warning(model_variant, year, output_dir),
-                    "n_sims": args.n_sims,
-                    "training_rows": len(training),
-                    **match_replay_metrics(predictions, loaded["actual"]),
-                    **tournament_replay_metrics(stage_rates, champion_rates, loaded["actual"]),
-                }
-                metric_rows.append(metrics)
-            except Exception as exc:
-                metric_rows.append(skipped_metrics(year, model_variant, str(exc), args.n_sims))
+                continue
+            source_features = features_for_rating_source(loaded["features"], rating_prior_source=rating_source)
+            fixtures = prepare_rating_prior_features(loaded["fixtures"], source_features, rating_prior_source=rating_source)
+            training_for_source = apply_rating_prior_to_training(training, rating_prior_source=rating_source)
+            for model_variant in models:
+                try:
+                    model = build_model(model_variant, training_for_source, year, output_dir, rating_prior_source=rating_source)
+                    predictions = predict_fixture_rows(model, fixtures, model_variant)
+                    predictions["rating_prior_source"] = rating_source
+                    stage_rates, champion_rates = simulate_historical_replay(
+                        predictions,
+                        n_sims=args.n_sims,
+                        seed=args.seed,
+                        model=model,
+                        feature_source=source_features,
+                    )
+                    stage_rates.insert(0, "model_variant", model_variant)
+                    stage_rates.insert(1, "rating_prior_source", rating_source)
+                    stage_rates.insert(0, "year", year)
+                    champion_rates.insert(0, "model_variant", model_variant)
+                    champion_rates.insert(1, "rating_prior_source", rating_source)
+                    champion_rates.insert(0, "year", year)
+                    predictions.insert(0, "year", year)
+                    source_suffix = rating_source
+                    write_csv_artifact(
+                        stage_rates,
+                        output_dir / f"{year}_{model_variant}_{source_suffix}_stage_rates.csv",
+                        artifact_type="historical_replay_stage_rates",
+                        source_paths=[historical_root / str(year) / name for name in REQUIRED_FILES],
+                        params={"year": year, "model_variant": model_variant, "rating_prior_source": rating_source, "n_sims": args.n_sims, "seed": args.seed},
+                    )
+                    write_csv_artifact(
+                        champion_rates,
+                        output_dir / f"{year}_{model_variant}_{source_suffix}_champion_rates.csv",
+                        artifact_type="historical_replay_champion_rates",
+                        source_paths=[historical_root / str(year) / name for name in REQUIRED_FILES],
+                        params={"year": year, "model_variant": model_variant, "rating_prior_source": rating_source, "n_sims": args.n_sims, "seed": args.seed},
+                    )
+                    write_csv_artifact(
+                        predictions,
+                        output_dir / f"{year}_{model_variant}_{source_suffix}_fixture_predictions.csv",
+                        artifact_type="historical_replay_fixture_predictions",
+                        source_paths=[historical_root / str(year) / name for name in REQUIRED_FILES],
+                        params={"year": year, "model_variant": model_variant, "rating_prior_source": rating_source},
+                    )
+                    metrics = {
+                        "year": year,
+                        "model_variant": model_variant,
+                        "rating_prior_source": rating_source,
+                        "status": "ok",
+                        "skip_reason": "",
+                        "model_warning": model_warning(model_variant, year, output_dir),
+                        "n_sims": args.n_sims,
+                        "training_rows": len(training),
+                        **match_replay_metrics(predictions, loaded["actual"]),
+                        **tournament_replay_metrics(stage_rates, champion_rates, loaded["actual"]),
+                    }
+                    metric_rows.append(metrics)
+                except Exception as exc:
+                    metric_rows.append(skipped_metrics(year, model_variant, str(exc), args.n_sims, rating_prior_source=rating_source))
 
     metrics = pd.DataFrame(metric_rows)
     write_csv_artifact(
         metrics,
         output_dir / "replay_metrics.csv",
         artifact_type="historical_replay_metrics",
-        params={"years": years, "models": models, "n_sims": args.n_sims, "seed": args.seed},
+        params={"years": years, "models": models, "rating_prior_sources": rating_sources, "n_sims": args.n_sims, "seed": args.seed},
     )
     write_replay_summary(metrics, report_dir / "replay_summary.md", output_dir, report_dir)
     write_squad_quality_replay_report(features_by_year, report_dir)
