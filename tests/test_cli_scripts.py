@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 
 from scripts import (
+    analyze_tournament_path_effects,
     audit_feature_redundancy,
+    audit_model_realism,
     audit_sportmonks_data,
     backtest_team_strength_model,
     build_team_elo_ratings,
@@ -218,6 +220,8 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     odds_calibration_args = report_odds_calibration.build_parser().parse_args(
         ["--backtest", "metrics.csv", "--predictions", "predictions.csv", "--output", "odds_cal.md"]
     )
+    realism_args = audit_model_realism.build_parser().parse_args(["--output", "realism.md", "--csv-output", "realism.csv"])
+    path_effects_args = analyze_tournament_path_effects.build_parser().parse_args(["--output", "paths.md", "--csv-output", "paths.csv"])
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
@@ -247,6 +251,8 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     assert fair_odds_args.output == "odds.csv"
     assert odds_calibration_args.output == "odds_cal.md"
     assert odds_calibration_args.predictions == "predictions.csv"
+    assert realism_args.csv_output == "realism.csv"
+    assert path_effects_args.output == "paths.md"
     assert statsbomb_args.input == "events_dir"
     assert statsbomb_args.home_team == "A"
     assert statsbomb_args.away_team == "B"

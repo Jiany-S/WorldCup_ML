@@ -8,6 +8,7 @@ from scripts import audit_feature_redundancy, backtest_team_strength_model, repo
 from wc26.odds.fair_odds import build_fair_odds, decimal_to_american, probability_to_decimal
 from wc26.features.team_strength_indexes import build_team_strength_indexes, robust_zscore
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
+from wc26.models.calibrated_ensemble import CalibratedEnsembleModel
 from wc26.models.regularized_team_strength import TeamStrengthModel
 from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel
 
@@ -182,6 +183,7 @@ def test_backtest_uses_time_splits(tmp_path: Path) -> None:
         "sportmonks_enriched_v1",
         "team_strength_v1_fixed",
         "team_strength_v1_learned",
+        "calibrated_ensemble_v1",
     }
     assert metrics["n_predictions"].min() == 1
 
@@ -269,3 +271,49 @@ def test_odds_calibration_bucket_generation() -> None:
 def test_existing_baselines_still_instantiate() -> None:
     assert FeatureAwareBaselineModel().model_name == "feature_aware_baseline_v2"
     assert SportmonksEnrichedBaselineModel().model_name == "sportmonks_enriched_baseline"
+
+
+def test_calibrated_ensemble_positive_rates_and_between_components(tmp_path: Path) -> None:
+    train = pd.DataFrame(
+        [
+            {"team_a": "A", "team_b": "B", "goals_a": 3, "goals_b": 0},
+            {"team_a": "A", "team_b": "B", "goals_a": 2, "goals_b": 1},
+            {"team_a": "B", "team_b": "A", "goals_a": 0, "goals_b": 2},
+        ]
+    )
+    indexes = pd.DataFrame(
+        [
+            {"team_id": "10", "team_name": "A", "overall_attack_score": 2.0, "overall_defense_score": 2.0, "form_score": 1.0, "pressure_score": 0.0, "rating_prior_score": 0.0, "score_confidence": 1.0, "data_coverage_score": 1.0},
+            {"team_id": "20", "team_name": "B", "overall_attack_score": -1.0, "overall_defense_score": -1.0, "form_score": -1.0, "pressure_score": 0.0, "rating_prior_score": 0.0, "score_confidence": 1.0, "data_coverage_score": 1.0},
+        ]
+    )
+    index_path = tmp_path / "indexes.csv"
+    indexes.to_csv(index_path, index=False)
+    baseline = FeatureAwareBaselineModel().fit(train)
+    team_strength = TeamStrengthModel(index_path=index_path).fit(train)
+    ensemble = CalibratedEnsembleModel(
+        team_strength_model=TeamStrengthModel(index_path=index_path),
+        baseline_weight=0.5,
+        team_strength_weight=0.5,
+        edge_shrinkage=1.0,
+        max_log_edge=10,
+    ).fit(train)
+    base_a, _ = baseline.predict_score_rates("A", "B")
+    ts_a, _ = team_strength.predict_score_rates("A", "B")
+    ens_a, ens_b = ensemble.predict_score_rates("A", "B")
+    assert ens_a > 0
+    assert ens_b > 0
+    assert min(base_a, ts_a) <= ens_a <= max(base_a, ts_a)
+
+
+def test_calibrated_ensemble_edge_shrinkage_reduces_favorite_probability(tmp_path: Path) -> None:
+    train = pd.DataFrame(
+        [
+            {"team_a": "A", "team_b": "B", "goals_a": 4, "goals_b": 0},
+            {"team_a": "A", "team_b": "B", "goals_a": 3, "goals_b": 0},
+        ]
+    )
+    index_path = tmp_path / "missing.csv"
+    loose = CalibratedEnsembleModel(team_strength_model=TeamStrengthModel(index_path=index_path), edge_shrinkage=1.0, max_log_edge=10).fit(train)
+    shrunk = CalibratedEnsembleModel(team_strength_model=TeamStrengthModel(index_path=index_path), edge_shrinkage=0.5, max_log_edge=10).fit(train)
+    assert shrunk.predict_match_outcome_probs("A", "B")["team_a_win"] < loose.predict_match_outcome_probs("A", "B")["team_a_win"]

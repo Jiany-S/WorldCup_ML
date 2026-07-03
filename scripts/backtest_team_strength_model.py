@@ -18,6 +18,7 @@ from wc26.features.team_strength_indexes import build_team_strength_indexes
 from scripts.build_sportmonks_rolling_features import build_rolling_features
 from wc26.models.baseline import _poisson_pmf
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
+from wc26.models.calibrated_ensemble import CalibratedEnsembleModel
 from wc26.models.regularized_team_strength import TeamStrengthModel
 from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel
 from wc26.utils.artifacts import write_csv_artifact
@@ -143,6 +144,13 @@ def run_backtest_details(
             models["team_strength_v1_fixed"] = TeamStrengthModel(index_path=index_path).fit(train_for_model)
             learned = TeamStrengthModel(index_path=index_path, fit_coefficients=True).fit(train_for_model)
             models["team_strength_v1_learned"] = learned
+            models["calibrated_ensemble_v1"] = CalibratedEnsembleModel(
+                team_strength_model=TeamStrengthModel(index_path=index_path),
+                baseline_weight=0.65,
+                team_strength_weight=0.35,
+                edge_shrinkage=0.85,
+                max_log_edge=0.30,
+            ).fit(train_for_model)
             coefficients.append(_coefficients_frame(learned, split))
             for variant, model in models.items():
                 predictions = []
