@@ -28,14 +28,14 @@
 
 ## Missingness By Feature
 
-- `goals_for_per_match`: `1.000`
-- `goals_against_per_match`: `1.000`
-- `shots_against_per_match`: `1.000`
 - `shots_for_per_match`: `1.000`
+- `shots_against_per_match`: `1.000`
 - `shots_on_target_against_per_match`: `1.000`
 - `shots_on_target_for_per_match`: `1.000`
 - `xg_for_per_match`: `0.745`
 - `xg_against_per_match`: `0.745`
+- `goals_against_per_match`: `0.053`
+- `goals_for_per_match`: `0.053`
 - `pressure_coverage_rate`: `0.053`
 - `sportmonks_coverage_score`: `0.053`
 

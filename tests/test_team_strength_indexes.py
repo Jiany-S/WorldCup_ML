@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts import audit_feature_redundancy, backtest_team_strength_model
+from scripts import audit_feature_redundancy, backtest_team_strength_model, report_odds_calibration
+from wc26.odds.fair_odds import build_fair_odds, decimal_to_american, probability_to_decimal
 from wc26.features.team_strength_indexes import build_team_strength_indexes, robust_zscore
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.regularized_team_strength import TeamStrengthModel
@@ -176,8 +177,93 @@ def test_backtest_uses_time_splits(tmp_path: Path) -> None:
     team_match.to_csv(team_match_path, index=False)
     rolling.to_csv(rolling_path, index=False)
     metrics = backtest_team_strength_model.run_backtest(team_match_path, rolling_path, date_splits=["2024-01-01"])
-    assert set(metrics["model_variant"]) == {"baseline_v2", "sportmonks_enriched_v1", "team_strength_v1"}
+    assert set(metrics["model_variant"]) == {
+        "baseline_v2",
+        "sportmonks_enriched_v1",
+        "team_strength_v1_fixed",
+        "team_strength_v1_learned",
+    }
     assert metrics["n_predictions"].min() == 1
+
+
+def test_backtest_diagnostics_explain_dropped_rows(tmp_path: Path) -> None:
+    team_match = pd.DataFrame(
+        [
+            {"provider_fixture_id": "1", "date": "2025-01-01", "team_id": "10", "team_name": "A", "home_away": "home", "goals_for": pd.NA, "goals_against": pd.NA},
+            {"provider_fixture_id": "1", "date": "2025-01-01", "team_id": "20", "team_name": "B", "home_away": "away", "goals_for": pd.NA, "goals_against": pd.NA},
+        ]
+    )
+    rolling = pd.DataFrame(columns=["date", "team_id", "team_name"])
+    team_match_path = tmp_path / "team_match.csv"
+    rolling_path = tmp_path / "rolling.csv"
+    team_match.to_csv(team_match_path, index=False)
+    rolling.to_csv(rolling_path, index=False)
+    metrics, diagnostics, coefficients, predictions = backtest_team_strength_model.run_backtest_details(
+        team_match_path,
+        rolling_path,
+        date_splits=["2025-01-01"],
+    )
+    assert metrics.empty
+    assert diagnostics["fixtures_dropped_missing_score"].iloc[0] == 1
+    assert coefficients.empty
+    assert predictions.empty
+
+
+def test_team_strength_learned_coefficients_bounded(tmp_path: Path) -> None:
+    team_match, rolling, fixture = _write_team_strength_inputs(tmp_path)
+    indexes = build_team_strength_indexes(team_match, rolling, fixture_input=fixture, as_of_date="2026-06-10")
+    index_path = tmp_path / "indexes.csv"
+    indexes.to_csv(index_path, index=False)
+    rows = []
+    for idx in range(12):
+        rows.append({"team_a": "A", "team_b": "B", "team_a_id": "10", "team_b_id": "20", "goals_a": 2 + idx % 2, "goals_b": 1})
+    model = TeamStrengthModel(index_path=index_path, fit_coefficients=True).fit(pd.DataFrame(rows))
+    coeffs = [
+        model.coefficients.attack,
+        model.coefficients.defense,
+        model.coefficients.form,
+        model.coefficients.pressure,
+        model.coefficients.rating_prior,
+    ]
+    assert all(-0.2 <= value <= 0.2 for value in coeffs)
+
+
+def test_fair_odds_decimal_american_and_margin() -> None:
+    predictions = pd.DataFrame(
+        [{"fixture_id": "f1", "team_a": "A", "team_b": "B", "p_team_a_win": 0.5, "p_draw": 0.25, "p_team_b_win": 0.25, "model_variant": "m"}]
+    )
+    odds = build_fair_odds(predictions, margin_pct=6)
+    assert probability_to_decimal(0.5) == 2.0
+    assert decimal_to_american(2.0) == 100
+    assert odds["fair_decimal_team_a"].iloc[0] == 2.0
+    assert odds["with_margin_decimal_team_a"].iloc[0] < 2.0
+
+
+def test_odds_calibration_bucket_generation() -> None:
+    frame = pd.DataFrame(
+        [
+            {
+                "model_variant": "m",
+                "p_favorite": 0.55,
+                "favorite_won": True,
+                "p_draw": 0.25,
+                "draw_actual": False,
+                "p_upset": 0.20,
+                "upset_actual": False,
+            },
+            {
+                "model_variant": "m",
+                "p_favorite": 0.65,
+                "favorite_won": False,
+                "p_draw": 0.20,
+                "draw_actual": False,
+                "p_upset": 0.15,
+                "upset_actual": True,
+            },
+        ]
+    )
+    buckets = report_odds_calibration.calibration_buckets(frame)
+    assert set(buckets["target"]) == {"favorite_win", "draw", "upset"}
 
 
 def test_existing_baselines_still_instantiate() -> None:

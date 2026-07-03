@@ -11,9 +11,11 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.append(str(ROOT))
 sys.path.append(str(ROOT / "src"))
 
 from wc26.features.team_strength_indexes import build_team_strength_indexes
+from scripts.build_sportmonks_rolling_features import build_rolling_features
 from wc26.models.baseline import _poisson_pmf
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.regularized_team_strength import TeamStrengthModel
@@ -65,14 +67,64 @@ def run_backtest(
     date_splits: list[str],
 ) -> pd.DataFrame:
     """Run time-split backtest and return metrics."""
+    metrics, _, _, _ = run_backtest_details(team_match_features, rolling_features, date_splits=date_splits)
+    return metrics
+
+
+def run_backtest_details(
+    team_match_features: str | Path,
+    rolling_features: str | Path,
+    *,
+    date_splits: list[str],
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Run time-split backtest and return metrics, diagnostics, coefficients, and prediction rows."""
     matches = build_match_rows(team_match_features)
+    raw = pd.read_csv(team_match_features)
+    raw["date"] = pd.to_datetime(raw["date"], errors="coerce")
+    fixture_count = int(raw["provider_fixture_id"].nunique(dropna=True)) if "provider_fixture_id" in raw else 0
+    both_team_count = int(raw.groupby("provider_fixture_id").size().ge(2).sum()) if "provider_fixture_id" in raw else 0
+    diagnostics_rows: list[dict[str, object]] = []
     if matches.empty:
-        return pd.DataFrame(columns=["model_variant", "split_date", "n_predictions", "log_loss", "brier_score"])
+        diagnostics = pd.DataFrame(
+            [
+                {
+                    "split_date": "all",
+                    "team_match_rows_read": len(raw),
+                    "fixtures_read": fixture_count,
+                    "fixtures_with_both_teams": both_team_count,
+                    "fixtures_with_score_available": 0,
+                    "fixtures_dropped_missing_score": fixture_count,
+                    "scored_date_min": "",
+                    "scored_date_max": "",
+                    "train_rows": 0,
+                    "validation_rows": 0,
+                    "notes": "No scored fixtures available; goals_for/goals_against missing.",
+                }
+            ]
+        )
+        return _empty_metrics(), diagnostics, _empty_coefficients(), _empty_predictions()
     metrics = []
+    coefficients = []
+    prediction_frames = []
     for split in date_splits:
         split_date = pd.to_datetime(split)
         train = matches[matches["date"] < split_date].copy()
         valid = matches[matches["date"] >= split_date].copy()
+        diagnostics_rows.append(
+            {
+                "split_date": split,
+                "team_match_rows_read": len(raw),
+                "fixtures_read": fixture_count,
+                "fixtures_with_both_teams": both_team_count,
+                "fixtures_with_score_available": int(matches["fixture_id"].nunique()),
+                "fixtures_dropped_missing_score": max(fixture_count - int(matches["fixture_id"].nunique()), 0),
+                "scored_date_min": matches["date"].min().date().isoformat(),
+                "scored_date_max": matches["date"].max().date().isoformat(),
+                "train_rows": len(train),
+                "validation_rows": len(valid),
+                "notes": "ok" if len(train) and len(valid) else "split skipped because train or validation is empty",
+            }
+        )
         if train.empty or valid.empty:
             continue
         train_for_model = train.copy()
@@ -81,10 +133,17 @@ def run_backtest(
             "sportmonks_enriched_v1": SportmonksEnrichedBaselineModel().fit(train_for_model),
         }
         with TemporaryDirectory() as tmp:
+            train_path = Path(tmp) / "train_team_match.csv"
+            rolling_path = Path(tmp) / "rolling.csv"
             index_path = Path(tmp) / "indexes.csv"
-            indexes = build_team_strength_indexes(team_match_features, rolling_features, as_of_date=split)
+            _team_match_subset(raw, split_date).to_csv(train_path, index=False)
+            build_rolling_features(train_path, window_matches=5, as_of_date=split).to_csv(rolling_path, index=False)
+            indexes = build_team_strength_indexes(train_path, rolling_path, as_of_date=split)
             indexes.to_csv(index_path, index=False)
-            models["team_strength_v1"] = TeamStrengthModel(index_path=index_path).fit(train_for_model)
+            models["team_strength_v1_fixed"] = TeamStrengthModel(index_path=index_path).fit(train_for_model)
+            learned = TeamStrengthModel(index_path=index_path, fit_coefficients=True).fit(train_for_model)
+            models["team_strength_v1_learned"] = learned
+            coefficients.append(_coefficients_frame(learned, split))
             for variant, model in models.items():
                 predictions = []
                 for row in valid.itertuples(index=False):
@@ -101,6 +160,12 @@ def run_backtest(
                     probs = model.predict_match_outcome_probs(row.team_a, row.team_b, neutral_site=False, context=context)
                     predictions.append(
                         {
+                            "fixture_id": row.fixture_id,
+                            "date": row.date,
+                            "team_a": row.team_a,
+                            "team_b": row.team_b,
+                            "team_a_id": row.team_a_id,
+                            "team_b_id": row.team_b_id,
                             "actual_a": row.goals_a,
                             "actual_b": row.goals_b,
                             "lambda_a": lambda_a,
@@ -108,19 +173,123 @@ def run_backtest(
                             **probs,
                         }
                     )
-                metrics.append(_metrics_frame(pd.DataFrame(predictions), variant, split))
-    if not metrics:
-        return pd.DataFrame(columns=["model_variant", "split_date", "n_predictions", "log_loss", "brier_score"])
-    return pd.concat(metrics, ignore_index=True)
+                prediction_frame = _prediction_frame(pd.DataFrame(predictions), variant, split)
+                prediction_frames.append(prediction_frame)
+                metrics.append(_metrics_frame(prediction_frame, variant, split))
+    metrics_frame = pd.concat(metrics, ignore_index=True) if metrics else _empty_metrics()
+    diagnostics_frame = pd.DataFrame(diagnostics_rows)
+    coefficients_frame = pd.concat(coefficients, ignore_index=True) if coefficients else _empty_coefficients()
+    predictions_frame = pd.concat(prediction_frames, ignore_index=True) if prediction_frames else _empty_predictions()
+    return metrics_frame, diagnostics_frame, coefficients_frame, predictions_frame
+
+
+def _team_match_subset(raw: pd.DataFrame, split_date: pd.Timestamp) -> pd.DataFrame:
+    return raw[raw["date"].notna() & (raw["date"] < split_date)].copy()
+
+
+def _empty_metrics() -> pd.DataFrame:
+    return pd.DataFrame(columns=[
+        "model_variant",
+        "split_date",
+        "n_predictions",
+        "log_loss",
+        "brier_score",
+        "mean_absolute_goal_error",
+        "exact_score_accuracy",
+        "favorite_win_rate",
+        "upset_rate",
+    ])
+
+
+def _empty_coefficients() -> pd.DataFrame:
+    return pd.DataFrame(columns=["split_date", "attack", "defense", "form", "pressure", "rating_prior", "max_log_adjustment"])
+
+
+def _empty_predictions() -> pd.DataFrame:
+    return pd.DataFrame(
+        columns=[
+            "model_variant",
+            "split_date",
+            "fixture_id",
+            "date",
+            "team_a",
+            "team_b",
+            "team_a_id",
+            "team_b_id",
+            "actual_a",
+            "actual_b",
+            "actual_outcome",
+            "lambda_a",
+            "lambda_b",
+            "p_team_a_win",
+            "p_draw",
+            "p_team_b_win",
+            "p_favorite",
+            "favorite_team",
+            "favorite_won",
+            "draw_actual",
+            "p_upset",
+            "upset_actual",
+        ]
+    )
+
+
+def _coefficients_frame(model: TeamStrengthModel, split: str) -> pd.DataFrame:
+    coeff = model.coefficients
+    return pd.DataFrame(
+        [
+            {
+                "split_date": split,
+                "attack": coeff.attack,
+                "defense": coeff.defense,
+                "form": coeff.form,
+                "pressure": coeff.pressure,
+                "rating_prior": coeff.rating_prior,
+                "max_log_adjustment": coeff.max_log_adjustment,
+            }
+        ]
+    )
+
+
+def _prediction_frame(predictions: pd.DataFrame, variant: str, split: str) -> pd.DataFrame:
+    """Normalize per-match prediction rows for metrics and odds calibration."""
+    if predictions.empty:
+        return _empty_predictions()
+    frame = predictions.rename(
+        columns={
+            "team_a_win": "p_team_a_win",
+            "draw": "p_draw",
+            "team_b_win": "p_team_b_win",
+        }
+    ).copy()
+    frame["model_variant"] = variant
+    frame["split_date"] = split
+    frame["actual_outcome"] = np.where(
+        frame["actual_a"] > frame["actual_b"],
+        "team_a_win",
+        np.where(frame["actual_a"] == frame["actual_b"], "draw", "team_b_win"),
+    )
+    team_a_is_favorite = frame["p_team_a_win"] >= frame["p_team_b_win"]
+    frame["p_favorite"] = np.where(team_a_is_favorite, frame["p_team_a_win"], frame["p_team_b_win"])
+    frame["favorite_team"] = np.where(team_a_is_favorite, frame["team_a"], frame["team_b"])
+    frame["favorite_won"] = np.where(
+        team_a_is_favorite,
+        frame["actual_outcome"].eq("team_a_win"),
+        frame["actual_outcome"].eq("team_b_win"),
+    )
+    frame["draw_actual"] = frame["actual_outcome"].eq("draw")
+    frame["p_upset"] = np.where(team_a_is_favorite, frame["p_team_b_win"], frame["p_team_a_win"])
+    frame["upset_actual"] = np.where(
+        team_a_is_favorite,
+        frame["actual_outcome"].eq("team_b_win"),
+        frame["actual_outcome"].eq("team_a_win"),
+    )
+    return frame.reindex(columns=_empty_predictions().columns)
 
 
 def _metrics_frame(predictions: pd.DataFrame, variant: str, split: str) -> pd.DataFrame:
-    outcomes = np.where(
-        predictions["actual_a"] > predictions["actual_b"],
-        "team_a_win",
-        np.where(predictions["actual_a"] == predictions["actual_b"], "draw", "team_b_win"),
-    )
-    probs = predictions[["team_a_win", "draw", "team_b_win"]].clip(1e-9, 1.0)
+    outcomes = predictions["actual_outcome"].to_numpy()
+    probs = predictions[["p_team_a_win", "p_draw", "p_team_b_win"]].clip(1e-9, 1.0)
     outcome_index = pd.Series(outcomes).map({"team_a_win": 0, "draw": 1, "team_b_win": 2}).to_numpy()
     prob_array = probs.to_numpy()
     log_loss = -np.log(prob_array[np.arange(len(prob_array)), outcome_index]).mean()
@@ -135,13 +304,7 @@ def _metrics_frame(predictions: pd.DataFrame, variant: str, split: str) -> pd.Da
         predictions["actual_a"].round().eq(predictions["lambda_a"].round())
         & predictions["actual_b"].round().eq(predictions["lambda_b"].round())
     ).mean()
-    favorite_prob = probs[["team_a_win", "team_b_win"]].max(axis=1)
-    favorite_won = np.where(
-        predictions["team_a_win"] >= predictions["team_b_win"],
-        outcomes == "team_a_win",
-        outcomes == "team_b_win",
-    )
-    upset = (~favorite_won) & (favorite_prob >= 0.5)
+    upset = predictions["upset_actual"].astype(bool)
     return pd.DataFrame(
         [
             {
@@ -152,7 +315,7 @@ def _metrics_frame(predictions: pd.DataFrame, variant: str, split: str) -> pd.Da
                 "brier_score": round(float(brier), 6),
                 "mean_absolute_goal_error": round(float(mae_goals), 6),
                 "exact_score_accuracy": round(float(exact), 6),
-                "favorite_win_rate": round(float(np.mean(favorite_won)), 6),
+                "favorite_win_rate": round(float(predictions["favorite_won"].mean()), 6),
                 "upset_rate": round(float(np.mean(upset)), 6),
             }
         ]
@@ -180,6 +343,15 @@ def markdown_report(metrics: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+def diagnostics_markdown(diagnostics: pd.DataFrame) -> str:
+    lines = ["# Team Strength Backtest Diagnostics", ""]
+    if diagnostics.empty:
+        lines.append("No diagnostics available.")
+        return "\n".join(lines)
+    lines.append(_markdown_table(diagnostics))
+    return "\n".join(lines)
+
+
 def _markdown_table(frame: pd.DataFrame) -> str:
     headers = list(frame.columns)
     rows = ["| " + " | ".join(headers) + " |", "| " + " | ".join(["---"] * len(headers)) + " |"]
@@ -204,6 +376,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--date-splits", default="2024-01-01,2025-01-01,2026-01-01")
     parser.add_argument("--output", default=str(ROOT / "reports" / "tables" / "team_strength_backtest.md"))
     parser.add_argument("--metrics-output", default=str(data_dir("processed", "team_strength_backtest_metrics.csv")))
+    parser.add_argument("--diagnostics-output", default=str(ROOT / "reports" / "tables" / "team_strength_backtest_diagnostics.md"))
+    parser.add_argument("--diagnostics-csv-output", default=str(data_dir("processed", "team_strength_backtest_diagnostics.csv")))
+    parser.add_argument("--coefficients-output", default=str(data_dir("processed", "team_strength_coefficients_by_split.csv")))
+    parser.add_argument("--predictions-output", default=str(data_dir("processed", "team_strength_backtest_predictions.csv")))
     return parser
 
 
@@ -213,7 +389,7 @@ def main(argv: list[str] | None = None) -> None:
 
     def _run() -> None:
         splits = [item.strip() for item in args.date_splits.split(",") if item.strip()]
-        metrics = run_backtest(args.team_match_features, args.rolling_features, date_splits=splits)
+        metrics, diagnostics, coefficients, predictions = run_backtest_details(args.team_match_features, args.rolling_features, date_splits=splits)
         write_csv_artifact(
             metrics,
             args.metrics_output,
@@ -222,9 +398,36 @@ def main(argv: list[str] | None = None) -> None:
             params={"date_splits": splits},
             overwrite=True,
         )
+        write_csv_artifact(
+            diagnostics,
+            args.diagnostics_csv_output,
+            artifact_type="team_strength_backtest_diagnostics",
+            source_paths=[args.team_match_features],
+            params={"date_splits": splits},
+            overwrite=True,
+        )
+        write_csv_artifact(
+            coefficients,
+            args.coefficients_output,
+            artifact_type="team_strength_coefficients_by_split",
+            source_paths=[args.team_match_features, args.rolling_features],
+            params={"date_splits": splits},
+            overwrite=True,
+        )
+        write_csv_artifact(
+            predictions,
+            args.predictions_output,
+            artifact_type="team_strength_backtest_predictions",
+            source_paths=[args.team_match_features, args.rolling_features],
+            params={"date_splits": splits},
+            overwrite=True,
+        )
         output = Path(args.output)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(markdown_report(metrics), encoding="utf-8")
+        diagnostics_output = Path(args.diagnostics_output)
+        diagnostics_output.parent.mkdir(parents=True, exist_ok=True)
+        diagnostics_output.write_text(diagnostics_markdown(diagnostics), encoding="utf-8")
         print(f"wrote team-strength backtest to {output.resolve()}")
         print(f"metrics rows: {len(metrics)}")
 

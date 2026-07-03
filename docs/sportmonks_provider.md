@@ -309,16 +309,32 @@ python scripts\build_team_strength_indexes.py --as-of-date 2026-06-10 --output d
 python scripts\audit_feature_redundancy.py --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --indexes data\processed\team_strength_indexes.csv --output reports\tables\feature_redundancy_audit.md --corr-output data\processed\feature_correlation_matrix.csv
 python scripts\backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports\tables\team_strength_backtest.md --metrics-output data\processed\team_strength_backtest_metrics.csv
 python scripts\run_final_pipeline.py --config configs\final_pipeline_report_team_strength_smoke.yaml
+python scripts\build_model_fair_odds.py --predictions data\processed\team_strength_smoke\fixture_predictions.csv --output data\processed\team_strength_smoke\fair_odds.csv --margin-pct 6
+python scripts\report_odds_calibration.py --backtest data\processed\team_strength_backtest_metrics.csv --output reports\tables\team_strength_odds_calibration.md --fair-odds data\processed\team_strength_smoke\fair_odds.csv
 python scripts\explain_team_strength_predictions.py --output reports\tables\team_strength_fixture_explanations.md
 ```
 
 The index builder uses winsorized robust z-scores, low-match shrinkage, coverage shrinkage, and optional xG contribution. Pressure remains its own index. Rating/Elo remains a prior.
 
+The backtest writes aggregate metrics, split diagnostics, prediction-level scored rows, and learned coefficient snapshots:
+
+- `data/processed/team_strength_backtest_metrics.csv`
+- `data/processed/team_strength_backtest_diagnostics.csv`
+- `data/processed/team_strength_backtest_predictions.csv`
+- `data/processed/team_strength_coefficients_by_split.csv`
+- `reports/tables/team_strength_backtest_diagnostics.md`
+
 This model is experimental. `baseline_v2` remains the default until time-based backtests have scored targets and show better performance.
+
+## Odds-style Model Calibration
+
+`scripts/build_model_fair_odds.py` converts predicted fixture probabilities into model-derived fair odds and optional synthetic margin-adjusted odds. `scripts/report_odds_calibration.py` summarizes log loss, Brier score, favorite/draw/upset calibration, 0.10-width probability buckets, and fair-odds examples when prediction-level backtest rows are available.
+
+These outputs are not bookmaker odds and do not use betting-market data. Bookmaker odds include margin, market/liability movement, injuries, news, and trader risk. The project target is calibrated true probability, not market pricing.
 
 ## Feature-Building Rules
 
-`scripts/build_sportmonks_team_match_features.py` builds one row per fixture-team from normalized Sportmonks CSVs. Goals are only populated when safe mapped statistic names are present in `sportmonks_fixture_statistics.csv`; the script does not invent scores or xG.
+`scripts/build_sportmonks_team_match_features.py` builds one row per fixture-team from normalized Sportmonks CSVs. Goals are populated primarily from normalized fixture-level scores extracted from Sportmonks `scores` payloads or direct score fields. Safe mapped statistic names in `sportmonks_fixture_statistics.csv` are used only as a fallback when fixture scores are missing. The script does not infer scores from other statistics and does not invent xG.
 
 `scripts/build_sportmonks_rolling_features.py` uses only strictly earlier matches for each team row. The `--as-of-date` cutoff filters the source rows before output is written, so future fixtures are not included in pre-match features.
 

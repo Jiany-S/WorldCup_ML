@@ -115,10 +115,25 @@ python scripts/build_team_strength_indexes.py --as-of-date 2026-06-10 --output d
 python scripts/audit_feature_redundancy.py --rolling-features data/processed/sportmonks_national_team_rolling_features.csv --indexes data/processed/team_strength_indexes.csv --output reports/tables/feature_redundancy_audit.md --corr-output data/processed/feature_correlation_matrix.csv
 python scripts/backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports/tables/team_strength_backtest.md --metrics-output data/processed/team_strength_backtest_metrics.csv
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report_team_strength_smoke.yaml
+python scripts/build_model_fair_odds.py --predictions data/processed/team_strength_smoke/fixture_predictions.csv --output data/processed/team_strength_smoke/fair_odds.csv --margin-pct 6
+python scripts/report_odds_calibration.py --backtest data/processed/team_strength_backtest_metrics.csv --output reports/tables/team_strength_odds_calibration.md --fair-odds data/processed/team_strength_smoke/fair_odds.csv
 python scripts/explain_team_strength_predictions.py --output reports/tables/team_strength_fixture_explanations.md
 ```
 
-Backtesting is time-split only. If scored Sportmonks targets are unavailable, the backtest reports that metrics cannot be computed rather than inventing results. `baseline_v2` remains the default until evaluation supports replacement.
+Backtesting is time-split only. Sportmonks fixture scores are extracted from the fixture `scores` payload or direct score fields, then propagated into one row per fixture-team. Statistics goals are used only as a fallback when fixture scores are missing. For each split, team-strength indexes are rebuilt from rows dated strictly before the split date, so validation matches do not influence split indexes. If scored Sportmonks targets are unavailable, the backtest reports that metrics cannot be computed rather than inventing results.
+
+`team_strength_v1` supports fixed coefficients and an experimental regularized coefficient-fit path. Learned coefficients are trained only on historical scored matches before each split date and are capped to avoid extreme score-rate adjustments. `baseline_v2` remains the default until evaluation supports replacement.
+
+## Odds-style Model Calibration
+
+The project can convert fixture probabilities into model-derived fair odds:
+
+```bash
+python scripts/build_model_fair_odds.py --predictions data/processed/team_strength_smoke/fixture_predictions.csv --output data/processed/team_strength_smoke/fair_odds.csv --margin-pct 6
+python scripts/report_odds_calibration.py --backtest data/processed/team_strength_backtest_metrics.csv --output reports/tables/team_strength_odds_calibration.md --fair-odds data/processed/team_strength_smoke/fair_odds.csv
+```
+
+Fair odds are `1 / probability`. Margin-adjusted odds apply a synthetic configurable overround for comparison only. These are not bookmaker odds and use no betting-market data. Bookmaker prices also include margin, market/liability movement, injury and news adjustments, and trader risk. The current goal is calibrated true probability, not market pricing.
 
 Optional player enrichment is separate and coverage-gated:
 

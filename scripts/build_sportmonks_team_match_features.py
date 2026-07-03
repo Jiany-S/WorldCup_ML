@@ -33,6 +33,8 @@ TEAM_MATCH_COLUMNS = [
     "state_name",
     "goals_for",
     "goals_against",
+    "goals_source",
+    "score_status",
     "xg_for",
     "xg_against",
     "shots_for",
@@ -166,6 +168,10 @@ def _base_fixture_team_rows(fixtures: pd.DataFrame) -> pd.DataFrame:
                     "opponent_team_name": opponent_name,
                     "home_away": home_away,
                     "state_name": fixture.get("state_name"),
+                    "fixture_goals_for": fixture.get("home_score") if home_away == "home" else fixture.get("away_score"),
+                    "fixture_goals_against": fixture.get("away_score") if home_away == "home" else fixture.get("home_score"),
+                    "fixture_goals_source": fixture.get("score_source"),
+                    "fixture_score_status": fixture.get("score_status"),
                     "has_fixture": True,
                 }
             )
@@ -320,6 +326,8 @@ def _add_against_columns(features: pd.DataFrame) -> pd.DataFrame:
 
 
 def _finalize_features(features: pd.DataFrame) -> pd.DataFrame:
+    _combine_goal_sources(features)
+    _validate_fixture_goal_consistency(features)
     for col in TEAM_MATCH_COLUMNS:
         if col not in features.columns:
             features[col] = pd.NA
@@ -331,6 +339,45 @@ def _finalize_features(features: pd.DataFrame) -> pd.DataFrame:
     coverage_parts = features[["has_fixture", "has_statistics", "has_lineups", "has_xg", "has_pressure"]].astype(float)
     features["sportmonks_coverage_score"] = coverage_parts.mean(axis=1).round(4)
     return features
+
+
+def _combine_goal_sources(features: pd.DataFrame) -> None:
+    fixture_for = pd.to_numeric(_column(features, "fixture_goals_for"), errors="coerce")
+    fixture_against = pd.to_numeric(_column(features, "fixture_goals_against"), errors="coerce")
+    stat_for = pd.to_numeric(_column(features, "goals_for"), errors="coerce")
+    stat_against = pd.to_numeric(_column(features, "goals_against"), errors="coerce")
+    has_fixture_score = fixture_for.notna() & fixture_against.notna()
+    features["goals_for"] = fixture_for.where(has_fixture_score, stat_for)
+    features["goals_against"] = fixture_against.where(has_fixture_score, stat_against)
+    features["goals_source"] = "missing"
+    features.loc[stat_for.notna() & stat_against.notna(), "goals_source"] = "statistics"
+    features.loc[has_fixture_score, "goals_source"] = _column(features, "fixture_goals_source", "fixture").fillna("fixture")
+    features["score_status"] = _column(features, "fixture_score_status").fillna(
+        features["goals_source"].where(features["goals_source"].eq("statistics"), "missing")
+    )
+
+
+def _validate_fixture_goal_consistency(features: pd.DataFrame) -> None:
+    scored = features[pd.to_numeric(_column(features, "goals_for"), errors="coerce").notna()].copy()
+    if scored.empty:
+        return
+    for fixture_id, group in scored.groupby("provider_fixture_id"):
+        if len(group) < 2:
+            continue
+        home = group[group["home_away"].astype(str).eq("home")]
+        away = group[group["home_away"].astype(str).eq("away")]
+        if home.empty or away.empty:
+            continue
+        h = home.iloc[0]
+        a = away.iloc[0]
+        if float(h["goals_for"]) != float(a["goals_against"]) or float(a["goals_for"]) != float(h["goals_against"]):
+            raise ValueError(f"Inconsistent Sportmonks goals for fixture {fixture_id}")
+
+
+def _column(frame: pd.DataFrame, name: str, default: object = pd.NA) -> pd.Series:
+    if name in frame.columns:
+        return frame[name]
+    return pd.Series(default, index=frame.index)
 
 
 def _coverage_frame(features: pd.DataFrame) -> pd.DataFrame:

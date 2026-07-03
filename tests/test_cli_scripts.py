@@ -14,6 +14,7 @@ from scripts import (
     build_sportmonks_rolling_features,
     build_sportmonks_team_match_features,
     build_team_strength_indexes,
+    build_model_fair_odds,
     build_xg_features,
     check_sportmonks_feature_readiness,
     discover_sportmonks_national_teams,
@@ -34,6 +35,7 @@ from scripts import (
     run_final_pipeline,
     run_simulation,
     report_sportmonks_wc_team_coverage,
+    report_odds_calibration,
     resolve_sportmonks_team_mapping,
     explain_team_strength_predictions,
     simulate_bayesian_dynamic,
@@ -191,6 +193,12 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     strength_explain_args = explain_team_strength_predictions.build_parser().parse_args(
         ["--output", "explain.md", "--csv-output", "explain.csv"]
     )
+    fair_odds_args = build_model_fair_odds.build_parser().parse_args(
+        ["--predictions", "preds.csv", "--output", "odds.csv", "--margin-pct", "6"]
+    )
+    odds_calibration_args = report_odds_calibration.build_parser().parse_args(
+        ["--backtest", "metrics.csv", "--predictions", "predictions.csv", "--output", "odds_cal.md"]
+    )
 
     assert validate_args.events == "events.csv"
     assert xg_args.shots_output == "shots.csv"
@@ -214,6 +222,9 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     assert redundancy_args.corr_output == "corr.csv"
     assert strength_backtest_args.metrics_output == "metrics.csv"
     assert strength_explain_args.csv_output == "explain.csv"
+    assert fair_odds_args.output == "odds.csv"
+    assert odds_calibration_args.output == "odds_cal.md"
+    assert odds_calibration_args.predictions == "predictions.csv"
     assert statsbomb_args.input == "events_dir"
     assert statsbomb_args.home_team == "A"
     assert statsbomb_args.away_team == "B"

@@ -1,6 +1,6 @@
 # Current Data State
 
-Last updated: 2026-07-01
+Last updated: 2026-07-03
 
 This note records the current data collection and data digestion state for the repo. It is meant to help someone understand what exists locally, what is intentionally not committed, and how to recreate the current artifacts.
 
@@ -291,7 +291,7 @@ Feature-building rules:
 
 - Team-match features use only normalized Sportmonks outputs.
 - Missing xG, pressure, and lineups are allowed and represented through null feature values plus coverage flags.
-- Goals are only populated from safe mapped normalized statistics; they are not invented.
+- Goals are populated primarily from normalized fixture scores extracted from Sportmonks `scores` payloads or direct score fields. Safe mapped goal statistics are fallback only. Scores are not inferred from unrelated statistics.
 - Rolling features use strictly earlier matches only and apply `--as-of-date 2026-06-10` for pre-tournament tables.
 - The optional merge writes `fixture_prediction_input_sportmonks_enriched.csv` and does not overwrite the base rated fixture input.
 
@@ -378,11 +378,18 @@ Current local generated artifacts:
 data/processed/team_strength_indexes.csv
 data/processed/feature_correlation_matrix.csv
 data/processed/team_strength_backtest_metrics.csv
+data/processed/team_strength_backtest_diagnostics.csv
+data/processed/team_strength_backtest_predictions.csv
+data/processed/team_strength_coefficients_by_split.csv
 data/processed/team_strength_fixture_explanations.csv
+data/processed/team_strength_odds_calibration.csv
+data/processed/team_strength_smoke/fair_odds.csv
 reports/tables/team_strength_indexes.md
 reports/tables/team_strength_index_report.md
 reports/tables/feature_redundancy_audit.md
 reports/tables/team_strength_backtest.md
+reports/tables/team_strength_backtest_diagnostics.md
+reports/tables/team_strength_odds_calibration.md
 reports/tables/team_strength_fixture_explanations.md
 ```
 
@@ -393,10 +400,21 @@ python scripts\build_team_strength_indexes.py --as-of-date 2026-06-10 --output d
 python scripts\audit_feature_redundancy.py --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --indexes data\processed\team_strength_indexes.csv --output reports\tables\feature_redundancy_audit.md --corr-output data\processed\feature_correlation_matrix.csv
 python scripts\backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports\tables\team_strength_backtest.md --metrics-output data\processed\team_strength_backtest_metrics.csv
 python scripts\run_final_pipeline.py --config configs\final_pipeline_report_team_strength_smoke.yaml
+python scripts\build_model_fair_odds.py --predictions data\processed\team_strength_smoke\fixture_predictions.csv --output data\processed\team_strength_smoke\fair_odds.csv --margin-pct 6
+python scripts\report_odds_calibration.py --backtest data\processed\team_strength_backtest_metrics.csv --output reports\tables\team_strength_odds_calibration.md --fair-odds data\processed\team_strength_smoke\fair_odds.csv
 python scripts\explain_team_strength_predictions.py --output reports\tables\team_strength_fixture_explanations.md
 ```
 
-Current caveat: normalized Sportmonks national team-match features have strong coverage for stats, lineups, pressure, and partial xG, but scored goal targets are not currently parsed from provider payloads into `goals_for`/`goals_against`. The team-strength backtest therefore reports no valid metric rows until score targets are available. Do not claim that `team_strength_v1` beats `baseline_v2`.
+Current local score extraction state:
+
+- `data/interim/sportmonks_national_fixtures.csv`: `1,818` scored fixtures out of `1,830`.
+- `data/processed/sportmonks_national_team_match_features.csv`: `3,636` scored fixture-team rows out of `3,660`.
+- Score source is fixture-level Sportmonks score data first; statistics goals are fallback only.
+- Backtest splits now produce metric rows, diagnostics, prediction-level rows, and learned coefficient snapshots.
+
+Current backtest caveat: on the latest local 2022-01-01 to 2026-06-10 Sportmonks national-team slice, `team_strength_v1_fixed` and `team_strength_v1_learned` do not beat `baseline_v2` on average log loss. `team_strength_v1` remains experimental and non-default.
+
+Odds-style outputs are model-derived fair odds only. They are not bookmaker odds and use no betting-market data. Bookmaker odds also include margin, market/liability movement, injury/news adjustments, and trader risk; the project target is calibrated true probability.
 
 Current simulation diagnostics include path tracing artifacts:
 

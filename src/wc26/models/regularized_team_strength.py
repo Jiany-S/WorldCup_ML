@@ -44,6 +44,8 @@ class TeamStrengthModel:
     index_path: str | Path = "data/processed/team_strength_indexes.csv"
     base_model: FeatureAwareBaselineModel = field(default_factory=FeatureAwareBaselineModel)
     coefficients: TeamStrengthCoefficients = field(default_factory=TeamStrengthCoefficients)
+    fit_coefficients: bool = False
+    regularization_strength: float = 10.0
     model_name: str = "regularized_team_strength"
     model_variant: str = "team_strength_v1"
     indexes_: pd.DataFrame = field(default_factory=pd.DataFrame, init=False)
@@ -55,6 +57,8 @@ class TeamStrengthModel:
         """Fit baseline fallback and load team-strength indexes."""
         self.base_model.fit(matches)
         self._load_indexes()
+        if self.fit_coefficients:
+            self._fit_coefficients(matches)
         return self
 
     def _load_indexes(self) -> None:
@@ -98,6 +102,8 @@ class TeamStrengthModel:
 
     def _index_for(self, team: str, context: pd.Series | dict[str, Any] | None, side: str) -> dict[str, Any] | None:
         side_id = _context_value(context, f"sportmonks_{side}_id")
+        if side_id is None or pd.isna(side_id):
+            side_id = _context_value(context, f"{side}_id")
         if side_id is not None and not pd.isna(side_id):
             found = self.index_by_id_.get(_id_text(side_id))
             if found is not None:
@@ -119,6 +125,46 @@ class TeamStrengthModel:
         )
         shrunk = raw * max(0.0, min(confidence_pair, coverage_pair, 1.0))
         return float(np.clip(shrunk, -coeff.max_log_adjustment, coeff.max_log_adjustment))
+
+    def _fit_coefficients(self, matches: pd.DataFrame) -> None:
+        rows: list[list[float]] = []
+        targets: list[float] = []
+        if matches.empty or not {"team_a", "team_b", "goals_a", "goals_b"}.issubset(matches.columns):
+            return
+        for row in matches.itertuples(index=False):
+            context = pd.Series(row._asdict())
+            idx_a = self._index_for(str(context.get("team_a")), context, "team_a")
+            idx_b = self._index_for(str(context.get("team_b")), context, "team_b")
+            if idx_a is None or idx_b is None:
+                continue
+            edges = explanation_edges(idx_a, idx_b)
+            rows.append([
+                edges["attack_edge"],
+                edges["defense_edge"],
+                edges["form_edge"],
+                edges["pressure_edge"],
+                edges["rating_prior_edge"],
+            ])
+            targets.append(float(context["goals_a"]) - float(context["goals_b"]))
+        if len(rows) < 10:
+            return
+        x = np.asarray(rows, dtype=float)
+        y = np.asarray(targets, dtype=float)
+        x = np.nan_to_num(x, nan=0.0)
+        y = np.nan_to_num(y, nan=0.0)
+        y = np.clip(y / 3.0, -1.5, 1.5)
+        alpha = max(float(self.regularization_strength), 1e-6)
+        xtx = x.T @ x + alpha * np.eye(x.shape[1])
+        coef = np.linalg.solve(xtx, x.T @ y)
+        coef = np.clip(coef, -0.20, 0.20)
+        self.coefficients = TeamStrengthCoefficients(
+            attack=float(coef[0]),
+            defense=float(coef[1]),
+            form=float(coef[2]),
+            pressure=float(coef[3]),
+            rating_prior=float(coef[4]),
+            max_log_adjustment=self.coefficients.max_log_adjustment,
+        )
 
     def predict_match_outcome_probs(
         self,

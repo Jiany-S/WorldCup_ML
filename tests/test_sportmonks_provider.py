@@ -222,6 +222,34 @@ def _fixture(*, with_xg: bool = True, with_pressure: bool = True) -> dict[str, o
     return fixture
 
 
+def test_sportmonks_fixture_scores_from_scores_payload_variants() -> None:
+    record = _fixture()
+    record["scores"] = [
+        {"participant_id": 1, "description": "CURRENT", "score": {"goals": 2, "participant": "home"}},
+        {"participant_id": 2, "description": "CURRENT", "score": {"goals": 1, "participant": "away"}},
+    ]
+    fixtures = fixtures_frame([record])
+    assert fixtures.loc[0, "home_score"] == 2
+    assert fixtures.loc[0, "away_score"] == 1
+    assert fixtures.loc[0, "score_status"] == "CURRENT"
+
+
+def test_sportmonks_fixture_scores_from_direct_payload_fields() -> None:
+    record = _fixture()
+    record["home_score"] = 3
+    record["away_score"] = 2
+    fixtures = fixtures_frame([record])
+    assert fixtures.loc[0, "home_score"] == 3
+    assert fixtures.loc[0, "away_score"] == 2
+    assert fixtures.loc[0, "score_source"].startswith("direct")
+
+
+def test_sportmonks_fixture_scores_missing_when_unavailable() -> None:
+    fixtures = fixtures_frame([_fixture()])
+    assert pd.isna(fixtures.loc[0, "home_score"])
+    assert fixtures.loc[0, "score_status"] == "missing"
+
+
 class _FakeSportmonksClient:
     def __init__(self, responses: dict[str, list[dict[str, object]]]) -> None:
         self.responses = responses
@@ -351,6 +379,72 @@ def test_sportmonks_national_prefix_support_for_feature_builder(tmp_path: Path) 
     assert inventory.loc[inventory["table_name"].eq("fixtures"), "rows"].iloc[0] == 2
     assert len(features) == 4
     assert len(feature_coverage) == 4
+
+
+def test_team_match_goals_use_fixture_scores_first(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    input_dir.mkdir()
+    fixtures = pd.DataFrame(
+        [
+            {
+                "provider": "sportmonks",
+                "provider_fixture_id": "1",
+                "date": "2025-01-01",
+                "starting_at": "2025-01-01",
+                "league_id": 1,
+                "season_id": 1,
+                "stage_id": 1,
+                "round_id": 1,
+                "group_id": pd.NA,
+                "home_team_id": "10",
+                "away_team_id": "20",
+                "home_team_name": "A",
+                "away_team_name": "B",
+                "home_score": 2,
+                "away_score": 1,
+                "score_source": "scores",
+                "score_status": "CURRENT",
+                "state_id": 5,
+                "state_name": "Full Time",
+                "venue_id": pd.NA,
+                "has_lineups": False,
+                "has_statistics": True,
+                "has_xg": False,
+                "has_pressure": False,
+            }
+        ],
+        columns=FIXTURE_COLUMNS,
+    )
+    stats = pd.DataFrame(
+        [
+            {"provider": "sportmonks", "provider_fixture_id": "1", "team_id": "10", "team_name": "A", "statistic_type_id": 1, "statistic_name": "Goals", "value": 9, "period": "ALL", "source": "sportmonks"},
+            {"provider": "sportmonks", "provider_fixture_id": "1", "team_id": "20", "team_name": "B", "statistic_type_id": 1, "statistic_name": "Goals", "value": 9, "period": "ALL", "source": "sportmonks"},
+        ],
+        columns=STATISTICS_COLUMNS,
+    )
+    fixtures.to_csv(input_dir / "sportmonks_fixtures.csv", index=False)
+    stats.to_csv(input_dir / "sportmonks_fixture_statistics.csv", index=False)
+    pd.DataFrame(columns=["provider", "provider_fixture_id", "team_id", "team_name", "player_id", "player_name", "position_id", "position_name", "jersey_number", "formation_position", "starter", "minutes_played"]).to_csv(input_dir / "sportmonks_lineups.csv", index=False)
+    pd.DataFrame(columns=["provider", "provider_fixture_id", "team_id", "team_name", "xg", "xg_first_half", "xg_second_half", "source", "coverage_score"]).to_csv(input_dir / "sportmonks_xg_team.csv", index=False)
+    pd.DataFrame(columns=["provider", "provider_fixture_id", "minute", "team_id", "team_name", "pressure_value", "source"]).to_csv(input_dir / "sportmonks_pressure.csv", index=False)
+    features, _ = build_sportmonks_team_match_features.build_team_match_features(input_dir)
+    home = features[features["home_away"].eq("home")].iloc[0]
+    away = features[features["home_away"].eq("away")].iloc[0]
+    assert home["goals_for"] == 2
+    assert home["goals_against"] == 1
+    assert away["goals_for"] == 1
+    assert away["goals_against"] == 2
+    assert home["goals_source"] == "scores"
+
+
+def test_team_match_goals_statistics_fallback_when_fixture_scores_missing(tmp_path: Path) -> None:
+    input_dir = tmp_path / "interim"
+    _write_sportmonks_normalized_tables(input_dir)
+    features, _ = build_sportmonks_team_match_features.build_team_match_features(input_dir)
+    home = features[(features["provider_fixture_id"].astype(str).eq("100")) & features["home_away"].eq("home")].iloc[0]
+    assert home["goals_for"] == 2
+    assert home["goals_against"] == 1
+    assert home["goals_source"] == "statistics"
 
 
 def test_merge_sportmonks_features_uses_mapping_id_and_disables_exact_fallback(tmp_path: Path) -> None:

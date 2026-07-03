@@ -24,6 +24,10 @@ FIXTURE_COLUMNS = [
     "away_team_id",
     "home_team_name",
     "away_team_name",
+    "home_score",
+    "away_score",
+    "score_source",
+    "score_status",
     "state_id",
     "state_name",
     "venue_id",
@@ -163,6 +167,7 @@ def fixtures_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
         participants = _list_value(fixture, "participants")
         home = _participant(participants, "home")
         away = _participant(participants, "away")
+        score = _fixture_score(fixture, home.get("id"), away.get("id"))
         rows.append(
             {
                 "provider": PROVIDER,
@@ -178,6 +183,10 @@ def fixtures_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
                 "away_team_id": away.get("id"),
                 "home_team_name": home.get("name"),
                 "away_team_name": away.get("name"),
+                "home_score": score["home_score"],
+                "away_score": score["away_score"],
+                "score_source": score["score_source"],
+                "score_status": score["score_status"],
                 "state_id": fixture.get("state_id") or _dict_value(fixture.get("state")).get("id"),
                 "state_name": _dict_value(fixture.get("state")).get("name"),
                 "venue_id": fixture.get("venue_id") or _dict_value(fixture.get("venue")).get("id"),
@@ -394,6 +403,152 @@ def _participant(participants: list[dict[str, Any]], location: str) -> dict[str,
 
 def _team_lookup(fixture: dict[str, Any]) -> dict[Any, str]:
     return {participant.get("id"): participant.get("name") for participant in _list_value(fixture, "participants")}
+
+
+def _fixture_score(fixture: dict[str, Any], home_id: Any, away_id: Any) -> dict[str, Any]:
+    """Extract final/current regular-time home and away scores when Sportmonks provides them."""
+    direct = _direct_score(fixture)
+    if direct is not None:
+        return direct
+
+    scores = _list_value(fixture, "scores")
+    candidates: list[dict[str, Any]] = []
+    for item in scores:
+        candidate = _score_candidate(item, home_id, away_id)
+        if candidate is None:
+            continue
+        candidates.append(candidate)
+    best = _fixture_score_from_candidates(candidates)
+    if best is None:
+        return {"home_score": pd.NA, "away_score": pd.NA, "score_source": "missing", "score_status": "missing"}
+    return {
+        "home_score": best["home_score"],
+        "away_score": best["away_score"],
+        "score_source": best["score_source"],
+        "score_status": best["score_status"],
+    }
+
+
+def _direct_score(fixture: dict[str, Any]) -> dict[str, Any] | None:
+    pairs = [
+        ("home_score", "away_score"),
+        ("localteam_score", "visitorteam_score"),
+    ]
+    for home_key, away_key in pairs:
+        home = fixture.get(home_key)
+        away = fixture.get(away_key)
+        if _score_number(home) is not None and _score_number(away) is not None:
+            return {
+                "home_score": _score_number(home),
+                "away_score": _score_number(away),
+                "score_source": f"direct:{home_key}/{away_key}",
+                "score_status": "direct",
+            }
+    scores = _dict_value(fixture.get("scores"))
+    for home_key, away_key in pairs:
+        home = scores.get(home_key)
+        away = scores.get(away_key)
+        if _score_number(home) is not None and _score_number(away) is not None:
+            return {
+                "home_score": _score_number(home),
+                "away_score": _score_number(away),
+                "score_source": f"scores:{home_key}/{away_key}",
+                "score_status": "direct",
+            }
+    return None
+
+
+def _score_candidate(item: dict[str, Any], home_id: Any, away_id: Any) -> dict[str, Any] | None:
+    status = _score_status(item)
+    priority = _score_priority(status)
+    if priority <= 0:
+        return None
+    nested = _dict_value(item.get("score"))
+    participant = str(nested.get("participant") or item.get("participant") or "").lower()
+    participant_id = item.get("participant_id") or item.get("team_id") or _team_id(item)
+    goals = _score_number(nested.get("goals") if nested else None)
+    if goals is None:
+        goals = _score_number(item.get("goals") or item.get("score") or item.get("value"))
+    if goals is None:
+        return None
+    home_score = away_score = pd.NA
+    if participant == "home" or _same_id(participant_id, home_id):
+        home_score = goals
+    elif participant == "away" or _same_id(participant_id, away_id):
+        away_score = goals
+    else:
+        return None
+    return {
+        "home_score": home_score,
+        "away_score": away_score,
+        "score_source": "scores",
+        "score_status": status,
+        "_priority": priority,
+    }
+
+
+def _fixture_score_from_candidates(candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
+    by_status: dict[str, dict[str, Any]] = {}
+    for candidate in candidates:
+        status = candidate["score_status"]
+        current = by_status.setdefault(
+            status,
+            {
+                "home_score": pd.NA,
+                "away_score": pd.NA,
+                "score_source": candidate["score_source"],
+                "score_status": status,
+                "_priority": candidate["_priority"],
+            },
+        )
+        if not pd.isna(candidate["home_score"]):
+            current["home_score"] = candidate["home_score"]
+        if not pd.isna(candidate["away_score"]):
+            current["away_score"] = candidate["away_score"]
+    complete = [
+        value for value in by_status.values()
+        if not pd.isna(value["home_score"]) and not pd.isna(value["away_score"])
+    ]
+    if not complete:
+        return None
+    return sorted(complete, key=lambda value: value["_priority"], reverse=True)[0]
+
+
+def _score_status(item: dict[str, Any]) -> str:
+    type_info = _first_dict(item, "type", "score_type")
+    raw = (
+        item.get("description")
+        or type_info.get("developer_name")
+        or type_info.get("name")
+        or type_info.get("code")
+        or item.get("name")
+        or ""
+    )
+    return str(raw).upper().replace(" ", "_")
+
+
+def _score_priority(status: str) -> int:
+    text = status.upper()
+    if any(marker in text for marker in ("PEN", "SHOOTOUT")):
+        return 1
+    if any(marker in text for marker in ("CURRENT", "FT", "FULLTIME", "FULL_TIME", "REGULAR_TIME")):
+        return 5
+    if any(marker in text for marker in ("2ND_HALF", "SECOND_HALF", "2ND")):
+        return 4
+    if any(marker in text for marker in ("1ST_HALF", "FIRST_HALF")):
+        return 2
+    return 0
+
+
+def _score_number(value: Any) -> float | None:
+    parsed = pd.to_numeric(value, errors="coerce")
+    return None if pd.isna(parsed) else float(parsed)
+
+
+def _same_id(left: Any, right: Any) -> bool:
+    if left is None or right is None or pd.isna(left) or pd.isna(right):
+        return False
+    return str(left).split(".")[0] == str(right).split(".")[0]
 
 
 def _date_part(value: Any) -> Any:
