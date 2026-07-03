@@ -1,0 +1,65 @@
+fixture_id,team_a,team_b,goals_a,goals_b,knockout_winner,decided_by
+2022_001,Qatar,Ecuador,0,2,,
+2022_002,Senegal,Netherlands,0,2,,
+2022_003,England,Iran,6,2,,
+2022_004,United States,Wales,1,1,,
+2022_005,Argentina,Saudi Arabia,1,2,,
+2022_006,Mexico,Poland,0,0,,
+2022_007,Denmark,Tunisia,0,0,,
+2022_008,France,Australia,4,1,,
+2022_009,Germany,Japan,1,2,,
+2022_010,Spain,Costa Rica,7,0,,
+2022_011,Belgium,Canada,1,0,,
+2022_012,Morocco,Croatia,0,0,,
+2022_013,Brazil,Serbia,2,0,,
+2022_014,Switzerland,Cameroon,1,0,,
+2022_015,Portugal,Ghana,3,2,,
+2022_016,Uruguay,South Korea,0,0,,
+2022_017,Netherlands,Ecuador,1,1,,
+2022_018,Qatar,Senegal,1,3,,
+2022_019,England,United States,0,0,,
+2022_020,Wales,Iran,0,2,,
+2022_021,Argentina,Mexico,2,0,,
+2022_022,Poland,Saudi Arabia,2,0,,
+2022_023,France,Denmark,2,1,,
+2022_024,Tunisia,Australia,0,1,,
+2022_025,Japan,Costa Rica,0,1,,
+2022_026,Spain,Germany,1,1,,
+2022_027,Belgium,Morocco,0,2,,
+2022_028,Croatia,Canada,4,1,,
+2022_029,Brazil,Switzerland,1,0,,
+2022_030,Cameroon,Serbia,3,3,,
+2022_031,Portugal,Uruguay,2,0,,
+2022_032,South Korea,Ghana,2,3,,
+2022_033,Ecuador,Senegal,1,2,,
+2022_034,Netherlands,Qatar,2,0,,
+2022_035,Iran,United States,0,1,,
+2022_036,Wales,England,0,3,,
+2022_037,Poland,Argentina,0,2,,
+2022_038,Saudi Arabia,Mexico,1,2,,
+2022_039,Australia,Denmark,1,0,,
+2022_040,Tunisia,France,1,0,,
+2022_041,Costa Rica,Germany,2,4,,
+2022_042,Japan,Spain,2,1,,
+2022_043,Canada,Morocco,1,2,,
+2022_044,Croatia,Belgium,0,0,,
+2022_045,Cameroon,Brazil,1,0,,
+2022_046,Serbia,Switzerland,2,3,,
+2022_047,Ghana,Uruguay,0,2,,
+2022_048,South Korea,Portugal,2,1,,
+2022_049,Argentina,Australia,2,1,Argentina,regular_time
+2022_050,Netherlands,United States,3,1,Netherlands,regular_time
+2022_051,England,Senegal,3,0,England,regular_time
+2022_052,France,Poland,3,1,France,regular_time
+2022_053,Brazil,South Korea,4,1,Brazil,regular_time
+2022_054,Japan,Croatia,1,1,Croatia,penalties
+2022_055,Morocco,Spain,0,0,Morocco,penalties
+2022_056,Portugal,Switzerland,6,1,Portugal,regular_time
+2022_057,Croatia,Brazil,1,1,Croatia,penalties
+2022_058,Netherlands,Argentina,2,2,Argentina,penalties
+2022_059,England,France,1,2,France,regular_time
+2022_060,Morocco,Portugal,1,0,Morocco,regular_time
+2022_061,Argentina,Croatia,3,0,Argentina,regular_time
+2022_062,France,Morocco,2,0,France,regular_time
+2022_063,Croatia,Morocco,2,1,Croatia,regular_time
+2022_064,Argentina,France,3,3,Argentina,penalties

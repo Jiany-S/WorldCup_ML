@@ -368,6 +368,82 @@ data/raw/sportmonks/sportmonks_national_team_mapping.csv
 
 ## Simulation And Diagnostics State
 
+## Historical World Cup Replay Validation
+
+Historical replay backtesting is now an optional, separate validation layer. It does not affect the normal 2026 rated pipeline or any 2026 outputs.
+
+Expected local input schema:
+
+```text
+data/historical/world_cups/{year}/fixtures.csv
+data/historical/world_cups/{year}/teams.csv
+data/historical/world_cups/{year}/actual_results.csv
+data/historical/world_cups/{year}/pre_tournament_features.csv
+```
+
+Small schema templates are committed under `data/templates/`:
+
+```text
+data/templates/historical_world_cup_fixtures_template.csv
+data/templates/historical_world_cup_teams_template.csv
+data/templates/historical_world_cup_actual_results_template.csv
+data/templates/historical_world_cup_pre_tournament_features_template.csv
+```
+
+Replay command:
+
+```powershell
+python scripts\replay_historical_world_cups.py --years 2010,2014,2018,2022 --n-sims 100000 --models baseline_v2,team_strength_v1,calibrated_ensemble_v1,regularized_wc_poisson_v1 --output-dir data\processed\historical_replays --report-dir reports\tables\historical_replays
+```
+
+Comparison command:
+
+```powershell
+python scripts\compare_historical_replay_models.py --metrics data\processed\historical_replays\replay_metrics.csv --output reports\tables\historical_replays\model_comparison.md
+```
+
+Squad-quality feature command for manually supplied local CSVs:
+
+```powershell
+python scripts\build_squad_quality_features.py --year 2018 --input data\external\squad_quality\2018_squad_quality.csv --output data\processed\squad_quality_features_2018.csv
+```
+
+Replay outputs are local-only:
+
+```text
+data/processed/historical_replays/
+reports/tables/historical_replays/
+```
+
+The replay runner filters training matches strictly before each tournament start date. It does not train on the replay tournament's actual results. If local historical inputs or pre-tournament training rows are missing, it writes explicit skipped metrics instead of faking data.
+
+The 2022 pack has been populated from local OpenFootball-derived World Cup match data and local pre-start match/rating artifacts:
+
+```text
+data/historical/world_cups/2022/fixtures.csv
+data/historical/world_cups/2022/teams.csv
+data/historical/world_cups/2022/actual_results.csv
+data/historical/world_cups/2022/pre_tournament_features.csv
+```
+
+2022 pack status:
+
+- fixtures: `64`
+- teams: `32`
+- actual result rows: `64`
+- pre-tournament feature rows: `32`
+- internal Elo ratings: populated from `data/interim/team_ratings_canonical.csv` strictly before `2022-11-20`
+- recent goals for/against: derived from `data/processed/match_features_rated.csv` strictly before `2022-11-20`
+- FIFA rank, squad value, player-depth fields, coach tenure, and xG fields: intentionally blank until a local pre-tournament source is added
+
+Validation command:
+
+```powershell
+python scripts\validate_historical_world_cup_data.py --year 2022
+```
+
+Current implementation note: 32-team historical World Cups with eight groups use a simulated top-two group stage and historical 32-team knockout bracket path. Other fixture shapes fall back to the supplied fixture list until tournament-specific bracket rules are added.
+
 ## Team Strength v1 State
 
 `team_strength_v1` is an explicit experimental model and is not the default.

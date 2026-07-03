@@ -199,6 +199,36 @@ Model quality is compared with chronological backtests using:
 
 `configs/final_pipeline_smoke.yaml` uses smoke-safe cutoffs and runtime settings. `configs/final_pipeline_report.yaml` uses report-oriented settings and should be paired with a larger historical dataset and more deliberate cutoff dates.
 
+## Historical World Cup Replay Validation
+
+Match-level backtests are necessary but not sufficient for judging a tournament simulator. A model can have acceptable individual-match log loss while producing unrealistic finalist or champion distributions after group-stage variance, bracket paths, and knockout compounding. Historical World Cup replay validation treats older tournaments as out-of-sample tournament tests and compares the full probability distribution to what happened.
+
+The replay workflow expects local, non-committed historical inputs under:
+
+```bash
+data/historical/world_cups/{year}/fixtures.csv
+data/historical/world_cups/{year}/teams.csv
+data/historical/world_cups/{year}/actual_results.csv
+data/historical/world_cups/{year}/pre_tournament_features.csv
+```
+
+Schema templates live under `data/templates/`. The runner filters training data strictly before each tournament start date, then evaluates fixture predictions and tournament-stage probabilities:
+
+```bash
+python scripts/replay_historical_world_cups.py --years 2010,2014,2018,2022 --n-sims 100000 --models baseline_v2,team_strength_v1,calibrated_ensemble_v1,regularized_wc_poisson_v1 --output-dir data/processed/historical_replays --report-dir reports/tables/historical_replays
+python scripts/compare_historical_replay_models.py --metrics data/processed/historical_replays/replay_metrics.csv --output reports/tables/historical_replays/model_comparison.md
+```
+
+The replay metrics include match log loss, Brier score, goal MAE, exact-score accuracy, favorite/draw calibration, the actual champion's pre-tournament probability, runner-up reach-final probability, semi-finalist and quarter-finalist reach probabilities, stage rank correlation, average probability assigned to actual stage achieved, overconfidence, and upset capture.
+
+For 32-team World Cups with eight groups, the historical replay simulator uses simulated group standings, advances the top two from each group, and applies the historical 32-team knockout bracket path. This keeps historical replay logic separate from the 2026 48-team simulator.
+
+`regularized_wc_poisson_v1` is a Groll/Schauberger/Tutz-inspired model variant for this validation layer. It uses shrunk team attack/defense effects plus regularized covariate differences such as ratings, recent goals/xG, squad quality, host context, and data confidence. The purpose is to test whether a structured World Cup Poisson model improves tournament realism without hardcoding country corrections.
+
+Historical champion prediction is evaluated probabilistically, not as a single winner pick. A model can be well calibrated while assigning the eventual champion less than the highest pre-tournament probability, especially in a short knockout tournament.
+
+For 2026, current covariates, ratings, Sportmonks-derived national-team features, xG, pressure, squad-quality features, and H2H context are used only when generated before the `2026-06-10` pre-tournament cutoff. Historical team effects alone are not enough for a current tournament because squads, coaches, player depth, and recent form change materially over time.
+
 ## Simulation
 
 Tournament simulation uses score-rate predictions and the 2026 tournament rules implemented under `src/wc26/simulation/`.

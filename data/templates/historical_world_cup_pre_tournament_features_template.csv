@@ -1,0 +1,2 @@
+team,fifa_rank,elo_rating,host,same_continent_as_host,squad_value,top5_league_players,champions_league_players,europa_league_players,average_age,coach_tenure,recent_goals_for,recent_goals_against,recent_xg_for,recent_xg_against,data_coverage_score
+Team A,10,1800,false,true,500000000,18,8,4,27.1,2.5,1.6,0.8,1.5,0.9,0.8

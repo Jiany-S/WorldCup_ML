@@ -1,0 +1,65 @@
+fixture_id,date,stage,group,team_a,team_b,neutral_site,host_team_a,host_team_b,venue,match_no
+2022_001,2022-11-20,group,A,Qatar,Ecuador,True,True,False,Al Bayt Stadium,1
+2022_002,2022-11-21,group,A,Senegal,Netherlands,True,False,False,Al Thumama Stadium,2
+2022_003,2022-11-21,group,B,England,Iran,True,False,False,Khalifa International Stadium,3
+2022_004,2022-11-21,group,B,United States,Wales,True,False,False,Ahmad bin Ali Stadium,4
+2022_005,2022-11-22,group,C,Argentina,Saudi Arabia,True,False,False,Lusail Stadium,5
+2022_006,2022-11-22,group,C,Mexico,Poland,True,False,False,Stadium 974,6
+2022_007,2022-11-22,group,D,Denmark,Tunisia,True,False,False,Education City Stadium,7
+2022_008,2022-11-22,group,D,France,Australia,True,False,False,Al Janoub Stadium,8
+2022_009,2022-11-23,group,E,Germany,Japan,True,False,False,Khalifa International Stadium,9
+2022_010,2022-11-23,group,E,Spain,Costa Rica,True,False,False,Al Thumama Stadium,10
+2022_011,2022-11-23,group,F,Belgium,Canada,True,False,False,Ahmad bin Ali Stadium,11
+2022_012,2022-11-23,group,F,Morocco,Croatia,True,False,False,Al Bayt Stadium,12
+2022_013,2022-11-24,group,G,Brazil,Serbia,True,False,False,Lusail Stadium,13
+2022_014,2022-11-24,group,G,Switzerland,Cameroon,True,False,False,Al Janoub Stadium,14
+2022_015,2022-11-24,group,H,Portugal,Ghana,True,False,False,Stadium 974,15
+2022_016,2022-11-24,group,H,Uruguay,South Korea,True,False,False,Education City Stadium,16
+2022_017,2022-11-25,group,A,Netherlands,Ecuador,True,False,False,Khalifa International Stadium,17
+2022_018,2022-11-25,group,A,Qatar,Senegal,True,True,False,Al Thumama Stadium,18
+2022_019,2022-11-25,group,B,England,United States,True,False,False,Al Bayt Stadium,19
+2022_020,2022-11-25,group,B,Wales,Iran,True,False,False,Ahmad bin Ali Stadium,20
+2022_021,2022-11-26,group,C,Argentina,Mexico,True,False,False,Lusail Stadium,21
+2022_022,2022-11-26,group,C,Poland,Saudi Arabia,True,False,False,Education City Stadium,22
+2022_023,2022-11-26,group,D,France,Denmark,True,False,False,Stadium 974,23
+2022_024,2022-11-26,group,D,Tunisia,Australia,True,False,False,Al Janoub Stadium,24
+2022_025,2022-11-27,group,E,Japan,Costa Rica,True,False,False,Ahmad bin Ali Stadium,25
+2022_026,2022-11-27,group,E,Spain,Germany,True,False,False,Al Bayt Stadium,26
+2022_027,2022-11-27,group,F,Belgium,Morocco,True,False,False,Al Thumama Stadium,27
+2022_028,2022-11-27,group,F,Croatia,Canada,True,False,False,Khalifa International Stadium,28
+2022_029,2022-11-28,group,G,Brazil,Switzerland,True,False,False,Stadium 974,29
+2022_030,2022-11-28,group,G,Cameroon,Serbia,True,False,False,Al Janoub Stadium,30
+2022_031,2022-11-28,group,H,Portugal,Uruguay,True,False,False,Lusail Stadium,31
+2022_032,2022-11-28,group,H,South Korea,Ghana,True,False,False,Education City Stadium,32
+2022_033,2022-11-29,group,A,Ecuador,Senegal,True,False,False,Khalifa International Stadium,33
+2022_034,2022-11-29,group,A,Netherlands,Qatar,True,False,True,Al Bayt Stadium,34
+2022_035,2022-11-29,group,B,Iran,United States,True,False,False,Al Thumama Stadium,35
+2022_036,2022-11-29,group,B,Wales,England,True,False,False,Ahmad bin Ali Stadium,36
+2022_037,2022-11-30,group,C,Poland,Argentina,True,False,False,Stadium 974,37
+2022_038,2022-11-30,group,C,Saudi Arabia,Mexico,True,False,False,Lusail Stadium,38
+2022_039,2022-11-30,group,D,Australia,Denmark,True,False,False,Al Janoub Stadium,39
+2022_040,2022-11-30,group,D,Tunisia,France,True,False,False,Education City Stadium,40
+2022_041,2022-12-01,group,E,Costa Rica,Germany,True,False,False,Al Bayt Stadium,41
+2022_042,2022-12-01,group,E,Japan,Spain,True,False,False,Khalifa International Stadium,42
+2022_043,2022-12-01,group,F,Canada,Morocco,True,False,False,Al Thumama Stadium,43
+2022_044,2022-12-01,group,F,Croatia,Belgium,True,False,False,Ahmad bin Ali Stadium,44
+2022_045,2022-12-02,group,G,Cameroon,Brazil,True,False,False,Lusail Stadium,45
+2022_046,2022-12-02,group,G,Serbia,Switzerland,True,False,False,Stadium 974,46
+2022_047,2022-12-02,group,H,Ghana,Uruguay,True,False,False,Al Janoub Stadium,47
+2022_048,2022-12-02,group,H,South Korea,Portugal,True,False,False,Education City Stadium,48
+2022_049,2022-12-03,round_of_16,,Argentina,Australia,True,False,False,Ahmad bin Ali Stadium,49
+2022_050,2022-12-03,round_of_16,,Netherlands,United States,True,False,False,Khalifa International Stadium,50
+2022_051,2022-12-04,round_of_16,,England,Senegal,True,False,False,Al Bayt Stadium,51
+2022_052,2022-12-04,round_of_16,,France,Poland,True,False,False,Al Thumama Stadium,52
+2022_053,2022-12-05,round_of_16,,Brazil,South Korea,True,False,False,Stadium 974,53
+2022_054,2022-12-05,round_of_16,,Japan,Croatia,True,False,False,Al Janoub Stadium,54
+2022_055,2022-12-06,round_of_16,,Morocco,Spain,True,False,False,Education City Stadium,55
+2022_056,2022-12-06,round_of_16,,Portugal,Switzerland,True,False,False,Lusail Stadium,56
+2022_057,2022-12-09,quarter_final,,Croatia,Brazil,True,False,False,Education City Stadium,57
+2022_058,2022-12-09,quarter_final,,Netherlands,Argentina,True,False,False,Lusail Stadium,58
+2022_059,2022-12-10,quarter_final,,England,France,True,False,False,Al Bayt Stadium,59
+2022_060,2022-12-10,quarter_final,,Morocco,Portugal,True,False,False,Al Thumama Stadium,60
+2022_061,2022-12-13,semi_final,,Argentina,Croatia,True,False,False,Lusail Stadium,61
+2022_062,2022-12-14,semi_final,,France,Morocco,True,False,False,Al Bayt Stadium,62
+2022_063,2022-12-17,third_place,,Croatia,Morocco,True,False,False,Khalifa International Stadium,63
+2022_064,2022-12-18,final,,Argentina,France,True,False,False,Lusail Stadium,64

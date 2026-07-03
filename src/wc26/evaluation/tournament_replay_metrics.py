@@ -1,0 +1,250 @@
+"""Metrics for historical World Cup tournament replay validation."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+
+STAGE_ORDER = {
+    "group": 0,
+    "group_stage": 0,
+    "round_of_16": 1,
+    "quarter_final": 2,
+    "semi_final": 3,
+    "third_place": 3,
+    "final": 4,
+    "runner_up": 4,
+    "champion": 5,
+}
+
+
+def match_replay_metrics(predictions: pd.DataFrame, actual_results: pd.DataFrame) -> dict[str, float]:
+    """Compute match-level replay metrics from fixture predictions and actual scores."""
+    if predictions.empty or actual_results.empty:
+        return _nan_metrics(
+            [
+                "match_log_loss",
+                "match_brier_score",
+                "goal_mae",
+                "exact_score_accuracy",
+                "favorite_calibration",
+                "draw_calibration",
+                "upset_capture_score",
+            ]
+        )
+    required_pred = {"fixture_id", "p_team_a_win", "p_draw", "p_team_b_win", "lambda_a", "lambda_b"}
+    required_actual = {"fixture_id", "goals_a", "goals_b"}
+    if not required_pred.issubset(predictions.columns) or not required_actual.issubset(actual_results.columns):
+        return _nan_metrics(
+            [
+                "match_log_loss",
+                "match_brier_score",
+                "goal_mae",
+                "exact_score_accuracy",
+                "favorite_calibration",
+                "draw_calibration",
+                "upset_capture_score",
+            ]
+        )
+
+    merged = predictions.merge(actual_results[["fixture_id", "goals_a", "goals_b"]], on="fixture_id", how="inner")
+    if merged.empty:
+        return _nan_metrics(
+            [
+                "match_log_loss",
+                "match_brier_score",
+                "goal_mae",
+                "exact_score_accuracy",
+                "favorite_calibration",
+                "draw_calibration",
+                "upset_capture_score",
+            ]
+        )
+
+    probs = merged[["p_team_a_win", "p_draw", "p_team_b_win"]].apply(pd.to_numeric, errors="coerce").fillna(1 / 3)
+    probs = probs.clip(lower=1e-12)
+    probs = probs.div(probs.sum(axis=1), axis=0)
+    outcome_idx = np.where(
+        pd.to_numeric(merged["goals_a"], errors="coerce") > pd.to_numeric(merged["goals_b"], errors="coerce"),
+        0,
+        np.where(pd.to_numeric(merged["goals_a"], errors="coerce") == pd.to_numeric(merged["goals_b"], errors="coerce"), 1, 2),
+    )
+    chosen = probs.to_numpy()[np.arange(len(probs)), outcome_idx]
+    one_hot = np.zeros((len(probs), 3), dtype=float)
+    one_hot[np.arange(len(probs)), outcome_idx] = 1.0
+
+    lambda_a = pd.to_numeric(merged["lambda_a"], errors="coerce")
+    lambda_b = pd.to_numeric(merged["lambda_b"], errors="coerce")
+    goals_a = pd.to_numeric(merged["goals_a"], errors="coerce")
+    goals_b = pd.to_numeric(merged["goals_b"], errors="coerce")
+    favorite_idx = probs.to_numpy().argmax(axis=1)
+    draw_pred = probs["p_draw"].to_numpy()
+    favorite_correct = favorite_idx == outcome_idx
+    upset_actual = (favorite_idx != outcome_idx) & (favorite_idx != 1)
+
+    return {
+        "match_log_loss": float(-np.log(chosen).mean()),
+        "match_brier_score": float(np.mean(np.sum((probs.to_numpy() - one_hot) ** 2, axis=1))),
+        "goal_mae": float(np.mean(np.abs(lambda_a - goals_a) + np.abs(lambda_b - goals_b)) / 2.0),
+        "exact_score_accuracy": float(((np.rint(lambda_a) == goals_a) & (np.rint(lambda_b) == goals_b)).mean()),
+        "favorite_calibration": float(favorite_correct.mean()),
+        "draw_calibration": float(np.mean(np.abs(draw_pred - (outcome_idx == 1).astype(float)))),
+        "upset_capture_score": float(upset_actual.mean()),
+    }
+
+
+def tournament_replay_metrics(
+    stage_rates: pd.DataFrame,
+    champion_rates: pd.DataFrame,
+    actual_results: pd.DataFrame,
+) -> dict[str, float]:
+    """Compute tournament-level metrics against the actual achieved stages."""
+    actual = actual_stage_summary(actual_results)
+    if stage_rates.empty or not actual:
+        return _nan_metrics(
+            [
+                "actual_champion_probability",
+                "actual_runner_up_reach_final_probability",
+                "actual_semi_finalists_reach_semi_probability",
+                "actual_quarter_finalists_reach_quarter_probability",
+                "stage_probability_rank_correlation",
+                "average_probability_assigned_to_actual_stage",
+                "overconfidence_score",
+            ]
+        )
+    stage = stage_rates.set_index("team")
+    champ_team = actual.get("champion")
+    runner_up = actual.get("runner_up")
+    semi = actual.get("semi_finalists", set())
+    quarter = actual.get("quarter_finalists", set())
+    champion_probability = _team_probability(champion_rates, champ_team, "champion_rate")
+    runner_probability = _team_probability(stage_rates, runner_up, "reach_final_rate")
+    semi_probability = _mean_probability(stage_rates, semi, "reach_semi_final_rate")
+    quarter_probability = _mean_probability(stage_rates, quarter, "reach_quarter_final_rate")
+
+    achieved = pd.Series({team: STAGE_ORDER.get(stage_name, 0) for team, stage_name in actual.get("stage_by_team", {}).items()})
+    common = [team for team in achieved.index if team in stage.index]
+    if common:
+        stage_prob = stage.loc[common, "champion_rate"].rank(method="average")
+        actual_rank = achieved.loc[common].rank(method="average")
+        rank_corr = float(stage_prob.corr(actual_rank)) if len(common) > 1 else float("nan")
+        assigned = [
+            _actual_stage_probability(stage.loc[team], str(actual["stage_by_team"][team]))
+            for team in common
+        ]
+        avg_assigned = float(np.nanmean(assigned))
+    else:
+        rank_corr = float("nan")
+        avg_assigned = float("nan")
+
+    max_champ = float(pd.to_numeric(champion_rates.get("champion_rate", pd.Series(dtype=float)), errors="coerce").max()) if not champion_rates.empty else float("nan")
+    overconfidence = float(max_champ - champion_probability) if np.isfinite(max_champ) and np.isfinite(champion_probability) else float("nan")
+    return {
+        "actual_champion_probability": champion_probability,
+        "actual_runner_up_reach_final_probability": runner_probability,
+        "actual_semi_finalists_reach_semi_probability": semi_probability,
+        "actual_quarter_finalists_reach_quarter_probability": quarter_probability,
+        "stage_probability_rank_correlation": rank_corr,
+        "average_probability_assigned_to_actual_stage": avg_assigned,
+        "overconfidence_score": overconfidence,
+    }
+
+
+def actual_stage_summary(actual_results: pd.DataFrame) -> dict[str, Any]:
+    """Infer champion, runner-up, semi-finalists, and quarter-finalists from results."""
+    if actual_results.empty or not {"team_a", "team_b", "goals_a", "goals_b"}.issubset(actual_results.columns):
+        return {}
+    rows = actual_results.copy()
+    if "stage" in rows.columns:
+        stage_source = rows["stage"]
+    else:
+        stage_source = pd.Series([""] * len(rows), index=rows.index)
+    rows["stage_key"] = stage_source.astype(str).str.lower().str.replace(" ", "_").str.replace("-", "_")
+    winners: dict[str, str] = {}
+    losers: dict[str, str] = {}
+    for row in rows.itertuples(index=False):
+        stage = str(getattr(row, "stage_key", ""))
+        winner = _fixture_winner(row)
+        loser = str(row.team_b) if winner == str(row.team_a) else str(row.team_a)
+        winners[stage] = winner
+        losers[stage] = loser
+
+    stage_by_team = {team: "group_stage" for team in sorted(set(rows["team_a"].astype(str)).union(rows["team_b"].astype(str)))}
+    for stage_name, reached_stage in (
+        ("round_of_16", "round_of_16"),
+        ("quarter_final", "quarter_final"),
+        ("semi_final", "semi_final"),
+        ("final", "runner_up"),
+    ):
+        for row in rows[rows["stage_key"].eq(stage_name)].itertuples(index=False):
+            stage_by_team[str(row.team_a)] = reached_stage
+            stage_by_team[str(row.team_b)] = reached_stage
+    champion = winners.get("final")
+    runner_up = losers.get("final")
+    if champion:
+        stage_by_team[champion] = "champion"
+    if runner_up:
+        stage_by_team[runner_up] = "runner_up"
+
+    semi_teams = set()
+    for row in rows[rows["stage_key"].isin(["semi_final", "final"])].itertuples(index=False):
+        semi_teams.update([str(row.team_a), str(row.team_b)])
+    quarter_teams = set(semi_teams)
+    for row in rows[rows["stage_key"].isin(["quarter_final"])].itertuples(index=False):
+        quarter_teams.update([str(row.team_a), str(row.team_b)])
+    return {
+        "champion": champion,
+        "runner_up": runner_up,
+        "semi_finalists": semi_teams,
+        "quarter_finalists": quarter_teams,
+        "stage_by_team": stage_by_team,
+    }
+
+
+def _fixture_winner(row: Any) -> str:
+    winner = getattr(row, "knockout_winner", None)
+    if winner is not None and not pd.isna(winner) and str(winner).strip():
+        return str(winner)
+    goals_a = float(getattr(row, "goals_a"))
+    goals_b = float(getattr(row, "goals_b"))
+    if goals_a >= goals_b:
+        return str(getattr(row, "team_a"))
+    return str(getattr(row, "team_b"))
+
+
+def _team_probability(frame: pd.DataFrame, team: str | None, column: str) -> float:
+    if team is None or frame.empty or column not in frame.columns:
+        return float("nan")
+    rows = frame[frame["team"].astype(str).eq(str(team))]
+    if rows.empty:
+        return float("nan")
+    return float(pd.to_numeric(rows[column], errors="coerce").iloc[0])
+
+
+def _mean_probability(frame: pd.DataFrame, teams: set[str], column: str) -> float:
+    if not teams or frame.empty or column not in frame.columns:
+        return float("nan")
+    values = [_team_probability(frame, team, column) for team in teams]
+    values = [value for value in values if np.isfinite(value)]
+    return float(np.mean(values)) if values else float("nan")
+
+
+def _actual_stage_probability(row: pd.Series, stage_name: str) -> float:
+    if stage_name == "champion":
+        return float(row.get("champion_rate", np.nan))
+    if stage_name == "runner_up":
+        return float(row.get("reach_final_rate", np.nan))
+    if stage_name == "semi_final":
+        return float(row.get("reach_semi_final_rate", np.nan))
+    if stage_name == "quarter_final":
+        return float(row.get("reach_quarter_final_rate", np.nan))
+    if stage_name == "round_of_16":
+        return float(row.get("reach_round_of_16_rate", row.get("qualify_rate", np.nan)))
+    return float(1.0 - row.get("qualify_rate", np.nan))
+
+
+def _nan_metrics(names: list[str]) -> dict[str, float]:
+    return {name: float("nan") for name in names}
