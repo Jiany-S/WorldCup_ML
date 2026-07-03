@@ -36,6 +36,8 @@ def build_report(indexes: pd.DataFrame) -> str:
         ("Top Form Teams", "form_score", False),
         ("Most Balanced Teams", "overall_team_strength_score", False),
         ("Lowest-Confidence Teams", "score_confidence", True),
+        ("Lowest Recency Confidence", "recency_confidence_score", True),
+        ("Lowest Effective Form Samples", "form_effective_matches", True),
     ]
     for title, column, ascending in sections:
         lines.extend([f"## {title}", ""])
@@ -43,7 +45,7 @@ def build_report(indexes: pd.DataFrame) -> str:
             lines.extend(["No rows.", ""])
             continue
         subset = indexes.sort_values(column, ascending=ascending).head(10)
-        display_cols = list(dict.fromkeys(["team_name", column, "matches_available", "score_confidence"]))
+        display_cols = [col for col in list(dict.fromkeys(["team_name", column, "matches_available", "score_confidence", "mean_match_age_days_weighted"])) if col in subset.columns]
         lines.append(_markdown_table(subset[display_cols]))
         lines.append("")
     lines.extend(
@@ -55,6 +57,7 @@ def build_report(indexes: pd.DataFrame) -> str:
             "- xG contributes only through covered xG rows; finishing is `goals - xG` and shrunk when xG is missing.",
             "- Pressure is a separate index and is not summed into chance creation.",
             "- Rating/Elo is a prior score, not copied into attack, defense, or form.",
+            "- Recency-weighted runs use effective sample size and weighted mean match age in `score_confidence`.",
             "",
         ]
     )

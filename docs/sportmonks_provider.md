@@ -306,6 +306,10 @@ Build the indexes and audits with:
 
 ```powershell
 python scripts\build_team_strength_indexes.py --as-of-date 2026-06-10 --output data\processed\team_strength_indexes.csv --report reports\tables\team_strength_indexes.md
+python scripts\build_sportmonks_rolling_features.py --team-match-features data\processed\sportmonks_national_team_match_features.csv --output data\processed\sportmonks_national_team_rolling_features_time_decay.csv --window-matches 12 --as-of-date 2026-06-10 --weighting-mode exponential --form-half-life-days 180 --strength-half-life-days 365 --profile-half-life-days 365 --lineup-half-life-days 180 --form-max-age-days 730 --strength-max-age-days 1095 --profile-max-age-days 1095 --lineup-max-age-days 540 --include-time-decay-diagnostics
+python scripts\build_team_strength_indexes.py --rolling-features data\processed\sportmonks_national_team_rolling_features_time_decay.csv --as-of-date 2026-06-10 --output data\processed\team_strength_indexes_time_decay.csv --report reports\tables\team_strength_indexes_time_decay.md
+python scripts\build_head_to_head_features.py --team-match-features data\processed\sportmonks_national_team_match_features.csv --fixture-input data\processed\fixture_prediction_input_sportmonks_national_enriched.csv --as-of-date 2026-06-10 --half-life-days 730 --max-age-days 1095 --output data\processed\head_to_head_features.csv --report reports\tables\head_to_head_features.md
+python scripts\compare_simple_vs_time_decay_features.py --simple-rolling data\processed\sportmonks_national_team_rolling_features.csv --time-decay-rolling data\processed\sportmonks_national_team_rolling_features_time_decay.csv --indexes data\processed\team_strength_indexes_time_decay.csv --output reports\tables\simple_vs_time_decay_comparison.md --delta-output data\processed\simple_vs_time_decay_feature_delta.csv
 python scripts\audit_feature_redundancy.py --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --indexes data\processed\team_strength_indexes.csv --output reports\tables\feature_redundancy_audit.md --corr-output data\processed\feature_correlation_matrix.csv
 python scripts\backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports\tables\team_strength_backtest.md --metrics-output data\processed\team_strength_backtest_metrics.csv
 python scripts\run_final_pipeline.py --config configs\final_pipeline_report_team_strength_smoke.yaml
@@ -315,6 +319,8 @@ python scripts\explain_team_strength_predictions.py --output reports\tables\team
 ```
 
 The index builder uses winsorized robust z-scores, low-match shrinkage, coverage shrinkage, and optional xG contribution. Pressure remains its own index. Rating/Elo remains a prior.
+
+The time-decay workflow is explicit and experimental. It keeps simple rolling outputs available while adding exponential half-lives for recency-aware features. H2H features are fixture-level context only, require at least two effective prior meetings, and are capped at a tiny log-rate adjustment.
 
 The backtest writes aggregate metrics, split diagnostics, prediction-level scored rows, and learned coefficient snapshots:
 

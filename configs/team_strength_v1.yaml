@@ -8,8 +8,26 @@ coefficients:
   pressure: 0.04
   rating_prior: 0.05
   max_log_adjustment: 0.45
+  h2h_max_log_adjustment: 0.035
 features:
   xg_optional: true
   pressure_separate_from_creation: true
   coverage_shrinkage: true
   low_match_shrinkage: true
+time_decay:
+  weighting_mode: exponential
+  form_half_life_days: 180
+  strength_half_life_days: 365
+  profile_half_life_days: 365
+  lineup_half_life_days: 180
+  form_max_age_days: 730
+  strength_max_age_days: 1095
+  profile_max_age_days: 1095
+  lineup_max_age_days: 540
+  min_effective_matches: 3
+head_to_head:
+  enabled: true
+  half_life_days: 730
+  max_age_days: 1095
+  min_effective_matches: 2
+  max_log_adjustment: 0.035

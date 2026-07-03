@@ -29,6 +29,12 @@ INDEX_COLUMNS = [
     "overall_defense_score",
     "overall_team_strength_score",
     "score_confidence",
+    "weighting_mode",
+    "form_effective_matches",
+    "strength_effective_matches",
+    "profile_effective_matches",
+    "mean_match_age_days_weighted",
+    "recency_confidence_score",
     "source",
 ]
 
@@ -40,6 +46,11 @@ class IndexBuildConfig:
     as_of_date: str = "2026-06-10"
     min_full_confidence_matches: int = 8
     winsor_quantile: float = 0.05
+    effective_matches_for_full_confidence: float = 6.0
+    match_confidence_weight: float = 0.45
+    coverage_confidence_weight: float = 0.35
+    recency_confidence_weight: float = 0.20
+    recency_half_confidence_days: float = 730.0
 
 
 def build_team_strength_indexes(
@@ -89,6 +100,10 @@ def build_team_strength_indexes(
         "pressure_for_per_match",
         "pressure_against_per_match",
         "rating_prior_raw",
+        "form_effective_matches",
+        "strength_effective_matches",
+        "profile_effective_matches",
+        "mean_match_age_days_weighted",
     ]
     for col in numeric_cols:
         if col in latest.columns:
@@ -100,8 +115,17 @@ def build_team_strength_indexes(
     xg_cov = latest["xg_coverage_rate"].fillna(0.0).clip(0.0, 1.0)
     pressure_cov = latest["pressure_coverage_rate"].fillna(0.0).clip(0.0, 1.0)
     coverage = latest["sportmonks_coverage_score"].fillna(0.0).clip(0.0, 1.0)
-    match_shrink = (latest["matches_available"] / cfg.min_full_confidence_matches).clip(0.0, 1.0)
-    confidence = (0.65 * match_shrink + 0.35 * coverage).clip(0.0, 1.0)
+    effective_matches = latest[["form_effective_matches", "strength_effective_matches", "profile_effective_matches"]].mean(axis=1, skipna=True)
+    effective_matches = effective_matches.fillna(latest["matches_available"])
+    match_confidence = (effective_matches / cfg.effective_matches_for_full_confidence).clip(0.0, 1.0)
+    mean_age = latest["mean_match_age_days_weighted"]
+    recency_confidence = np.exp(-mean_age.fillna(0.0).clip(lower=0.0) / cfg.recency_half_confidence_days)
+    recency_confidence = recency_confidence.where(mean_age.notna(), match_confidence)
+    confidence = (
+        cfg.match_confidence_weight * match_confidence
+        + cfg.coverage_confidence_weight * coverage
+        + cfg.recency_confidence_weight * recency_confidence
+    ).clip(0.0, 1.0)
 
     shot_creation = _mean_series(
         [
@@ -157,6 +181,12 @@ def build_team_strength_indexes(
             "overall_defense_score": overall_defense.round(6),
             "overall_team_strength_score": overall.round(6),
             "score_confidence": confidence.round(4),
+            "weighting_mode": latest.get("weighting_mode", pd.Series("simple", index=latest.index)).fillna("simple"),
+            "form_effective_matches": latest["form_effective_matches"].fillna(latest["matches_available"]).round(6),
+            "strength_effective_matches": latest["strength_effective_matches"].fillna(latest["matches_available"]).round(6),
+            "profile_effective_matches": latest["profile_effective_matches"].fillna(latest["matches_available"]).round(6),
+            "mean_match_age_days_weighted": mean_age.round(6),
+            "recency_confidence_score": recency_confidence.round(4),
             "source": "sportmonks_national_team_strength_v1",
         }
     )

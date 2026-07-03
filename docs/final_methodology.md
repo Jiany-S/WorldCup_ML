@@ -112,6 +112,10 @@ Build and audit the indexes with:
 
 ```bash
 python scripts/build_team_strength_indexes.py --as-of-date 2026-06-10 --output data/processed/team_strength_indexes.csv --report reports/tables/team_strength_indexes.md
+python scripts/build_sportmonks_rolling_features.py --team-match-features data/processed/sportmonks_national_team_match_features.csv --output data/processed/sportmonks_national_team_rolling_features_time_decay.csv --window-matches 12 --as-of-date 2026-06-10 --weighting-mode exponential --form-half-life-days 180 --strength-half-life-days 365 --profile-half-life-days 365 --lineup-half-life-days 180 --form-max-age-days 730 --strength-max-age-days 1095 --profile-max-age-days 1095 --lineup-max-age-days 540 --include-time-decay-diagnostics
+python scripts/build_team_strength_indexes.py --rolling-features data/processed/sportmonks_national_team_rolling_features_time_decay.csv --as-of-date 2026-06-10 --output data/processed/team_strength_indexes_time_decay.csv --report reports/tables/team_strength_indexes_time_decay.md
+python scripts/build_head_to_head_features.py --team-match-features data/processed/sportmonks_national_team_match_features.csv --fixture-input data/processed/fixture_prediction_input_sportmonks_national_enriched.csv --as-of-date 2026-06-10 --half-life-days 730 --max-age-days 1095 --output data/processed/head_to_head_features.csv --report reports/tables/head_to_head_features.md
+python scripts/compare_simple_vs_time_decay_features.py --simple-rolling data/processed/sportmonks_national_team_rolling_features.csv --time-decay-rolling data/processed/sportmonks_national_team_rolling_features_time_decay.csv --indexes data/processed/team_strength_indexes_time_decay.csv --output reports/tables/simple_vs_time_decay_comparison.md --delta-output data/processed/simple_vs_time_decay_feature_delta.csv
 python scripts/audit_feature_redundancy.py --rolling-features data/processed/sportmonks_national_team_rolling_features.csv --indexes data/processed/team_strength_indexes.csv --output reports/tables/feature_redundancy_audit.md --corr-output data/processed/feature_correlation_matrix.csv
 python scripts/backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports/tables/team_strength_backtest.md --metrics-output data/processed/team_strength_backtest_metrics.csv
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report_team_strength_smoke.yaml
@@ -123,6 +127,8 @@ python scripts/explain_team_strength_predictions.py --output reports/tables/team
 Backtesting is time-split only. Sportmonks fixture scores are extracted from the fixture `scores` payload or direct score fields, then propagated into one row per fixture-team. Statistics goals are used only as a fallback when fixture scores are missing. For each split, team-strength indexes are rebuilt from rows dated strictly before the split date, so validation matches do not influence split indexes. If scored Sportmonks targets are unavailable, the backtest reports that metrics cannot be computed rather than inventing results.
 
 `team_strength_v1` supports fixed coefficients and an experimental regularized coefficient-fit path. Learned coefficients are trained only on historical scored matches before each split date and are capped to avoid extreme score-rate adjustments. `baseline_v2` remains the default until evaluation supports replacement.
+
+The optional time-decay run keeps the original simple rolling features available and writes separate recency-weighted artifacts. Exponential weights use soft half-lives rather than a universal hard cutoff: 180 days for form, 365 days for strength/profile, 180 days for lineup continuity, and 730 days for H2H context. Matches older than their max-age windows receive zero weight. H2H is a low-impact fixture-level modifier only and is capped at `0.035` log adjustment.
 
 ## Odds-style Model Calibration
 

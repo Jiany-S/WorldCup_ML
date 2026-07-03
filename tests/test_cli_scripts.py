@@ -14,6 +14,7 @@ from scripts import (
     build_sportmonks_rolling_features,
     build_sportmonks_team_match_features,
     build_team_strength_indexes,
+    build_head_to_head_features,
     build_model_fair_odds,
     build_xg_features,
     check_sportmonks_feature_readiness,
@@ -29,6 +30,7 @@ from scripts import (
     merge_event_features,
     merge_sportmonks_features,
     merge_team_ratings,
+    compare_simple_vs_time_decay_features,
     probe_sportmonks_api,
     predict_bayesian_dynamic,
     predict_bayesian_static,
@@ -158,7 +160,18 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
         ["--input-dir", "interim", "--output", "team_match.csv", "--coverage-output", "team_match_coverage.csv"]
     )
     sportmonks_rolling_args = build_sportmonks_rolling_features.build_parser().parse_args(
-        ["--team-match-features", "team_match.csv", "--output", "rolling.csv", "--window-matches", "3", "--as-of-date", "2026-06-10"]
+        [
+            "--team-match-features",
+            "team_match.csv",
+            "--output",
+            "rolling.csv",
+            "--window-matches",
+            "3",
+            "--as-of-date",
+            "2026-06-10",
+            "--weighting-mode",
+            "exponential",
+        ]
     )
     sportmonks_merge_args = merge_sportmonks_features.build_parser().parse_args(
         ["--rolling-features", "rolling.csv", "--fixture-input", "fixtures.csv", "--output", "enriched.csv"]
@@ -187,6 +200,12 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     redundancy_args = audit_feature_redundancy.build_parser().parse_args(
         ["--rolling-features", "rolling.csv", "--indexes", "indexes.csv", "--output", "redundancy.md", "--corr-output", "corr.csv"]
     )
+    h2h_args = build_head_to_head_features.build_parser().parse_args(
+        ["--team-match-features", "team_match.csv", "--fixture-input", "fixtures.csv", "--output", "h2h.csv", "--report", "h2h.md"]
+    )
+    decay_compare_args = compare_simple_vs_time_decay_features.build_parser().parse_args(
+        ["--simple-rolling", "simple.csv", "--time-decay-rolling", "decay.csv", "--indexes", "indexes.csv", "--output", "compare.md"]
+    )
     strength_backtest_args = backtest_team_strength_model.build_parser().parse_args(
         ["--date-splits", "2024-01-01,2025-01-01", "--output", "backtest.md", "--metrics-output", "metrics.csv"]
     )
@@ -211,6 +230,7 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     assert audit_sportmonks_args.output == "inventory.csv"
     assert sportmonks_team_match_args.coverage_output == "team_match_coverage.csv"
     assert sportmonks_rolling_args.window_matches == 3
+    assert sportmonks_rolling_args.weighting_mode == "exponential"
     assert sportmonks_merge_args.output == "enriched.csv"
     assert sportmonks_probe_args.max_calls == 5
     assert sportmonks_readiness_args.allow_fixtures_only is True
@@ -220,6 +240,8 @@ def test_event_feature_parsers_accept_expected_overrides() -> None:
     assert sportmonks_wc_coverage_args.output == "coverage.md"
     assert strength_index_args.output == "indexes.csv"
     assert redundancy_args.corr_output == "corr.csv"
+    assert h2h_args.output == "h2h.csv"
+    assert decay_compare_args.output == "compare.md"
     assert strength_backtest_args.metrics_output == "metrics.csv"
     assert strength_explain_args.csv_output == "explain.csv"
     assert fair_odds_args.output == "odds.csv"

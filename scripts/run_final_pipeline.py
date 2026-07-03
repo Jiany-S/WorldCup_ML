@@ -147,6 +147,7 @@ def _team_strength_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
         "team_strength_rating_prior": "rating_prior",
         "team_strength_home_advantage": "home_advantage",
         "team_strength_max_log_adjustment": "max_log_adjustment",
+        "team_strength_h2h_max_log_adjustment": "h2h_max_log_adjustment",
     }
     values = {target: float(model_cfg[source]) for source, target in coeff_names.items() if source in model_cfg}
     if values:

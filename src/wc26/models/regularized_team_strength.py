@@ -35,6 +35,7 @@ class TeamStrengthCoefficients:
     rating_prior: float = 0.05
     home_advantage: float = 0.0
     max_log_adjustment: float = 0.45
+    h2h_max_log_adjustment: float = 0.035
 
 
 @dataclass
@@ -87,13 +88,19 @@ class TeamStrengthModel:
         if idx_a is None or idx_b is None:
             self.last_explanation_ = {"used": False, "reason": "missing_indexes", "lambda_a": base_a, "lambda_b": base_b}
             return base_a, base_b
-        adj = self._log_adjustment(idx_a, idx_b, neutral_site=neutral_site)
+        base_adj = self._log_adjustment(idx_a, idx_b, neutral_site=neutral_site)
+        h2h_adj = self._h2h_adjustment(context)
+        adj = float(np.clip(base_adj + h2h_adj, -self.coefficients.max_log_adjustment, self.coefficients.max_log_adjustment))
         lambda_a = max(base_a * math.exp(adj), self.base_model.base_model.min_rate)
         lambda_b = max(base_b * math.exp(-adj), self.base_model.base_model.min_rate)
         self.last_explanation_ = {
             "used": bool(abs(adj) > 0),
             "reason": "used",
             "log_adjustment": adj,
+            "base_log_adjustment": base_adj,
+            "h2h_adjustment": h2h_adj,
+            "h2h_signal_used": _context_bool(context, "h2h_signal_used"),
+            "h2h_effective_matches": _context_num(context, "h2h_effective_matches"),
             "lambda_a": lambda_a,
             "lambda_b": lambda_b,
             **explanation_edges(idx_a, idx_b),
@@ -125,6 +132,15 @@ class TeamStrengthModel:
         )
         shrunk = raw * max(0.0, min(confidence_pair, coverage_pair, 1.0))
         return float(np.clip(shrunk, -coeff.max_log_adjustment, coeff.max_log_adjustment))
+
+    def _h2h_adjustment(self, context: pd.Series | dict[str, Any] | None) -> float:
+        if not _context_bool(context, "h2h_signal_used"):
+            return 0.0
+        raw = _context_num(context, "h2h_log_adjustment_raw")
+        confidence = _context_num(context, "h2h_recency_confidence")
+        if _context_num(context, "h2h_effective_matches") < 2:
+            return 0.0
+        return float(np.clip(raw * confidence, -self.coefficients.h2h_max_log_adjustment, self.coefficients.h2h_max_log_adjustment))
 
     def _fit_coefficients(self, matches: pd.DataFrame) -> None:
         rows: list[list[float]] = []
@@ -164,6 +180,7 @@ class TeamStrengthModel:
             pressure=float(coef[3]),
             rating_prior=float(coef[4]),
             max_log_adjustment=self.coefficients.max_log_adjustment,
+            h2h_max_log_adjustment=self.coefficients.h2h_max_log_adjustment,
         )
 
     def predict_match_outcome_probs(
@@ -215,6 +232,10 @@ class TeamStrengthModel:
                     "team_strength_used": bool(self.last_explanation_.get("used")),
                     "team_strength_reason": self.last_explanation_.get("reason"),
                     "team_strength_log_adjustment": self.last_explanation_.get("log_adjustment", 0.0),
+                    "team_strength_base_log_adjustment": self.last_explanation_.get("base_log_adjustment", 0.0),
+                    "h2h_adjustment": self.last_explanation_.get("h2h_adjustment", 0.0),
+                    "h2h_signal_used": self.last_explanation_.get("h2h_signal_used", False),
+                    "h2h_effective_matches": self.last_explanation_.get("h2h_effective_matches", 0.0),
                     "team_a_attack_score": _num(idx_a, "overall_attack_score"),
                     "team_b_attack_score": _num(idx_b, "overall_attack_score"),
                     "team_a_defense_score": _num(idx_a, "overall_defense_score"),
@@ -250,6 +271,22 @@ def _context_value(context: pd.Series | dict[str, Any] | None, key: str) -> Any:
     if context is None:
         return None
     return context.get(key)
+
+
+def _context_num(context: pd.Series | dict[str, Any] | None, key: str) -> float:
+    value = _context_value(context, key)
+    if value is None or pd.isna(value):
+        return 0.0
+    return float(value)
+
+
+def _context_bool(context: pd.Series | dict[str, Any] | None, key: str) -> bool:
+    value = _context_value(context, key)
+    if value is None or pd.isna(value):
+        return False
+    if isinstance(value, str):
+        return value.strip().casefold() in {"true", "1", "yes", "y"}
+    return bool(value)
 
 
 def _key(value: Any) -> str:

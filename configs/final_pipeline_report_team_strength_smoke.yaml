@@ -1,12 +1,12 @@
 # Smoke config for explicit experimental team_strength_v1.
 inputs:
   match_features: data/processed/match_features_rated.csv
-  fixture_prediction_input: data/processed/fixture_prediction_input_sportmonks_national_enriched.csv
+  fixture_prediction_input: data/processed/fixture_prediction_input_sportmonks_national_enriched_h2h.csv
   allow_placeholder_fixtures: false
 outputs:
-  data_dir: data/processed/team_strength_smoke
-  reports_tables_dir: reports/tables/team_strength_smoke
-  reports_figures_dir: reports/figures/team_strength_smoke
+  data_dir: data/processed/team_strength_time_decay/smoke
+  reports_tables_dir: reports/tables/team_strength_time_decay/smoke
+  reports_figures_dir: reports/figures/team_strength_time_decay/smoke
 reporting:
   generate_plots: false
 models:
@@ -38,7 +38,8 @@ models:
     enabled: true
     model_name: regularized_team_strength
     model_variant: team_strength_v1
-    index_path: data/processed/team_strength_indexes.csv
+    index_path: data/processed/team_strength_indexes_time_decay.csv
+    team_strength_h2h_max_log_adjustment: 0.035
   bayesian_static:
     enabled: false
     require_bayesian: false

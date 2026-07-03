@@ -376,7 +376,12 @@ Current local generated artifacts:
 
 ```text
 data/processed/team_strength_indexes.csv
+data/processed/team_strength_indexes_time_decay.csv
 data/processed/feature_correlation_matrix.csv
+data/processed/sportmonks_national_team_rolling_features_time_decay.csv
+data/processed/head_to_head_features.csv
+data/processed/fixture_prediction_input_sportmonks_national_enriched_h2h.csv
+data/processed/simple_vs_time_decay_feature_delta.csv
 data/processed/team_strength_backtest_metrics.csv
 data/processed/team_strength_backtest_diagnostics.csv
 data/processed/team_strength_backtest_predictions.csv
@@ -385,8 +390,12 @@ data/processed/team_strength_fixture_explanations.csv
 data/processed/team_strength_odds_calibration.csv
 data/processed/team_strength_smoke/fair_odds.csv
 reports/tables/team_strength_indexes.md
+reports/tables/team_strength_indexes_time_decay.md
 reports/tables/team_strength_index_report.md
 reports/tables/feature_redundancy_audit.md
+reports/tables/time_decay_diagnostics.md
+reports/tables/head_to_head_features.md
+reports/tables/simple_vs_time_decay_comparison.md
 reports/tables/team_strength_backtest.md
 reports/tables/team_strength_backtest_diagnostics.md
 reports/tables/team_strength_odds_calibration.md
@@ -397,6 +406,10 @@ Commands:
 
 ```powershell
 python scripts\build_team_strength_indexes.py --as-of-date 2026-06-10 --output data\processed\team_strength_indexes.csv --report reports\tables\team_strength_indexes.md
+python scripts\build_sportmonks_rolling_features.py --team-match-features data\processed\sportmonks_national_team_match_features.csv --output data\processed\sportmonks_national_team_rolling_features_time_decay.csv --window-matches 12 --as-of-date 2026-06-10 --weighting-mode exponential --form-half-life-days 180 --strength-half-life-days 365 --profile-half-life-days 365 --lineup-half-life-days 180 --form-max-age-days 730 --strength-max-age-days 1095 --profile-max-age-days 1095 --lineup-max-age-days 540 --include-time-decay-diagnostics
+python scripts\build_team_strength_indexes.py --rolling-features data\processed\sportmonks_national_team_rolling_features_time_decay.csv --as-of-date 2026-06-10 --output data\processed\team_strength_indexes_time_decay.csv --report reports\tables\team_strength_indexes_time_decay.md
+python scripts\build_head_to_head_features.py --team-match-features data\processed\sportmonks_national_team_match_features.csv --fixture-input data\processed\fixture_prediction_input_sportmonks_national_enriched.csv --as-of-date 2026-06-10 --half-life-days 730 --max-age-days 1095 --output data\processed\head_to_head_features.csv --report reports\tables\head_to_head_features.md
+python scripts\compare_simple_vs_time_decay_features.py --simple-rolling data\processed\sportmonks_national_team_rolling_features.csv --time-decay-rolling data\processed\sportmonks_national_team_rolling_features_time_decay.csv --indexes data\processed\team_strength_indexes_time_decay.csv --output reports\tables\simple_vs_time_decay_comparison.md --delta-output data\processed\simple_vs_time_decay_feature_delta.csv
 python scripts\audit_feature_redundancy.py --rolling-features data\processed\sportmonks_national_team_rolling_features.csv --indexes data\processed\team_strength_indexes.csv --output reports\tables\feature_redundancy_audit.md --corr-output data\processed\feature_correlation_matrix.csv
 python scripts\backtest_team_strength_model.py --date-splits 2024-01-01,2025-01-01,2026-01-01 --output reports\tables\team_strength_backtest.md --metrics-output data\processed\team_strength_backtest_metrics.csv
 python scripts\run_final_pipeline.py --config configs\final_pipeline_report_team_strength_smoke.yaml
@@ -415,6 +428,14 @@ Current local score extraction state:
 Current backtest caveat: on the latest local 2022-01-01 to 2026-06-10 Sportmonks national-team slice, `team_strength_v1_fixed` and `team_strength_v1_learned` do not beat `baseline_v2` on average log loss. `team_strength_v1` remains experimental and non-default.
 
 Odds-style outputs are model-derived fair odds only. They are not bookmaker odds and use no betting-market data. Bookmaker odds also include margin, market/liability movement, injury/news adjustments, and trader risk; the project target is calibrated true probability.
+
+Current time-decay state:
+
+- Exponential rolling features are available alongside the original simple rolling features.
+- Defaults use 180-day form half-life, 365-day strength/profile half-life, 180-day lineup half-life, and 730-day H2H half-life.
+- Max ages are 730 days for form, 1095 days for strength/profile/H2H, and 540 days for lineup continuity.
+- H2H is fixture-level context only, low-impact, capped at `0.035` log adjustment, and neutral when effective H2H samples are below `2`.
+- `configs/final_pipeline_report_team_strength_smoke.yaml` now points to time-decay/H2H experimental inputs and writes isolated outputs under `data/processed/team_strength_time_decay/`.
 
 Current simulation diagnostics include path tracing artifacts:
 
