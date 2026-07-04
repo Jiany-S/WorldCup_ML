@@ -23,6 +23,7 @@ from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedEnsembleV2Model
 from wc26.models.dynamic_strength import DynamicStrengthModel
 from wc26.models.regularized_team_strength import TeamStrengthCoefficients, TeamStrengthModel
+from wc26.models.regularized_worldcup_poisson import RegularizedWorldCupPoissonModel
 from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel, SportmonksEnrichmentConfig
 from wc26.reporting.plots import calibration_plot, champion_probability_bar_plot, stage_probability_plot
 from wc26.reporting.tables import champion_probability_table, metric_comparison_table, top_stage_probability_table
@@ -178,7 +179,9 @@ def _calibrated_ensemble_v2_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
     baseline_params = _feature_baseline_params(model_cfg)
     baseline_model = FeatureAwareBaselineModel(**baseline_params)
     team_strength_model = TeamStrengthModel(index_path=str(model_cfg["index_path"])) if "index_path" in model_cfg else TeamStrengthModel()
+    regularized_params = _regularized_worldcup_poisson_params(model_cfg)
     params: dict[str, Any] = {
+        "regularized_model": RegularizedWorldCupPoissonModel(**regularized_params),
         "baseline_model": baseline_model,
         "calibrated_v1_model": CalibratedEnsembleModel(
             baseline_model=FeatureAwareBaselineModel(**baseline_params),
@@ -205,6 +208,25 @@ def _calibrated_ensemble_v2_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
         params["model_name"] = str(model_cfg["model_name"])
     if "model_variant" in model_cfg:
         params["model_variant"] = str(model_cfg["model_variant"])
+    return params
+
+
+def _regularized_worldcup_poisson_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Extract regularized World Cup Poisson parameters from config."""
+    names = (
+        "use_squad_quality_features",
+        "squad_quality_weight",
+        "squad_prior_max_log_edge",
+        "squad_prior_shrinkage",
+    )
+    params: dict[str, Any] = {}
+    for name in names:
+        if name not in model_cfg:
+            continue
+        if name == "use_squad_quality_features":
+            params[name] = parse_bool(model_cfg[name])
+        else:
+            params[name] = float(model_cfg[name])
     return params
 
 

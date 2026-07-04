@@ -297,6 +297,51 @@ Feature-building rules:
 
 The provider layer must not use betting/odds data. If a payload includes actual odds, betting, bookmaker, or market fields, ingestion should fail rather than silently consume them.
 
+## 2026 Squad Quality Source State
+
+The Mominul World Cup 2026 GitHub dataset is supported as an optional 2026-only squad-quality input. It is not used for 2010/2014/2018/2022 historical replay.
+
+Allowed local raw files:
+
+```text
+data/external/mominul_wc2026/teams.csv
+data/external/mominul_wc2026/squads_and_players.csv
+data/external/mominul_wc2026/venues.csv
+```
+
+Forbidden for pre-tournament features:
+
+```text
+matches.csv
+matches_detailed.csv
+match_events.csv
+match_lineups.csv
+match_team_stats.csv
+player_stats.csv
+```
+
+Download only the allowlisted files:
+
+```powershell
+python scripts\download_mominul_wc2026_dataset.py --output-dir data\external\mominul_wc2026
+```
+
+Build and merge squad-quality features:
+
+```powershell
+python scripts\build_2026_squad_quality_features.py --teams data\external\mominul_wc2026\teams.csv --players data\external\mominul_wc2026\squads_and_players.csv --fixture-input data\processed\fixture_prediction_input_sportmonks_national_enriched_h2h.csv --output data\processed\squad_quality_features_2026.csv --report reports\tables\squad_quality_features_2026.md
+python scripts\merge_squad_quality_into_fixture_input.py --fixture-input data\processed\fixture_prediction_input_sportmonks_national_enriched_h2h.csv --squad-features data\processed\squad_quality_features_2026.csv --output data\processed\fixture_prediction_input_sportmonks_national_enriched_h2h_squad.csv
+```
+
+Run the isolated squad-quality experiment:
+
+```powershell
+python scripts\run_final_pipeline.py --config configs\final_pipeline_report_squad_quality_2026_full.yaml
+python scripts\report_squad_quality_model_audit_2026.py --squad-stage data\processed\squad_quality_2026\full\final_stage_rates.csv --squad-champions data\processed\squad_quality_2026\full\final_champion_rates.csv --baseline-stage data\processed\calibrated_ensemble\full\final_stage_rates.csv --baseline-champions data\processed\calibrated_ensemble\full\final_champion_rates.csv --output reports\tables\squad_quality_model_audit_2026.md
+```
+
+Raw Mominul CSVs are ignored locally; only the downloader, config, and generated lightweight reports should be committed.
+
 Sportmonks-enriched prediction experiment:
 
 - `sportmonks_enriched_v1` is available only through explicit Sportmonks experiment configs.

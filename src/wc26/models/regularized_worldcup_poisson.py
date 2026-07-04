@@ -45,6 +45,10 @@ class RegularizedWorldCupPoissonModel:
     min_rate: float = 0.2
     max_goals: int = 10
     home_advantage: float = 1.05
+    use_squad_quality_features: bool = False
+    squad_quality_weight: float = 0.08
+    squad_prior_max_log_edge: float = 0.20
+    squad_prior_shrinkage: float = 0.85
     model_name: str = "regularized_worldcup_poisson"
     model_variant: str = "regularized_wc_poisson_v1"
     global_goal_mean_: float = field(default=1.2, init=False)
@@ -160,6 +164,8 @@ class RegularizedWorldCupPoissonModel:
         base_a = max(self.global_goal_mean_ * attack_a * defense_b * site, self.min_rate)
         base_b = max(self.global_goal_mean_ * attack_b * defense_a, self.min_rate)
         edge = self._context_log_edge(context)
+        if self.use_squad_quality_features:
+            edge += self._squad_prior_edge(context)
         return max(base_a * math.exp(edge), self.min_rate), max(base_b * math.exp(-edge), self.min_rate)
 
     def _context_log_edge(self, context: pd.Series | dict[str, Any] | None) -> float:
@@ -171,6 +177,22 @@ class RegularizedWorldCupPoissonModel:
             return 0.0
         coef = np.asarray([self.coefficients_.get(name, 0.0) for _, _, name in COVARIATE_PAIRS], dtype=float)
         return float(np.clip(x[0] @ coef, -self.max_log_adjustment, self.max_log_adjustment))
+
+    def _squad_prior_edge(self, context: pd.Series | dict[str, Any] | None) -> float:
+        if context is None:
+            return 0.0
+        values = context.to_dict() if isinstance(context, pd.Series) else dict(context)
+        raw = (
+            0.40 * _numeric_context(values, "squad_quality_diff")
+            + 0.20 * _numeric_context(values, "squad_depth_diff")
+            + 0.15 * _numeric_context(values, "squad_experience_diff")
+            + 0.10 * _numeric_context(values, "squad_age_balance_diff")
+            + 0.10 * _numeric_context(values, "squad_prior_diff")
+            + 0.05 * (_numeric_context(values, "elo_rating_diff") / 200.0)
+            - 0.05 * (_numeric_context(values, "fifa_rank_diff") / 25.0)
+        )
+        edge = raw * float(self.squad_quality_weight) * float(self.squad_prior_shrinkage)
+        return float(np.clip(edge, -self.squad_prior_max_log_edge, self.squad_prior_max_log_edge))
 
     def predict_match_outcome_probs(
         self,
@@ -222,3 +244,13 @@ class RegularizedWorldCupPoissonModel:
                 }
             )
         return pd.DataFrame(rows)
+
+
+def _numeric_context(context: dict[str, Any], name: str) -> float:
+    value = context.get(name)
+    if value is None or pd.isna(value):
+        return 0.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0

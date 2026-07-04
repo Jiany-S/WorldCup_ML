@@ -62,6 +62,8 @@ data/raw/sportmonks/*
 !data/raw/sportmonks/.gitkeep
 data/raw/sportmonks_probe/*
 !data/raw/sportmonks_probe/.gitkeep
+data/external/mominul_wc2026/*
+!data/external/mominul_wc2026/.gitkeep
 
 # Translations
 *.mo

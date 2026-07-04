@@ -1,0 +1,51 @@
+# Lightweight club classification for 2026 squad-quality features.
+# This file is intentionally incomplete; unknown clubs are reported rather than inferred.
+top5_league:
+  clubs:
+    - Arsenal
+    - Aston Villa
+    - Barcelona
+    - Bayern Munich
+    - Bayer Leverkusen
+    - Borussia Dortmund
+    - Chelsea
+    - Inter Milan
+    - Juventus
+    - Liverpool
+    - Manchester City
+    - Manchester United
+    - Milan
+    - Napoli
+    - Paris Saint-Germain
+    - Real Madrid
+    - Roma
+    - Tottenham Hotspur
+elite_club:
+  clubs:
+    - Ajax
+    - Al Hilal
+    - Atletico Madrid
+    - Benfica
+    - Boca Juniors
+    - Club Brugge
+    - FC Porto
+    - Feyenoord
+    - Galatasaray
+    - Inter Miami
+    - Monterrey
+    - PSV Eindhoven
+    - River Plate
+    - Sporting CP
+domestic_league:
+  clubs:
+    - Al Ahly
+    - Club America
+    - CD Guadalajara
+    - Cruz Azul
+    - LAFC
+    - Los Angeles FC
+    - New York City FC
+    - Seattle Sounders
+    - Toronto FC
+other:
+  clubs: []
