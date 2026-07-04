@@ -9,6 +9,8 @@ from scripts.build_squad_quality_features import build_squad_quality_features, w
 from scripts.build_fifa_ranking_features import build_fifa_ranking_features
 from scripts.compare_historical_replay_models import compare_models, write_report
 from scripts.run_final_pipeline import build_parser as build_final_pipeline_parser
+from scripts.search_calibrated_ensemble_v2_weights import evaluate_grid, write_weight_search_report
+import scripts.search_calibrated_ensemble_v2_weights as weight_search
 from scripts.audit_rating_prior_sources import build_rating_prior_audit, write_audit_report
 from scripts.replay_historical_world_cups import (
     RATING_PRIOR_SOURCES,
@@ -22,6 +24,7 @@ from scripts.replay_historical_world_cups import (
     write_replay_summary,
 )
 from wc26.evaluation.tournament_replay_metrics import match_replay_metrics, tournament_replay_metrics
+from wc26.models.calibrated_ensemble import CalibratedEnsembleV2Model
 from wc26.models.regularized_worldcup_poisson import RegularizedWorldCupPoissonModel
 from wc26.schemas.historical_world_cup import validate_historical_world_cup_pack
 
@@ -103,6 +106,36 @@ def test_regularized_worldcup_poisson_produces_positive_lambdas() -> None:
 
     assert lambda_a > 0
     assert lambda_b > 0
+
+
+def test_calibrated_ensemble_v2_produces_positive_lambdas() -> None:
+    model = CalibratedEnsembleV2Model().fit(_synthetic_training_matches())
+
+    lambda_a, lambda_b = model.predict_score_rates("A", "B", neutral_site=True, context={"team_a_rating": 1800, "team_b_rating": 1600})
+
+    assert lambda_a > 0
+    assert lambda_b > 0
+
+
+def test_calibrated_ensemble_v2_normalizes_weights() -> None:
+    model = CalibratedEnsembleV2Model(regularized_weight=5, calibrated_v1_weight=3, baseline_weight=2)
+
+    weights = model.normalized_weights()
+
+    assert abs(sum(weights.values()) - 1.0) < 1e-12
+    assert weights["regularized"] == 0.5
+    assert weights["calibrated_v1"] == 0.3
+    assert weights["baseline"] == 0.2
+
+
+def test_calibrated_ensemble_v2_handles_missing_optional_components() -> None:
+    model = CalibratedEnsembleV2Model(calibrated_v1_model=None, baseline_model=None).fit(_synthetic_training_matches())
+
+    lambda_a, lambda_b = model.predict_score_rates("A", "B", neutral_site=True, context={})
+
+    assert lambda_a > 0
+    assert lambda_b > 0
+    assert model.normalized_weights() == {"regularized": 1.0}
 
 
 def test_prepare_fixture_features_merges_squad_features_without_team_hardcoding() -> None:
@@ -274,6 +307,59 @@ def test_2014_and_2010_replay_runs_without_skipped_status(tmp_path: Path) -> Non
     assert set(metrics["status"]) == {"ok"}
 
 
+def test_calibrated_ensemble_v2_replay_runs_one_year(tmp_path: Path) -> None:
+    class Args:
+        years = "2022"
+        n_sims = 2
+        models = "calibrated_ensemble_v2"
+        rating_prior_sources = "internal_rating"
+        strict_rating_source = False
+        historical_root = "data/historical/world_cups"
+        match_features = "data/processed/match_features_rated.csv"
+        output_dir = str(tmp_path / "out")
+        report_dir = str(tmp_path / "reports")
+        seed = 42
+
+    metrics = run_replays(Args())
+
+    assert metrics.loc[0, "status"] == "ok"
+    assert metrics.loc[0, "model_variant"] == "calibrated_ensemble_v2"
+
+
+def test_weight_search_script_writes_outputs(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        weight_search,
+        "grid_rows",
+        lambda: [
+            {
+                "regularized_weight": 0.5,
+                "calibrated_v1_weight": 0.3,
+                "baseline_weight": 0.2,
+                "edge_shrinkage": 0.85,
+                "max_log_edge": 0.30,
+            }
+        ],
+    )
+
+    class Args:
+        years = "2022"
+        n_sims = 2
+        historical_root = "data/historical/world_cups"
+        match_features = "data/processed/match_features_rated.csv"
+        output = str(tmp_path / "weights.csv")
+        report = str(tmp_path / "weights.md")
+        seed = 42
+
+    results = evaluate_grid(Args())
+    results.to_csv(Args.output, index=False)
+    write_weight_search_report(results, Args.report)
+
+    assert Path(Args.output).exists()
+    assert Path(Args.report).exists()
+    assert results.loc[0, "completed_years"] == 1
+    assert "Best By Log Loss" in Path(Args.report).read_text(encoding="utf-8")
+
+
 def test_missing_fifa_rankings_produce_skipped_rating_source(tmp_path: Path) -> None:
     class Args:
         years = "2022"
@@ -399,6 +485,12 @@ def test_2026_final_pipeline_cli_remains_available() -> None:
     assert args.config == "configs/final_pipeline_report_team_strength_full.yaml"
 
 
+def test_calibrated_ensemble_v2_final_pipeline_config_cli_available() -> None:
+    args = build_final_pipeline_parser().parse_args(["--config", "configs/final_pipeline_report_calibrated_ensemble_v2_full.yaml"])
+
+    assert args.config == "configs/final_pipeline_report_calibrated_ensemble_v2_full.yaml"
+
+
 def _write_minimal_world_cup(year_dir: Path) -> None:
     pd.DataFrame(
         [
@@ -446,3 +538,15 @@ def _synthetic_32_team_group_predictions() -> pd.DataFrame:
                 )
                 fixture_id += 1
     return pd.DataFrame(rows)
+
+
+def _synthetic_training_matches() -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {"team_a": "A", "team_b": "B", "goals_a": 2, "goals_b": 0, "team_a_rating": 1800, "team_b_rating": 1600},
+            {"team_a": "B", "team_b": "C", "goals_a": 1, "goals_b": 1, "team_a_rating": 1600, "team_b_rating": 1500},
+            {"team_a": "A", "team_b": "C", "goals_a": 3, "goals_b": 1, "team_a_rating": 1800, "team_b_rating": 1500},
+            {"team_a": "C", "team_b": "B", "goals_a": 0, "goals_b": 1, "team_a_rating": 1500, "team_b_rating": 1600},
+        ]
+        * 3
+    )

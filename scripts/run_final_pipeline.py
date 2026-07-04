@@ -20,7 +20,7 @@ from wc26.evaluation.diagnostics import final_pipeline_diagnostic_summary
 from wc26.evaluation.model_comparison import build_model_comparison_table
 from wc26.models.baseline import BaselinePoissonModel
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
-from wc26.models.calibrated_ensemble import CalibratedEnsembleModel
+from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedEnsembleV2Model
 from wc26.models.dynamic_strength import DynamicStrengthModel
 from wc26.models.regularized_team_strength import TeamStrengthCoefficients, TeamStrengthModel
 from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel, SportmonksEnrichmentConfig
@@ -166,6 +166,41 @@ def _calibrated_ensemble_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
             params[name] = float(model_cfg[name])
     if parse_bool(model_cfg.get("include_sportmonks", False)):
         params["sportmonks_model"] = SportmonksEnrichedBaselineModel()
+    if "model_name" in model_cfg:
+        params["model_name"] = str(model_cfg["model_name"])
+    if "model_variant" in model_cfg:
+        params["model_variant"] = str(model_cfg["model_variant"])
+    return params
+
+
+def _calibrated_ensemble_v2_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Extract calibrated ensemble v2 parameters from config."""
+    baseline_params = _feature_baseline_params(model_cfg)
+    baseline_model = FeatureAwareBaselineModel(**baseline_params)
+    team_strength_model = TeamStrengthModel(index_path=str(model_cfg["index_path"])) if "index_path" in model_cfg else TeamStrengthModel()
+    params: dict[str, Any] = {
+        "baseline_model": baseline_model,
+        "calibrated_v1_model": CalibratedEnsembleModel(
+            baseline_model=FeatureAwareBaselineModel(**baseline_params),
+            team_strength_model=team_strength_model,
+            baseline_weight=float(model_cfg.get("v1_baseline_weight", model_cfg.get("team_strength_baseline_weight", 0.65))),
+            team_strength_weight=float(model_cfg.get("v1_team_strength_weight", model_cfg.get("team_strength_weight", 0.35))),
+            edge_shrinkage=float(model_cfg.get("v1_edge_shrinkage", model_cfg.get("edge_shrinkage", 0.85))),
+            max_log_edge=float(model_cfg.get("v1_max_log_edge", model_cfg.get("max_log_edge", 0.30))),
+        ),
+    }
+    for name in (
+        "regularized_weight",
+        "calibrated_v1_weight",
+        "baseline_weight",
+        "edge_shrinkage",
+        "max_log_edge",
+        "draw_correction",
+    ):
+        if name in model_cfg:
+            params[name] = float(model_cfg[name])
+    if "rating_prior_source" in model_cfg:
+        params["rating_prior_source"] = str(model_cfg["rating_prior_source"])
     if "model_name" in model_cfg:
         params["model_name"] = str(model_cfg["model_name"])
     if "model_variant" in model_cfg:
@@ -720,19 +755,20 @@ def main(argv: list[str] | None = None) -> None:
         if _enabled(config, "calibrated_ensemble"):
             model_cfg = _section(models_cfg, "calibrated_ensemble")
             model_name, model_variant = _model_labels(model_cfg, "calibrated_ensemble")
-            params = _calibrated_ensemble_params(model_cfg)
+            model_class = CalibratedEnsembleV2Model if model_variant == "calibrated_ensemble_v2" else CalibratedEnsembleModel
+            params = _calibrated_ensemble_v2_params(model_cfg) if model_class is CalibratedEnsembleV2Model else _calibrated_ensemble_params(model_cfg)
             params["model_name"] = model_name
             params["model_variant"] = model_variant
             result = _run_backtest(
                 matches,
-                lambda: CalibratedEnsembleModel(**params),
+                lambda: model_class(**params),
                 cutoffs,
                 model_name,
                 model_variant,
             )
             metrics_by_model[model_variant] = result["metrics"]
             predictions_by_model[model_variant] = result["predictions"]
-            model = CalibratedEnsembleModel(**params).fit(matches)
+            model = model_class(**params).fit(matches)
             fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
             simulation_candidates[model_variant] = {
                 "model_name": model_name,

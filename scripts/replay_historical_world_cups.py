@@ -16,7 +16,7 @@ sys.path.append(str(ROOT / "src"))
 
 from wc26.evaluation.tournament_replay_metrics import match_replay_metrics, tournament_replay_metrics
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
-from wc26.models.calibrated_ensemble import CalibratedEnsembleModel
+from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedEnsembleV2Model
 from wc26.models.regularized_team_strength import TeamStrengthModel
 from wc26.models.regularized_worldcup_poisson import RegularizedWorldCupPoissonModel
 from wc26.schemas.historical_world_cup import validate_historical_world_cup_pack
@@ -67,6 +67,7 @@ MODEL_VARIANTS = {
     "baseline_v2",
     "team_strength_v1",
     "calibrated_ensemble_v1",
+    "calibrated_ensemble_v2",
     "regularized_wc_poisson_v1",
 }
 RATING_PRIOR_SOURCES = {
@@ -336,6 +337,17 @@ def build_model(
             baseline_model=baseline,
             team_strength_model=TeamStrengthModel(index_path=output_dir / f"{year}_team_strength_indexes.csv", base_model=baseline),
         ).fit(training)
+    if variant == "calibrated_ensemble_v2":
+        v1_baseline = FeatureAwareBaselineModel(rating_weight=0.0, rank_weight=0.0) if no_rating else FeatureAwareBaselineModel()
+        return CalibratedEnsembleV2Model(
+            regularized_model=RegularizedWorldCupPoissonModel(),
+            calibrated_v1_model=CalibratedEnsembleModel(
+                baseline_model=v1_baseline,
+                team_strength_model=TeamStrengthModel(index_path=output_dir / f"{year}_team_strength_indexes.csv", base_model=v1_baseline),
+            ),
+            baseline_model=baseline,
+            rating_prior_source=rating_prior_source,
+        ).fit(training)
     if variant == "regularized_wc_poisson_v1":
         return RegularizedWorldCupPoissonModel().fit(training)
     raise ValueError(f"Unsupported replay model variant: {variant}")
@@ -347,6 +359,11 @@ def model_warning(variant: str, year: int, output_dir: Path) -> str:
         return (
             f"team_strength_v1 fallback active: no historical team-strength index found for {year}; "
             "predictions equal baseline_v2."
+        )
+    if variant == "calibrated_ensemble_v2" and not (output_dir / f"{year}_team_strength_indexes.csv").exists():
+        return (
+            f"calibrated_ensemble_v2 partial fallback active: no historical team-strength index found for {year}; "
+            "its calibrated_v1 component uses baseline-equivalent team-strength behavior."
         )
     return ""
 

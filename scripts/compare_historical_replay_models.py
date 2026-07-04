@@ -77,7 +77,7 @@ def compare_models(metrics: pd.DataFrame) -> pd.DataFrame:
     return summary
 
 
-def write_report(metrics: pd.DataFrame, summary: pd.DataFrame, path: Path) -> None:
+def write_report(metrics: pd.DataFrame, summary: pd.DataFrame, path: Path, stage_dir: Path | None = None) -> None:
     """Write markdown model comparison report."""
     complete = metrics[metrics.get("status", pd.Series(dtype=str)).astype(str).eq("ok")] if not metrics.empty else pd.DataFrame()
     lines = [
@@ -93,11 +93,12 @@ def write_report(metrics: pd.DataFrame, summary: pd.DataFrame, path: Path) -> No
         valid = summary.dropna(subset=["average_log_loss"])
         if not valid.empty:
             best_log_loss = valid.sort_values("average_log_loss").iloc[0]
-            lines.append(f"- best average log loss: `{best_log_loss['model_variant']}`")
+            lines.append(f"- best average log loss: `{_variant_label(best_log_loss)}`")
         valid_cal = summary.dropna(subset=["average_tournament_calibration"])
         if not valid_cal.empty:
             best_cal = valid_cal.sort_values("average_tournament_calibration", ascending=False).iloc[0]
-            lines.append(f"- best tournament-stage calibration: `{best_cal['model_variant']}`")
+            lines.append(f"- best tournament-stage calibration: `{_variant_label(best_cal)}`")
+        lines.extend(_v2_decision_notes(summary))
         lines.append("")
     if complete.empty:
         skipped = metrics[["year", "model_variant", "status", "skip_reason"]].drop_duplicates() if not metrics.empty else pd.DataFrame()
@@ -114,8 +115,113 @@ def write_report(metrics: pd.DataFrame, summary: pd.DataFrame, path: Path) -> No
             "overconfidence_score",
         ]
         lines.extend(["## By World Cup", "", complete[[c for c in cols if c in complete.columns]].to_markdown(index=False), ""])
+        lines.extend(_actual_champion_section(complete))
+        if stage_dir is not None:
+            lines.extend(_watched_team_section(Path(stage_dir)))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _variant_label(row: pd.Series) -> str:
+    source = row.get("rating_prior_source")
+    if source is not None and not pd.isna(source):
+        return f"{row['model_variant']} ({source})"
+    return str(row["model_variant"])
+
+
+def _v2_decision_notes(summary: pd.DataFrame) -> list[str]:
+    if summary.empty or "rating_prior_source" not in summary.columns:
+        return []
+    internal = summary[summary["rating_prior_source"].astype(str).eq("internal_rating")].copy()
+    v2 = _summary_row(internal, "calibrated_ensemble_v2")
+    regularized = _summary_row(internal, "regularized_wc_poisson_v1")
+    v1 = _summary_row(internal, "calibrated_ensemble_v1")
+    if v2 is None:
+        return []
+    lines = []
+    if regularized is not None:
+        lines.append(
+            "- calibrated_ensemble_v2 beats regularized_wc_poisson_v1 on average log loss: "
+            f"`{bool(v2['average_log_loss'] < regularized['average_log_loss'])}`"
+        )
+        lines.append(
+            "- calibrated_ensemble_v2 beats regularized_wc_poisson_v1 on stage score: "
+            f"`{bool(v2['average_tournament_calibration'] > regularized['average_tournament_calibration'])}`"
+        )
+    if v1 is not None:
+        lines.append(
+            "- calibrated_ensemble_v2 beats calibrated_ensemble_v1 on average log loss: "
+            f"`{bool(v2['average_log_loss'] < v1['average_log_loss'])}`"
+        )
+    if regularized is not None:
+        recommend = bool(
+            v2["average_log_loss"] < regularized["average_log_loss"]
+            and v2["average_tournament_calibration"] >= regularized["average_tournament_calibration"]
+        )
+        lines.append(f"- recommended as new 2026 main model from this replay alone: `{recommend}`")
+    return lines
+
+
+def _summary_row(summary: pd.DataFrame, model_variant: str) -> pd.Series | None:
+    rows = summary[summary["model_variant"].astype(str).eq(model_variant)]
+    if rows.empty:
+        return None
+    return rows.iloc[0]
+
+
+def _actual_champion_section(complete: pd.DataFrame) -> list[str]:
+    cols = [
+        "year",
+        "model_variant",
+        "rating_prior_source",
+        "actual_champion_probability",
+        "actual_runner_up_reach_final_probability",
+        "actual_semi_finalists_reach_semi_probability",
+    ]
+    frame = complete[[col for col in cols if col in complete.columns]].copy()
+    if frame.empty:
+        return []
+    if "rating_prior_source" in frame.columns:
+        frame = frame[frame["rating_prior_source"].astype(str).eq("internal_rating")]
+    return ["## Actual Outcome Probabilities", "", frame.to_markdown(index=False), ""]
+
+
+def _watched_team_section(stage_dir: Path) -> list[str]:
+    rows = []
+    for year, teams in {2018: ["France", "Belgium"], 2022: ["Argentina", "Belgium", "Morocco"]}.items():
+        for model in ["baseline_v2", "calibrated_ensemble_v1", "calibrated_ensemble_v2", "regularized_wc_poisson_v1"]:
+            path = stage_dir / f"{year}_{model}_internal_rating_stage_rates.csv"
+            if not path.exists():
+                continue
+            stage = pd.read_csv(path)
+            for team in teams:
+                row = stage[stage["team"].astype(str).eq(team)]
+                if row.empty:
+                    continue
+                rows.append(
+                    {
+                        "year": year,
+                        "model_variant": model,
+                        "team": team,
+                        "reach_semi_final_rate": float(row["reach_semi_final_rate"].iloc[0]),
+                        "reach_final_rate": float(row["reach_final_rate"].iloc[0]),
+                        "champion_rate": float(row["champion_rate"].iloc[0]),
+                    }
+                )
+    if not rows:
+        return []
+    frame = pd.DataFrame(rows)
+    lines = ["## Watched Team Diagnostics", "", frame.to_markdown(index=False), ""]
+    v2 = frame[frame["model_variant"].eq("calibrated_ensemble_v2")]
+    if not v2.empty:
+        belgium = v2[(v2["year"].eq(2022)) & (v2["team"].eq("Belgium"))]
+        morocco = v2[(v2["year"].eq(2022)) & (v2["team"].eq("Morocco"))]
+        if not belgium.empty:
+            lines.append(f"- Belgium 2022 v2 champion rate: `{float(belgium['champion_rate'].iloc[0]):.4f}`; actual result was group exit.")
+        if not morocco.empty:
+            lines.append(f"- Morocco 2022 v2 semi-final rate: `{float(morocco['reach_semi_final_rate'].iloc[0]):.4f}`; actual result was semi-final.")
+        lines.append("")
+    return lines
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -126,7 +232,7 @@ def main(argv: list[str] | None = None) -> None:
         metrics_path = Path(args.metrics)
         metrics = pd.read_csv(metrics_path) if metrics_path.exists() else pd.DataFrame()
         summary = compare_models(metrics)
-        write_report(metrics, summary, Path(args.output))
+        write_report(metrics, summary, Path(args.output), stage_dir=metrics_path.parent)
         print(f"wrote historical replay model comparison: {Path(args.output)}")
 
     run_script("wc26.compare_historical_replay_models", _run)
