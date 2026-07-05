@@ -1,0 +1,2 @@
+model_name,model_variant,full_tournament,notes,prediction_rows,probability_sums_valid,stage_rows,monotonic_stage_rates,champion_rows,champion_rate_sum
+calibrated_ensemble,calibrated_ensemble_v2,True,final legacy simulation outputs use model_variant=calibrated_ensemble_v2,5495,True,48,True,48,1.0

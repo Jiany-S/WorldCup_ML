@@ -37,11 +37,11 @@ models:
     rating_weight: 0.08
     rank_weight: 0.0
     max_log_adjustment: 0.35
-    regularized_weight: 0.50
-    calibrated_v1_weight: 0.30
+    regularized_weight: 0.60
+    calibrated_v1_weight: 0.20
     baseline_weight: 0.20
-    edge_shrinkage: 0.85
-    max_log_edge: 0.30
+    edge_shrinkage: 0.95
+    max_log_edge: 0.35
     draw_correction: 1.0
     rating_prior_source: internal_rating
     use_squad_quality_features: true

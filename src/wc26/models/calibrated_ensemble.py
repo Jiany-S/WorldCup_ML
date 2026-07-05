@@ -157,11 +157,11 @@ class CalibratedEnsembleV2Model:
     regularized_model: RegularizedWorldCupPoissonModel | None = field(default_factory=RegularizedWorldCupPoissonModel)
     calibrated_v1_model: CalibratedEnsembleModel | None = field(default_factory=CalibratedEnsembleModel)
     baseline_model: FeatureAwareBaselineModel | None = field(default_factory=FeatureAwareBaselineModel)
-    regularized_weight: float = 0.50
-    calibrated_v1_weight: float = 0.30
+    regularized_weight: float = 0.60
+    calibrated_v1_weight: float = 0.20
     baseline_weight: float = 0.20
-    edge_shrinkage: float = 0.85
-    max_log_edge: float = 0.30
+    edge_shrinkage: float = 0.95
+    max_log_edge: float = 0.35
     draw_correction: float = 1.0
     rating_prior_source: str = "internal_rating"
     min_rate: float = 0.2
