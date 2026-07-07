@@ -68,7 +68,15 @@ simulation:
   model_variant: regularized_poisson_v1
   save_per_model_outputs: true
   penalty_strength_alpha: 0.15
+  penalty_min_probability: 0.40
+  penalty_max_probability: 0.60
   collect_path_traces: false
+calibration:
+  enabled: true
+  method: temperature
+  fit_split: validation
+  apply_to_fixture_predictions: true
+  apply_to_simulation_outcomes: false
 posterior:
   draws: 500
 artifacts:

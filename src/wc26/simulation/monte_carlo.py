@@ -23,9 +23,18 @@ from wc26.utils.parsing import parse_bool
 
 
 DEFAULT_PENALTY_STRENGTH_ALPHA = 0.15
+DEFAULT_PENALTY_MIN_PROBABILITY = 0.40
+DEFAULT_PENALTY_MAX_PROBABILITY = 0.60
 
 
-def penalty_shootout_probability(lambda_a: float | None, lambda_b: float | None, *, alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA) -> float:
+def penalty_shootout_probability(
+    lambda_a: float | None,
+    lambda_b: float | None,
+    *,
+    alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
+) -> float:
     """Return mildly strength-adjusted penalty shootout probability for team A.
 
     Penalties should not inherit the full regular-time lambda edge. The edge is
@@ -40,7 +49,10 @@ def penalty_shootout_probability(lambda_a: float | None, lambda_b: float | None,
     if not np.isfinite(a) or not np.isfinite(b) or a <= 0 or b <= 0:
         return 0.5
     edge = np.log(a / b)
-    return float(1.0 / (1.0 + np.exp(-float(alpha) * edge)))
+    raw = float(1.0 / (1.0 + np.exp(-float(alpha) * edge)))
+    lo = min(float(min_probability), float(max_probability))
+    hi = max(float(min_probability), float(max_probability))
+    return float(np.clip(raw, lo, hi)) if lo <= 0.5 <= hi else raw
 
 
 def _progress_iter(
@@ -289,8 +301,16 @@ def _penalty_winner(
     lambda_b: float,
     rng: np.random.Generator,
     penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    penalty_min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    penalty_max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
 ) -> tuple[str, str]:
-    p_a = penalty_shootout_probability(lambda_a, lambda_b, alpha=penalty_strength_alpha)
+    p_a = penalty_shootout_probability(
+        lambda_a,
+        lambda_b,
+        alpha=penalty_strength_alpha,
+        min_probability=penalty_min_probability,
+        max_probability=penalty_max_probability,
+    )
     winner = str(rng.choice([team_a, team_b], p=[p_a, 1.0 - p_a]))
     loser = team_b if winner == team_a else team_a
     return winner, loser
@@ -301,6 +321,8 @@ def _simulate_knockout_match(
     model: MatchPredictionModel,
     rng: np.random.Generator,
     penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    penalty_min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    penalty_max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
 ) -> dict[str, Any]:
     team_a = str(match_row["team_a"])
     team_b = str(match_row["team_b"])
@@ -319,7 +341,16 @@ def _simulate_knockout_match(
         decided_by = "extra_time"
 
     if total_goals_a == total_goals_b:
-        winner, loser = _penalty_winner(team_a, team_b, lambda_a, lambda_b, rng, penalty_strength_alpha)
+        winner, loser = _penalty_winner(
+            team_a,
+            team_b,
+            lambda_a,
+            lambda_b,
+            rng,
+            penalty_strength_alpha,
+            penalty_min_probability,
+            penalty_max_probability,
+        )
         decided_by = "penalties"
     elif total_goals_a > total_goals_b:
         winner, loser = team_a, team_b
@@ -350,6 +381,8 @@ def simulate_knockout_bracket(
     model: MatchPredictionModel,
     rng: np.random.Generator,
     penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    penalty_min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    penalty_max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
 ) -> pd.DataFrame:
     """Simulate a full knockout bracket from the round of 32 to the final."""
     match_rows = bracket.sort_values("match_no").reset_index(drop=True)
@@ -377,6 +410,8 @@ def simulate_knockout_bracket(
             model=model,
             rng=rng,
             penalty_strength_alpha=penalty_strength_alpha,
+            penalty_min_probability=penalty_min_probability,
+            penalty_max_probability=penalty_max_probability,
         )
 
     return pd.DataFrame([outcomes[match_no] for match_no in sorted(outcomes)]).reset_index(drop=True)
@@ -643,6 +678,8 @@ def _simulate_knockout_rows(
     rate_cache: dict[tuple[str, str], tuple[float, float]],
     traces_by_team: dict[str, dict[str, Any]] | None = None,
     penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    penalty_min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    penalty_max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
 ) -> list[dict[str, Any]]:
     outcomes: dict[int, dict[str, Any]] = {}
     opponent_columns = {
@@ -682,7 +719,16 @@ def _simulate_knockout_rows(
             total_goals_b += extra_goals_b
             decided_by = "extra_time"
         if total_goals_a == total_goals_b:
-            winner, loser = _penalty_winner(team_a, team_b, lambda_a, lambda_b, rng, penalty_strength_alpha)
+            winner, loser = _penalty_winner(
+                team_a,
+                team_b,
+                lambda_a,
+                lambda_b,
+                rng,
+                penalty_strength_alpha,
+                penalty_min_probability,
+                penalty_max_probability,
+            )
             decided_by = "penalties"
         elif total_goals_a > total_goals_b:
             winner, loser = team_a, team_b
@@ -732,6 +778,8 @@ def _simulate_tournament_fast(
     progress_label: str | None = None,
     progress_update_every: int = 1000,
     penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    penalty_min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    penalty_max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
 ) -> dict[str, Any]:
     rng = np.random.default_rng(rng_seed)
     rows_by_group = _fixture_rows_by_group(fixtures)
@@ -784,6 +832,8 @@ def _simulate_tournament_fast(
                 rate_cache=rate_cache,
                 traces_by_team=traces_by_team,
                 penalty_strength_alpha=penalty_strength_alpha,
+                penalty_min_probability=penalty_min_probability,
+                penalty_max_probability=penalty_max_probability,
             )
             last_knockout_rows = knockout_rows
             last_bracket_rows = bracket_rows
@@ -862,6 +912,8 @@ def simulate_tournament(
     progress_label: str | None = None,
     progress_update_every: int = 1000,
     penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    penalty_min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    penalty_max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
 ) -> dict[str, Any]:
     """Run tournament-level Monte Carlo simulation.
 
@@ -882,6 +934,8 @@ def simulate_tournament(
             progress_label=progress_label,
             progress_update_every=progress_update_every,
             penalty_strength_alpha=penalty_strength_alpha,
+            penalty_min_probability=penalty_min_probability,
+            penalty_max_probability=penalty_max_probability,
         )
 
     rng = np.random.default_rng(rng_seed)
@@ -932,6 +986,8 @@ def simulate_tournament(
                     rate_cache=rate_cache,
                     traces_by_team=traces_by_team,
                     penalty_strength_alpha=penalty_strength_alpha,
+                    penalty_min_probability=penalty_min_probability,
+                    penalty_max_probability=penalty_max_probability,
                 )
                 knockout_results = pd.DataFrame(knockout_rows).reset_index(drop=True)
             else:
@@ -940,6 +996,8 @@ def simulate_tournament(
                     model=model,
                     rng=rng,
                     penalty_strength_alpha=penalty_strength_alpha,
+                    penalty_min_probability=penalty_min_probability,
+                    penalty_max_probability=penalty_max_probability,
                 )
             last_knockout_results = knockout_results
             last_full_bracket = full_bracket

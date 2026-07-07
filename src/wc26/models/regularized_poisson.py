@@ -33,6 +33,30 @@ DEFAULT_COVARIATE_ALLOWLIST: tuple[str, ...] = (
     "host_diff",
 )
 
+DIRECT_COVARIATE_DIRECTIONS: dict[str, float] = {
+    "rating_diff": 1.0,
+    "elo_rating_diff": 1.0,
+    "fifa_points_diff": 1.0,
+    "rolling_goals_for_diff": 1.0,
+    "rolling_goal_diff": 1.0,
+    "xg_diff_a_minus_b": 1.0,
+    "xg_for_diff": 1.0,
+    "shot_volume_diff": 1.0,
+    "shots_diff_a_minus_b": 1.0,
+    "tempo_diff": 1.0,
+    "event_coverage_diff": 1.0,
+    "data_coverage_diff": 1.0,
+    "host_diff": 1.0,
+    "rating_rank_diff": -1.0,
+    "fifa_rank_diff": -1.0,
+    "rolling_goals_against_diff": -1.0,
+    "xg_against_diff": -1.0,
+}
+
+EXPECTED_COEFFICIENT_SIGNS: dict[str, int] = {
+    name: 1 for name in DIRECT_COVARIATE_DIRECTIONS
+}
+
 PAIR_COVARIATES: tuple[tuple[str, str, str, float], ...] = (
     ("team_a_rating", "team_b_rating", "rating_diff", 1.0),
     ("team_a_elo_rating", "team_b_elo_rating", "elo_rating_diff", 1.0),
@@ -217,12 +241,35 @@ class RegularizedPoissonStrengthModel:
         if _is_forbidden_feature(name):
             return 0.0
         if name in values:
-            return side * _numeric(values.get(name))
+            return side * DIRECT_COVARIATE_DIRECTIONS.get(name, 1.0) * _numeric(values.get(name))
         for left, right, pair_name, direction in PAIR_COVARIATES:
             if name != pair_name:
                 continue
             return side * direction * (_numeric(values.get(left)) - _numeric(values.get(right)))
         return 0.0
+
+    def coefficient_diagnostics(self) -> pd.DataFrame:
+        """Return learned covariate coefficients with expected sign warnings."""
+        rows: list[dict[str, Any]] = []
+        for feature, coefficient in self.coefficients_.items():
+            expected = EXPECTED_COEFFICIENT_SIGNS.get(feature)
+            warning = ""
+            if expected is not None:
+                if coefficient * expected < -1e-6:
+                    warning = "unexpected_negative_edge"
+                interpretation = "positive coefficient should favor team_a after direction normalization"
+            else:
+                interpretation = "no expected sign configured"
+            rows.append(
+                {
+                    "feature": feature,
+                    "coefficient": float(coefficient),
+                    "expected_sign": expected if expected is not None else "",
+                    "sign_warning": warning,
+                    "interpretation": interpretation,
+                }
+            )
+        return pd.DataFrame(rows, columns=["feature", "coefficient", "expected_sign", "sign_warning", "interpretation"])
 
     def _standardized_features(self, long: pd.DataFrame, *, fit: bool) -> np.ndarray:
         names = self._active_allowlist()

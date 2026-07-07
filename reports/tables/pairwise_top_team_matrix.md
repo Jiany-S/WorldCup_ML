@@ -4,91 +4,115 @@ Neutral-site diagnostic only. No bookmaker, betting-market, implied-odds, or odd
 
 ## Watched Team Matchups
 
-| team_a    | team_b    |   lambda_a |   lambda_b |   p_team_a_win |   p_draw |   p_team_b_win | model_variant          |
-|:----------|:----------|-----------:|-----------:|---------------:|---------:|---------------:|:-----------------------|
-| Algeria   | Argentina |   2.34043  |   0.49497  |       0.789245 | 0.149114 |      0.0616405 | regularized_poisson_v1 |
-| Algeria   | Brazil    |   1.17138  |   1.07033  |       0.381429 | 0.287585 |      0.330986  | regularized_poisson_v1 |
-| Algeria   | England   |   1.06183  |   1.12606  |       0.337759 | 0.292081 |      0.37016   | regularized_poisson_v1 |
-| Algeria   | France    |   1.46062  |   1.02067  |       0.472677 | 0.26325  |      0.264073  | regularized_poisson_v1 |
-| Algeria   | Iran      |   0.694424 |   1.73689  |       0.145003 | 0.230568 |      0.624429  | regularized_poisson_v1 |
-| Algeria   | Morocco   |   0.826095 |   1.04862  |       0.281325 | 0.317985 |      0.40069   | regularized_poisson_v1 |
-| Algeria   | Spain     |   1.30458  |   1.19332  |       0.391676 | 0.269668 |      0.338655  | regularized_poisson_v1 |
-| Argentina | Algeria   |   1.95527  |   0.592472 |       0.69822  | 0.198809 |      0.102971  | regularized_poisson_v1 |
-| Argentina | Brazil    |   1.21594  |   0.708857 |       0.482422 | 0.301505 |      0.216073  | regularized_poisson_v1 |
-| Argentina | England   |   0.804709 |   1.02149  |       0.279635 | 0.323204 |      0.397161  | regularized_poisson_v1 |
-| Argentina | France    |   1.26698  |   0.808924 |       0.471466 | 0.290951 |      0.237583  | regularized_poisson_v1 |
-| Argentina | Iran      |   0.91715  |   0.904091 |       0.340291 | 0.326524 |      0.333186  | regularized_poisson_v1 |
-| Argentina | Morocco   |   0.459465 |   1.29614  |       0.131278 | 0.292086 |      0.576636  | regularized_poisson_v1 |
-| Argentina | Spain     |   1.0496   |   1.01967  |       0.356635 | 0.302187 |      0.341178  | regularized_poisson_v1 |
-| Brazil    | Algeria   |   1.07033  |   1.17138  |       0.330986 | 0.287585 |      0.381429  | regularized_poisson_v1 |
-| Brazil    | Argentina |   0.732342 |   1.17695  |       0.229398 | 0.306217 |      0.464386  | regularized_poisson_v1 |
-| Brazil    | England   |   0.759163 |   1.17186  |       0.238441 | 0.305685 |      0.455874  | regularized_poisson_v1 |
-| Brazil    | France    |   1.02886  |   1.07811  |       0.337958 | 0.298844 |      0.363198  | regularized_poisson_v1 |
-| Brazil    | Iran      |   0.997849 |   0.899348 |       0.367357 | 0.317975 |      0.314668  | regularized_poisson_v1 |
-| Brazil    | Morocco   |   0.865046 |   0.745083 |       0.358728 | 0.350984 |      0.290288  | regularized_poisson_v1 |
-| Brazil    | Spain     |   0.997055 |   1.16173  |       0.311624 | 0.293302 |      0.395074  | regularized_poisson_v1 |
-| England   | Algeria   |   1.12606  |   1.06183  |       0.37016  | 0.292081 |      0.337759  | regularized_poisson_v1 |
-| England   | Argentina |   1.02149  |   0.804709 |       0.397161 | 0.323204 |      0.279635  | regularized_poisson_v1 |
-| England   | Brazil    |   0.88109  |   1.0097   |       0.30645  | 0.318236 |      0.375314  | regularized_poisson_v1 |
-| England   | France    |   1.01643  |   1.04074  |       0.342073 | 0.303273 |      0.354654  | regularized_poisson_v1 |
-| England   | Iran      |   1.4677   |   0.583118 |       0.588462 | 0.264634 |      0.146904  | regularized_poisson_v1 |
-| England   | Morocco   |   0.747996 |   0.821763 |       0.300214 | 0.357058 |      0.342729  | regularized_poisson_v1 |
-| England   | Spain     |   0.851921 |   1.29666  |       0.245105 | 0.285776 |      0.469119  | regularized_poisson_v1 |
-| France    | Algeria   |   1.02067  |   1.46062  |       0.264073 | 0.26325  |      0.472677  | regularized_poisson_v1 |
-| France    | Argentina |   1.24808  |   0.821174 |       0.462831 | 0.292893 |      0.244276  | regularized_poisson_v1 |
-| France    | Brazil    |   0.786838 |   1.40972  |       0.209314 | 0.273235 |      0.517451  | regularized_poisson_v1 |
-| France    | England   |   0.964038 |   1.0973   |       0.314556 | 0.302011 |      0.383433  | regularized_poisson_v1 |
-| France    | Iran      |   0.951554 |   1.12142  |       0.306019 | 0.30042  |      0.393561  | regularized_poisson_v1 |
-| France    | Morocco   |   0.895626 |   0.855708 |       0.343876 | 0.334304 |      0.32182   | regularized_poisson_v1 |
-| France    | Spain     |   1.01461  |   1.35747  |       0.280162 | 0.273397 |      0.446441  | regularized_poisson_v1 |
-| Iran      | Algeria   |   1.23648  |   0.975458 |       0.421781 | 0.287124 |      0.291095  | regularized_poisson_v1 |
-| Iran      | Argentina |   0.904091 |   0.91715  |       0.333186 | 0.326524 |      0.340291  | regularized_poisson_v1 |
-| Iran      | Brazil    |   0.899348 |   0.997849 |       0.314668 | 0.317975 |      0.367357  | regularized_poisson_v1 |
-| Iran      | England   |   1.13977  |   0.750894 |       0.448111 | 0.310601 |      0.241288  | regularized_poisson_v1 |
-| Iran      | France    |   1.12142  |   0.951554 |       0.393561 | 0.30042  |      0.306019  | regularized_poisson_v1 |
-| Iran      | Morocco   |   0.490181 |   1.26494  |       0.143762 | 0.297892 |      0.558346  | regularized_poisson_v1 |
-| Iran      | Spain     |   0.668286 |   1.66741  |       0.146309 | 0.238565 |      0.615126  | regularized_poisson_v1 |
-| Morocco   | Algeria   |   0.962459 |   0.900049 |       0.355877 | 0.32189  |      0.322233  | regularized_poisson_v1 |
-| Morocco   | Argentina |   0.640757 |   0.929417 |       0.241381 | 0.351594 |      0.407024  | regularized_poisson_v1 |
-| Morocco   | Brazil    |   1.10299  |   0.584349 |       0.480889 | 0.324904 |      0.194207  | regularized_poisson_v1 |
-| Morocco   | England   |   0.821763 |   0.747996 |       0.342729 | 0.357058 |      0.300214  | regularized_poisson_v1 |
-| Morocco   | France    |   1.49324  |   0.513242 |       0.615075 | 0.259019 |      0.125906  | regularized_poisson_v1 |
-| Morocco   | Iran      |   0.693468 |   0.894129 |       0.266423 | 0.352219 |      0.381358  | regularized_poisson_v1 |
-| Morocco   | Spain     |   0.864516 |   0.925729 |       0.318371 | 0.329733 |      0.351896  | regularized_poisson_v1 |
-| Spain     | Algeria   |   1.19332  |   1.30458  |       0.338655 | 0.269668 |      0.391676  | regularized_poisson_v1 |
-| Spain     | Argentina |   1.14921  |   0.931289 |       0.406612 | 0.298813 |      0.294574  | regularized_poisson_v1 |
-| Spain     | Brazil    |   0.998126 |   1.16048  |       0.312182 | 0.293354 |      0.394464  | regularized_poisson_v1 |
-| Spain     | England   |   1.37797  |   0.801651 |       0.504859 | 0.277041 |      0.2181    | regularized_poisson_v1 |
-| Spain     | France    |   1.77331  |   0.776688 |       0.611258 | 0.228838 |      0.159904  | regularized_poisson_v1 |
-| Spain     | Iran      |   0.742276 |   1.5012   |       0.184708 | 0.261611 |      0.553681  | regularized_poisson_v1 |
-| Spain     | Morocco   |   1.37761  |   0.580939 |       0.56461  | 0.278656 |      0.156734  | regularized_poisson_v1 |
+| team_a                 | team_b                 |   lambda_a |   lambda_b |   p_team_a_win |    p_draw |   p_team_b_win | model_variant          |
+|:-----------------------|:-----------------------|-----------:|-----------:|---------------:|----------:|---------------:|:-----------------------|
+| Algeria                | Argentina              |   0.657238 |   1.76259  |      0.133872  | 0.225936  |      0.640192  | regularized_poisson_v1 |
+| Algeria                | Austria                |   1.1316   |   1.22102  |      0.338357  | 0.279552  |      0.382091  | regularized_poisson_v1 |
+| Algeria                | Bosnia and Herzegovina |   1.66712  |   0.72622  |      0.599572  | 0.240215  |      0.160212  | regularized_poisson_v1 |
+| Algeria                | Brazil                 |   0.819507 |   1.52989  |      0.200904  | 0.258223  |      0.540873  | regularized_poisson_v1 |
+| Algeria                | Canada                 |   1.14336  |   1.37357  |      0.312017  | 0.266813  |      0.42117   | regularized_poisson_v1 |
+| Algeria                | Czech Republic         |   1.4889   |   1.01826  |      0.480661  | 0.260576  |      0.258763  | regularized_poisson_v1 |
+| Algeria                | England                |   0.660643 |   1.80988  |      0.129995  | 0.220171  |      0.649835  | regularized_poisson_v1 |
+| Algeria                | France                 |   0.898928 |   1.65843  |      0.203164  | 0.243967  |      0.552869  | regularized_poisson_v1 |
+| Algeria                | Iran                   |   1.19125  |   1.0125   |      0.400149  | 0.289487  |      0.310365  | regularized_poisson_v1 |
+| Algeria                | Morocco                |   0.735035 |   1.17853  |      0.229965  | 0.305868  |      0.464167  | regularized_poisson_v1 |
+| Algeria                | Norway                 |   0.858062 |   1.81539  |      0.173538  | 0.22638   |      0.600081  | regularized_poisson_v1 |
+| Algeria                | Spain                  |   0.633672 |   2.45676  |      0.0760678 | 0.149114  |      0.774818  | regularized_poisson_v1 |
+| Argentina              | Algeria                |   1.76259  |   0.657238 |      0.640192  | 0.225936  |      0.133872  | regularized_poisson_v1 |
+| Argentina              | Austria                |   1.5365   |   0.618209 |      0.596527  | 0.255144  |      0.148329  | regularized_poisson_v1 |
+| Argentina              | Bosnia and Herzegovina |   2.26365  |   0.36769  |      0.808134  | 0.14558   |      0.0462865 | regularized_poisson_v1 |
+| Argentina              | Brazil                 |   1.11274  |   0.774596 |      0.433647  | 0.313012  |      0.253341  | regularized_poisson_v1 |
+| Argentina              | Canada                 |   1.55247  |   0.695447 |      0.579465  | 0.254383  |      0.166151  | regularized_poisson_v1 |
+| Argentina              | Czech Republic         |   2.02165  |   0.51555  |      0.730977  | 0.185654  |      0.0833695 | regularized_poisson_v1 |
+| Argentina              | England                |   0.897034 |   0.916354 |      0.33105   | 0.327371  |      0.341579  | regularized_poisson_v1 |
+| Argentina              | France                 |   1.22058  |   0.839675 |      0.450082  | 0.29554   |      0.254378  | regularized_poisson_v1 |
+| Argentina              | Iran                   |   1.6175   |   0.512635 |      0.646223  | 0.239753  |      0.114024  | regularized_poisson_v1 |
+| Argentina              | Morocco                |   0.998045 |   0.596697 |      0.442463  | 0.343062  |      0.214475  | regularized_poisson_v1 |
+| Argentina              | Norway                 |   1.16509  |   0.919144 |      0.414224  | 0.297829  |      0.287947  | regularized_poisson_v1 |
+| Argentina              | Spain                  |   0.860413 |   1.24387  |      0.256461  | 0.291789  |      0.45175   | regularized_poisson_v1 |
+| Austria                | Algeria                |   1.22102  |   1.1316   |      0.382091  | 0.279552  |      0.338357  | regularized_poisson_v1 |
+| Austria                | Argentina              |   0.618209 |   1.5365   |      0.148329  | 0.255144  |      0.596527  | regularized_poisson_v1 |
+| Austria                | Bosnia and Herzegovina |   1.56812  |   0.633069 |      0.600423  | 0.251007  |      0.14857   | regularized_poisson_v1 |
+| Austria                | Brazil                 |   0.770842 |   1.33366  |      0.216163  | 0.283367  |      0.50047   | regularized_poisson_v1 |
+| Austria                | Canada                 |   1.07546  |   1.19738  |      0.327244  | 0.285017  |      0.387739  | regularized_poisson_v1 |
+| Austria                | Czech Republic         |   1.40048  |   0.887645 |      0.48912   | 0.272634  |      0.238247  | regularized_poisson_v1 |
+| Austria                | England                |   0.621411 |   1.57773  |      0.144598  | 0.249363  |      0.606039  | regularized_poisson_v1 |
+| Austria                | France                 |   0.845546 |   1.44571  |      0.219886  | 0.268101  |      0.512013  | regularized_poisson_v1 |
+| Austria                | Iran                   |   1.12051  |   0.882627 |      0.409492  | 0.305186  |      0.285322  | regularized_poisson_v1 |
+| Austria                | Morocco                |   0.691386 |   1.02736  |      0.241479  | 0.331122  |      0.427398  | regularized_poisson_v1 |
+| Austria                | Norway                 |   0.807107 |   1.58253  |      0.190608  | 0.251878  |      0.557513  | regularized_poisson_v1 |
+| Austria                | Spain                  |   0.596042 |   2.14163  |      0.0898761 | 0.177758  |      0.732366  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Algeria                |   0.72622  |   1.66712  |      0.160212  | 0.240215  |      0.599572  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Argentina              |   0.36769  |   2.26365  |      0.0462865 | 0.14558   |      0.808134  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Austria                |   0.633069 |   1.56812  |      0.14857   | 0.251007  |      0.600423  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Brazil                 |   0.458471 |   1.9648   |      0.0763354 | 0.188356  |      0.735308  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Canada                 |   0.639648 |   1.76404  |      0.129763  | 0.225014  |      0.645223  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Czech Republic         |   0.832958 |   1.30772  |      0.237883  | 0.285045  |      0.477072  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | England                |   0.369595 |   2.32438  |      0.0442357 | 0.139432  |      0.816333  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | France                 |   0.502903 |   2.12988  |      0.074331  | 0.172113  |      0.753556  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Iran                   |   0.66644  |   1.30033  |      0.191087  | 0.29009   |      0.518823  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Morocco                |   0.411213 |   1.51355  |      0.0980004 | 0.25187   |      0.65013   | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Norway                 |   0.48004  |   2.33146  |      0.0598556 | 0.148737  |      0.791407  | regularized_poisson_v1 |
+| Bosnia and Herzegovina | Spain                  |   0.354506 |   3.15515  |      0.0207588 | 0.0739936 |      0.905248  | regularized_poisson_v1 |
+| Brazil                 | Algeria                |   1.52989  |   0.819507 |      0.540873  | 0.258223  |      0.200904  | regularized_poisson_v1 |
+| Brazil                 | Argentina              |   0.774596 |   1.11274  |      0.253341  | 0.313012  |      0.433647  | regularized_poisson_v1 |
+| Brazil                 | Austria                |   1.33366  |   0.770842 |      0.50047   | 0.283367  |      0.216163  | regularized_poisson_v1 |
+| Brazil                 | Bosnia and Herzegovina |   1.9648   |   0.458471 |      0.735308  | 0.188356  |      0.0763354 | regularized_poisson_v1 |
+| Brazil                 | Canada                 |   1.34752  |   0.867149 |      0.479654  | 0.27926   |      0.241086  | regularized_poisson_v1 |
+| Brazil                 | Czech Republic         |   1.75475  |   0.642837 |      0.642274  | 0.226337  |      0.13139   | regularized_poisson_v1 |
+| Brazil                 | England                |   0.778608 |   1.1426   |      0.249386  | 0.308702  |      0.441912  | regularized_poisson_v1 |
+| Brazil                 | France                 |   1.05944  |   1.04699  |      0.35369   | 0.299005  |      0.347305  | regularized_poisson_v1 |
+| Brazil                 | Iran                   |   1.40396  |   0.639202 |      0.555588  | 0.27479   |      0.169621  | regularized_poisson_v1 |
+| Brazil                 | Morocco                |   0.866284 |   0.744019 |      0.359413  | 0.350923  |      0.289664  | regularized_poisson_v1 |
+| Brazil                 | Norway                 |   1.01128  |   1.14608  |      0.318891  | 0.293858  |      0.387251  | regularized_poisson_v1 |
+| Brazil                 | Spain                  |   0.746822 |   1.55098  |      0.179429  | 0.255235  |      0.565336  | regularized_poisson_v1 |
+| Canada                 | Algeria                |   1.37357  |   1.14336  |      0.42117   | 0.266813  |      0.312017  | regularized_poisson_v1 |
+| Canada                 | Argentina              |   0.695447 |   1.55247  |      0.166151  | 0.254383  |      0.579465  | regularized_poisson_v1 |
+| Canada                 | Austria                |   1.19738  |   1.07546  |      0.387739  | 0.285017  |      0.327244  | regularized_poisson_v1 |
+| Canada                 | Bosnia and Herzegovina |   1.76404  |   0.639648 |      0.645223  | 0.225014  |      0.129763  | regularized_poisson_v1 |
+| Canada                 | Brazil                 |   0.867149 |   1.34752  |      0.241086  | 0.27926   |      0.479654  | regularized_poisson_v1 |
+| Canada                 | Czech Republic         |   1.57545  |   0.896871 |      0.53277   | 0.25298   |      0.214251  | regularized_poisson_v1 |
+| Canada                 | England                |   0.699049 |   1.59412  |      0.162085  | 0.248939  |      0.588976  | regularized_poisson_v1 |
+| Canada                 | France                 |   0.951187 |   1.46073  |      0.245709  | 0.264753  |      0.489538  | regularized_poisson_v1 |
+| Canada                 | Iran                   |   1.2605   |   0.8918   |      0.448815  | 0.288494  |      0.262691  | regularized_poisson_v1 |
+| Canada                 | Morocco                |   0.777766 |   1.03804  |      0.26782   | 0.323085  |      0.409096  | regularized_poisson_v1 |
+| Canada                 | Norway                 |   0.907945 |   1.59898  |      0.213676  | 0.250416  |      0.535908  | regularized_poisson_v1 |
+| Canada                 | Spain                  |   0.670511 |   2.16389  |      0.101601  | 0.180389  |      0.71801   | regularized_poisson_v1 |
+| Czech Republic         | Algeria                |   1.01826  |   1.4889   |      0.258763  | 0.260576  |      0.480661  | regularized_poisson_v1 |
+| Czech Republic         | Argentina              |   0.51555  |   2.02165  |      0.0833695 | 0.185654  |      0.730977  | regularized_poisson_v1 |
+| Czech Republic         | Austria                |   0.887645 |   1.40048  |      0.238247  | 0.272634  |      0.48912   | regularized_poisson_v1 |
+| Czech Republic         | Bosnia and Herzegovina |   1.30772  |   0.832958 |      0.477072  | 0.285045  |      0.237883  | regularized_poisson_v1 |
+| Czech Republic         | Brazil                 |   0.642837 |   1.75475  |      0.13139   | 0.226337  |      0.642274  | regularized_poisson_v1 |
+| Czech Republic         | Canada                 |   0.896871 |   1.57545  |      0.214251  | 0.25298   |      0.53277   | regularized_poisson_v1 |
+| Czech Republic         | England                |   0.518221 |   2.07589  |      0.0803407 | 0.179468  |      0.740191  | regularized_poisson_v1 |
+| Czech Republic         | France                 |   0.705136 |   1.90218  |      0.130716  | 0.211172  |      0.658112  | regularized_poisson_v1 |
 
 ## Strongest Pairwise Favorites
 
-| team_a    | team_b      |   lambda_a |   lambda_b |   p_team_a_win |    p_draw |   p_team_b_win | model_variant          |
-|:----------|:------------|-----------:|-----------:|---------------:|----------:|---------------:|:-----------------------|
-| Algeria   | Portugal    |    3.34123 |   0.434089 |       0.906508 | 0.0704259 |      0.0230665 | regularized_poisson_v1 |
-| Portugal  | Algeria     |    2.96492 |   0.489182 |       0.866222 | 0.09706   |      0.0367183 | regularized_poisson_v1 |
-| Argentina | Chile       |    2.61179 |   0.363443 |       0.853727 | 0.112275  |      0.0339986 | regularized_poisson_v1 |
-| Colombia  | Chile       |    2.38418 |   0.457702 |       0.80425  | 0.141574  |      0.0541766 | regularized_poisson_v1 |
-| Algeria   | Argentina   |    2.34043 |   0.49497  |       0.789245 | 0.149114  |      0.0616405 | regularized_poisson_v1 |
-| Brazil    | Chile       |    2.24791 |   0.45702  |       0.784194 | 0.155377  |      0.0604293 | regularized_poisson_v1 |
-| Chile     | France      |    2.33697 |   0.522719 |       0.782232 | 0.151777  |      0.0659914 | regularized_poisson_v1 |
-| Brazil    | Mexico      |    2.23448 |   0.466646 |       0.779758 | 0.157635  |      0.062607  | regularized_poisson_v1 |
-| Belgium   | Croatia     |    2.31347 |   0.663374 |       0.745521 | 0.164797  |      0.0896821 | regularized_poisson_v1 |
-| Portugal  | Chile       |    2.03525 |   0.583937 |       0.715924 | 0.188848  |      0.0952288 | regularized_poisson_v1 |
-| Argentina | Algeria     |    1.95527 |   0.592472 |       0.69822  | 0.198809  |      0.102971  | regularized_poisson_v1 |
-| Argentina | Mexico      |    1.83741 |   0.524345 |       0.692285 | 0.209424  |      0.0982917 | regularized_poisson_v1 |
-| Chile     | Portugal    |    1.93576 |   0.613949 |       0.688709 | 0.202434  |      0.108856  | regularized_poisson_v1 |
-| France    | Chile       |    1.93491 |   0.631337 |       0.68401  | 0.203533  |      0.112457  | regularized_poisson_v1 |
-| Spain     | Denmark     |    1.78356 |   0.6336   |       0.651209 | 0.222257  |      0.126534  | regularized_poisson_v1 |
-| Algeria   | Mexico      |    1.86956 |   0.749599 |       0.639686 | 0.216842  |      0.143472  | regularized_poisson_v1 |
-| Uruguay   | Chile       |    1.64057 |   0.60781  |       0.625169 | 0.240179  |      0.134652  | regularized_poisson_v1 |
-| Spain     | Netherlands |    1.87139 |   0.828385 |       0.620043 | 0.21949   |      0.160467  | regularized_poisson_v1 |
-| Morocco   | France      |    1.49324 |   0.513242 |       0.615075 | 0.259019  |      0.125906  | regularized_poisson_v1 |
-| Spain     | France      |    1.77331 |   0.776688 |       0.611258 | 0.228838  |      0.159904  | regularized_poisson_v1 |
-| Argentina | Croatia     |    1.59346 |   0.627433 |       0.608287 | 0.247326  |      0.144386  | regularized_poisson_v1 |
-| Algeria   | Netherlands |    1.84888 |   0.90757  |       0.59526  | 0.22408   |      0.18066   | regularized_poisson_v1 |
-| England   | Iran        |    1.4677  |   0.583118 |       0.588462 | 0.264634  |      0.146904  | regularized_poisson_v1 |
-| Croatia   | Argentina   |    1.53579 |   0.650993 |       0.587304 | 0.255908  |      0.156788  | regularized_poisson_v1 |
-| Mexico    | Argentina   |    1.51517 |   0.635862 |       0.586162 | 0.258548  |      0.155289  | regularized_poisson_v1 |
+| team_a      | team_b                 |   lambda_a |   lambda_b |   p_team_a_win |    p_draw |   p_team_b_win | model_variant          |
+|:------------|:-----------------------|-----------:|-----------:|---------------:|----------:|---------------:|:-----------------------|
+| Spain       | Bosnia and Herzegovina |    3.15515 |   0.354506 |       0.905248 | 0.0739936 |      0.0207588 | regularized_poisson_v1 |
+| Spain       | Czech Republic         |    2.81785 |   0.497064 |       0.849689 | 0.108104  |      0.0422073 | regularized_poisson_v1 |
+| England     | Bosnia and Herzegovina |    2.32438 |   0.369595 |       0.816333 | 0.139432  |      0.0442357 | regularized_poisson_v1 |
+| Argentina   | Bosnia and Herzegovina |    2.26365 |   0.36769  |       0.808134 | 0.14558   |      0.0462865 | regularized_poisson_v1 |
+| Norway      | Bosnia and Herzegovina |    2.33146 |   0.48004  |       0.791407 | 0.148737  |      0.0598556 | regularized_poisson_v1 |
+| Spain       | Iran                   |    2.25452 |   0.494254 |       0.776236 | 0.15784   |      0.0659233 | regularized_poisson_v1 |
+| Spain       | Algeria                |    2.45676 |   0.633672 |       0.774818 | 0.149114  |      0.0760678 | regularized_poisson_v1 |
+| Spain       | Germany                |    2.4592  |   0.725455 |       0.754606 | 0.155494  |      0.0898999 | regularized_poisson_v1 |
+| France      | Bosnia and Herzegovina |    2.12988 |   0.502903 |       0.753556 | 0.172113  |      0.074331  | regularized_poisson_v1 |
+| England     | Czech Republic         |    2.07589 |   0.518221 |       0.740191 | 0.179468  |      0.0803407 | regularized_poisson_v1 |
+| Portugal    | Bosnia and Herzegovina |    2.04403 |   0.509817 |       0.736577 | 0.182567  |      0.0808564 | regularized_poisson_v1 |
+| Colombia    | Bosnia and Herzegovina |    1.9948  |   0.479666 |       0.735337 | 0.186233  |      0.0784305 | regularized_poisson_v1 |
+| Brazil      | Bosnia and Herzegovina |    1.9648  |   0.458471 |       0.735308 | 0.188356  |      0.0763354 | regularized_poisson_v1 |
+| Spain       | Mexico                 |    2.15442 |   0.60096  |       0.733415 | 0.176719  |      0.0898657 | regularized_poisson_v1 |
+| Spain       | Austria                |    2.14163 |   0.596042 |       0.732366 | 0.177758  |      0.0898761 | regularized_poisson_v1 |
+| Argentina   | Czech Republic         |    2.02165 |   0.51555  |       0.730977 | 0.185654  |      0.0833695 | regularized_poisson_v1 |
+| Netherlands | Bosnia and Herzegovina |    2.07323 |   0.581511 |       0.723627 | 0.184339  |      0.0920348 | regularized_poisson_v1 |
+| Spain       | Croatia                |    2.12152 |   0.633306 |       0.719494 | 0.182478  |      0.0980276 | regularized_poisson_v1 |
+| Spain       | Canada                 |    2.16389 |   0.670511 |       0.71801  | 0.180389  |      0.101601  | regularized_poisson_v1 |
+| Ecuador     | Bosnia and Herzegovina |    1.86002 |   0.469422 |       0.711876 | 0.202807  |      0.0853173 | regularized_poisson_v1 |
+| Japan       | Bosnia and Herzegovina |    1.98923 |   0.576065 |       0.709148 | 0.193715  |      0.0971372 | regularized_poisson_v1 |
+| Norway      | Czech Republic         |    2.08221 |   0.67308  |       0.702283 | 0.189254  |      0.108463  | regularized_poisson_v1 |
+| Spain       | Uruguay                |    1.87454 |   0.59976  |       0.679843 | 0.209094  |      0.111062  | regularized_poisson_v1 |
+| France      | Czech Republic         |    1.90218 |   0.705136 |       0.658112 | 0.211172  |      0.130716  | regularized_poisson_v1 |
+| England     | Iran                   |    1.66089 |   0.515291 |       0.655739 | 0.233454  |      0.110807  | regularized_poisson_v1 |

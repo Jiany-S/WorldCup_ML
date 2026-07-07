@@ -108,6 +108,8 @@ def simulate_dynamic_tournament(
     max_state_delta_per_match: float = 0.06,
     collect_state_traces: bool = False,
     penalty_strength_alpha: float = 0.15,
+    penalty_min_probability: float = 0.40,
+    penalty_max_probability: float = 0.60,
 ) -> dict[str, Any]:
     """Run a dynamic World Cup simulation with per-simulation state updates."""
     if n_sims <= 0:
@@ -169,6 +171,8 @@ def simulate_dynamic_tournament(
                     collect_state_traces=collect_state_traces,
                     state_trace_rows=state_trace_rows,
                     penalty_strength_alpha=penalty_strength_alpha,
+                    penalty_min_probability=penalty_min_probability,
+                    penalty_max_probability=penalty_max_probability,
                 )
                 last_knockout_rows = knockout_rows
                 last_bracket_rows = bracket_rows
@@ -274,6 +278,8 @@ def _simulate_dynamic_knockout_rows(
     collect_state_traces: bool,
     state_trace_rows: list[dict[str, Any]],
     penalty_strength_alpha: float = 0.15,
+    penalty_min_probability: float = 0.40,
+    penalty_max_probability: float = 0.60,
 ) -> list[dict[str, Any]]:
     outcomes: dict[int, dict[str, Any]] = {}
     opponent_columns = {
@@ -298,6 +304,8 @@ def _simulate_dynamic_knockout_rows(
             rng=rng,
             knockout=True,
             penalty_strength_alpha=penalty_strength_alpha,
+            penalty_min_probability=penalty_min_probability,
+            penalty_max_probability=penalty_max_probability,
         )
         row = {
             "match_no": int(current["match_no"]),

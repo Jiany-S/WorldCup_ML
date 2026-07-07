@@ -8,7 +8,12 @@ import numpy as np
 import pandas as pd
 
 from wc26.models.dynamic_strength import DynamicStrengthModel
-from wc26.simulation.monte_carlo import DEFAULT_PENALTY_STRENGTH_ALPHA, penalty_shootout_probability
+from wc26.simulation.monte_carlo import (
+    DEFAULT_PENALTY_MAX_PROBABILITY,
+    DEFAULT_PENALTY_MIN_PROBABILITY,
+    DEFAULT_PENALTY_STRENGTH_ALPHA,
+    penalty_shootout_probability,
+)
 from wc26.utils.parsing import parse_bool
 
 
@@ -27,6 +32,8 @@ def simulate_dynamic_match(
     include_trace: bool = False,
     neutral_site: bool | None = None,
     penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    penalty_min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    penalty_max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
 ) -> dict[str, Any]:
     """Simulate a match in minute chunks using dynamic score rates."""
     if minute_step <= 0 or 90 % minute_step != 0:
@@ -70,7 +77,13 @@ def simulate_dynamic_match(
         trace.extend(extra_trace)
         decided_by = "extra_time"
     if knockout and goals_a == goals_b and penalties:
-        p_a = _penalty_probability(lambda_a, lambda_b, alpha=penalty_strength_alpha)
+        p_a = _penalty_probability(
+            lambda_a,
+            lambda_b,
+            alpha=penalty_strength_alpha,
+            min_probability=penalty_min_probability,
+            max_probability=penalty_max_probability,
+        )
         winner = str(rng.choice([team_a, team_b], p=[p_a, 1.0 - p_a]))
         loser = team_b if winner == team_a else team_a
         decided_by = "penalties"
@@ -154,5 +167,18 @@ def _simulate_period(
     return goals_a, goals_b, xg_a, xg_b, shots_a, shots_b, trace
 
 
-def _penalty_probability(lambda_a: float, lambda_b: float, *, alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA) -> float:
-    return penalty_shootout_probability(lambda_a, lambda_b, alpha=alpha)
+def _penalty_probability(
+    lambda_a: float,
+    lambda_b: float,
+    *,
+    alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
+    min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
+    max_probability: float = DEFAULT_PENALTY_MAX_PROBABILITY,
+) -> float:
+    return penalty_shootout_probability(
+        lambda_a,
+        lambda_b,
+        alpha=alpha,
+        min_probability=min_probability,
+        max_probability=max_probability,
+    )

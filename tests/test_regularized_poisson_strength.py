@@ -122,6 +122,37 @@ def test_odds_columns_are_not_used_even_if_present() -> None:
     assert low == high
 
 
+def test_covariate_direction_normalizes_rank_and_defensive_diffs() -> None:
+    model = RegularizedPoissonStrengthModel(max_iter=20)
+    values = {
+        "rating_diff": 100,
+        "rating_rank_diff": -10,
+        "fifa_rank_diff": -15,
+        "rolling_goals_for_diff": 0.8,
+        "rolling_goals_against_diff": -0.6,
+        "xg_diff_a_minus_b": 0.4,
+        "xg_against_diff": -0.5,
+    }
+
+    assert model._covariate_value(values, "rating_diff", side=1) > 0
+    assert model._covariate_value(values, "rating_rank_diff", side=1) > 0
+    assert model._covariate_value(values, "fifa_rank_diff", side=1) > 0
+    assert model._covariate_value(values, "rolling_goals_for_diff", side=1) > 0
+    assert model._covariate_value(values, "rolling_goals_against_diff", side=1) > 0
+    assert model._covariate_value(values, "xg_diff_a_minus_b", side=1) > 0
+    assert model._covariate_value(values, "xg_against_diff", side=1) > 0
+    assert model._covariate_value(values, "rating_diff", side=-1) < 0
+
+
+def test_coefficient_diagnostics_reports_expected_signs() -> None:
+    model = RegularizedPoissonStrengthModel(max_iter=80).fit(_synthetic_matches())
+
+    diagnostics = model.coefficient_diagnostics()
+
+    assert {"feature", "coefficient", "expected_sign", "sign_warning", "interpretation"} == set(diagnostics.columns)
+    assert "rating_diff" in set(diagnostics["feature"])
+
+
 def test_fixture_rows_match_pipeline_contract() -> None:
     model = RegularizedPoissonStrengthModel(max_iter=80).fit(_synthetic_matches())
     fixtures = pd.DataFrame(

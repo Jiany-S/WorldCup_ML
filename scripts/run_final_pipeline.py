@@ -15,7 +15,8 @@ sys.path.append(str(ROOT))
 sys.path.append(str(ROOT / "src"))
 
 from wc26.evaluation.backtesting import run_chronological_backtest
-from wc26.evaluation.calibration import all_outcome_calibration_bins, calibration_bins, confidence_calibration_bins
+from wc26.evaluation.calibration import TemperatureCalibrator, all_outcome_calibration_bins, calibration_bins, confidence_calibration_bins
+from wc26.evaluation.metrics import PROBABILITY_COLUMNS, score_prediction_table
 from wc26.evaluation.diagnostics import final_pipeline_diagnostic_summary
 from wc26.evaluation.model_comparison import build_model_comparison_table
 from wc26.models.baseline import BaselinePoissonModel
@@ -467,6 +468,8 @@ def _simulate_candidate(
             max_state_delta_per_match=float(sim_cfg.get("max_state_delta_per_match", 0.06)),
             collect_state_traces=parse_bool(sim_cfg.get("collect_dynamic_state_traces", False)),
             penalty_strength_alpha=float(sim_cfg.get("penalty_strength_alpha", 0.15)),
+            penalty_min_probability=float(sim_cfg.get("penalty_min_probability", 0.40)),
+            penalty_max_probability=float(sim_cfg.get("penalty_max_probability", 0.60)),
         )
     sim_fixtures = _predict_fixture_rows(
         model,
@@ -485,6 +488,8 @@ def _simulate_candidate(
         progress_label=f"{candidate['model_variant']} Monte Carlo",
         progress_update_every=int(sim_cfg.get("progress_update_every", 1000)),
         penalty_strength_alpha=float(sim_cfg.get("penalty_strength_alpha", 0.15)),
+        penalty_min_probability=float(sim_cfg.get("penalty_min_probability", 0.40)),
+        penalty_max_probability=float(sim_cfg.get("penalty_max_probability", 0.60)),
     )
 
 
@@ -493,6 +498,98 @@ def _tag_simulation_frame(frame: pd.DataFrame, candidate: dict[str, Any]) -> pd.
     out.insert(0, "model_variant", str(candidate["model_variant"]))
     out.insert(0, "model_name", str(candidate["model_name"]))
     return out
+
+
+def _apply_temperature_calibration(
+    *,
+    config: dict[str, Any],
+    predictions: pd.DataFrame,
+    fixture_predictions: pd.DataFrame,
+    table_out: Path,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    cal_cfg = _section(config, "calibration")
+    status_rows = [
+        {
+            "enabled": parse_bool(cal_cfg.get("enabled", False)),
+            "method": str(cal_cfg.get("method", "temperature")),
+            "model_variant": "",
+            "temperature": 1.0,
+            "apply_to_fixture_predictions": parse_bool(cal_cfg.get("apply_to_fixture_predictions", False)),
+            "apply_to_simulation_outcomes": parse_bool(cal_cfg.get("apply_to_simulation_outcomes", False)),
+            "note": "",
+        }
+    ]
+    if not parse_bool(cal_cfg.get("enabled", False)) or predictions.empty or fixture_predictions.empty:
+        return fixture_predictions, pd.DataFrame(status_rows)
+    if str(cal_cfg.get("method", "temperature")).lower() != "temperature":
+        status_rows[0]["note"] = "unsupported calibration method; no calibration applied"
+        return fixture_predictions, pd.DataFrame(status_rows)
+
+    calibrated_fixture = fixture_predictions.copy()
+    for column in PROBABILITY_COLUMNS:
+        if column in calibrated_fixture.columns:
+            calibrated_fixture[f"raw_{column}"] = calibrated_fixture[column]
+    metric_rows: list[pd.DataFrame] = []
+    status_rows = []
+    before_bins = []
+    after_bins = []
+    before_conf = []
+    after_conf = []
+    variants = sorted(set(predictions.get("model_variant", pd.Series(dtype=str)).astype(str)))
+    for variant in variants:
+        val = predictions[predictions["model_variant"].astype(str).eq(variant)].copy()
+        if val.empty:
+            continue
+        calibrator = TemperatureCalibrator().fit(val)
+        post = calibrator.transform(val)
+        before = score_prediction_table(val)
+        before.insert(0, "calibration_stage", "before")
+        before.insert(0, "model_variant", variant)
+        after = score_prediction_table(post)
+        after.insert(0, "calibration_stage", "after")
+        after.insert(0, "model_variant", variant)
+        metric_rows.extend([before, after])
+        b_bins = all_outcome_calibration_bins(val, n_bins=10)
+        b_bins.insert(0, "model_variant", variant)
+        before_bins.append(b_bins)
+        a_bins = all_outcome_calibration_bins(post, n_bins=10)
+        a_bins.insert(0, "model_variant", variant)
+        after_bins.append(a_bins)
+        b_conf = confidence_calibration_bins(val, n_bins=10)
+        b_conf.insert(0, "model_variant", variant)
+        before_conf.append(b_conf)
+        a_conf = confidence_calibration_bins(post, n_bins=10)
+        a_conf.insert(0, "model_variant", variant)
+        after_conf.append(a_conf)
+        status_rows.append(
+            {
+                "enabled": True,
+                "method": "temperature",
+                "model_variant": variant,
+                "temperature": calibrator.temperature,
+                "apply_to_fixture_predictions": parse_bool(cal_cfg.get("apply_to_fixture_predictions", False)),
+                "apply_to_simulation_outcomes": parse_bool(cal_cfg.get("apply_to_simulation_outcomes", False)),
+                "note": "score-rate simulation lambdas are not probability-calibrated"
+                if not parse_bool(cal_cfg.get("apply_to_simulation_outcomes", False))
+                else "",
+            }
+        )
+        if parse_bool(cal_cfg.get("apply_to_fixture_predictions", False)) and "model_variant" in calibrated_fixture.columns:
+            mask = calibrated_fixture["model_variant"].astype(str).eq(variant)
+            if mask.any():
+                transformed = calibrator.transform(calibrated_fixture.loc[mask].copy())
+                for column in PROBABILITY_COLUMNS:
+                    calibrated_fixture.loc[mask, f"calibrated_{column}"] = transformed[column].to_numpy()
+
+    pd.DataFrame(status_rows).to_csv(table_out / "calibration_temperature_table.csv", index=False)
+    if metric_rows:
+        pd.concat(metric_rows, ignore_index=True).to_csv(table_out / "calibration_pre_post_metrics_table.csv", index=False)
+    if before_bins:
+        pd.concat(before_bins, ignore_index=True).to_csv(table_out / "calibration_by_outcome_before_table.csv", index=False)
+        pd.concat(after_bins, ignore_index=True).to_csv(table_out / "calibration_by_outcome_after_table.csv", index=False)
+        pd.concat(before_conf, ignore_index=True).to_csv(table_out / "calibration_confidence_before_table.csv", index=False)
+        pd.concat(after_conf, ignore_index=True).to_csv(table_out / "calibration_confidence_after_table.csv", index=False)
+    return calibrated_fixture, pd.DataFrame(status_rows)
 
 
 def _simulation_diagnostics_frame(
@@ -630,10 +727,22 @@ def _team_strength_rank(fixtures: pd.DataFrame, fixture_predictions: pd.DataFram
                 rows.append({"team": str(row["team_a"]), "strength_value": float(row["lambda_a"]) - float(row["lambda_b"])})
                 rows.append({"team": str(row["team_b"]), "strength_value": float(row["lambda_b"]) - float(row["lambda_a"])})
     if not rows:
-        return pd.DataFrame(columns=["team", "pairwise_strength_rank", "strength_value"])
+        return pd.DataFrame(columns=["team", "pairwise_strength_rank", "pairwise_strength_score", "strength_value"])
     out = pd.DataFrame(rows).groupby("team", as_index=False)["strength_value"].mean()
+    out["pairwise_strength_score"] = out["strength_value"]
     out["pairwise_strength_rank"] = out["strength_value"].rank(method="first", ascending=False).astype(int)
     return out.sort_values("pairwise_strength_rank", ignore_index=True)
+
+
+def _pairwise_strength_rank(pairwise: pd.DataFrame) -> pd.DataFrame:
+    if pairwise.empty or not {"team_a", "p_team_a_win", "p_draw"}.issubset(pairwise.columns):
+        return pd.DataFrame(columns=["team", "pairwise_strength_score", "pairwise_strength_rank", "strength_value"])
+    out = pairwise.copy()
+    out["pairwise_strength_score"] = 3.0 * pd.to_numeric(out["p_team_a_win"], errors="coerce").fillna(0.0) + pd.to_numeric(out["p_draw"], errors="coerce").fillna(0.0)
+    grouped = out.groupby("team_a", as_index=False)["pairwise_strength_score"].mean().rename(columns={"team_a": "team"})
+    grouped["strength_value"] = grouped["pairwise_strength_score"]
+    grouped["pairwise_strength_rank"] = grouped["pairwise_strength_score"].rank(method="first", ascending=False).astype(int)
+    return grouped.sort_values("pairwise_strength_rank", ignore_index=True)
 
 
 def _champion_decomposition(
@@ -644,7 +753,11 @@ def _champion_decomposition(
     out = stage_rates.copy()
     champion_rate = pd.to_numeric(out["champion_rate"], errors="coerce")
     final_rate = pd.to_numeric(out["reach_final_rate"], errors="coerce")
+    semifinal_rate = pd.to_numeric(out.get("reach_semi_final_rate", 0.0), errors="coerce")
+    quarterfinal_rate = pd.to_numeric(out.get("reach_quarter_final_rate", 0.0), errors="coerce")
     out["champion_given_final"] = (champion_rate / final_rate.where(final_rate.gt(0))).fillna(0.0).astype(float)
+    out["final_given_semifinal"] = (final_rate / semifinal_rate.where(semifinal_rate.gt(0))).fillna(0.0).astype(float)
+    out["semifinal_given_quarterfinal"] = (semifinal_rate / quarterfinal_rate.where(quarterfinal_rate.gt(0))).fillna(0.0).astype(float)
     strength_lookup = dict(zip(strength["team"], strength["strength_value"])) if not strength.empty else {}
     difficulties = []
     for team, frame in opponent_freq.groupby("team") if not opponent_freq.empty else []:
@@ -667,14 +780,20 @@ def _champion_decomposition(
         )
     difficulty = pd.DataFrame(difficulties)
     out = out.merge(difficulty, on="team", how="left").merge(
-        strength[["team", "pairwise_strength_rank", "strength_value"]],
+        strength[[column for column in ["team", "pairwise_strength_rank", "pairwise_strength_score", "strength_value"] if column in strength.columns]],
         on="team",
         how="left",
     )
     out["average_opponent_strength_faced"] = pd.to_numeric(out["average_opponent_strength_faced"], errors="coerce").fillna(0.0)
     out["average_knockout_path_difficulty"] = pd.to_numeric(out["average_knockout_path_difficulty"], errors="coerce").fillna(0.0)
     out["pairwise_strength_rank"] = pd.to_numeric(out["pairwise_strength_rank"], errors="coerce")
-    out["tournament_path_advantage_score"] = -out["average_knockout_path_difficulty"]
+    out["pairwise_strength_score"] = pd.to_numeric(out.get("pairwise_strength_score", out.get("strength_value", 0.0)), errors="coerce")
+    out["champion_rank"] = pd.to_numeric(out["champion_rate"], errors="coerce").rank(method="first", ascending=False).astype(int)
+    out["champion_minus_pairwise_rank"] = out["champion_rank"] - out["pairwise_strength_rank"]
+    out["path_difficulty_rank"] = out["average_knockout_path_difficulty"].rank(method="first", ascending=False).astype(int)
+    mean_difficulty = float(out["average_knockout_path_difficulty"].mean()) if len(out) else 0.0
+    out["path_advantage_score"] = mean_difficulty - out["average_knockout_path_difficulty"]
+    out["tournament_path_advantage_score"] = out["path_advantage_score"]
     return out.sort_values("champion_rate", ascending=False, ignore_index=True)
 
 
@@ -729,6 +848,7 @@ def _write_model_card(
     selected_variant: str,
     metrics: pd.DataFrame,
     calibration_confidence: pd.DataFrame,
+    calibration_status: pd.DataFrame,
     champion_rates: pd.DataFrame,
     suspicion_flags: pd.DataFrame,
     notes: list[str],
@@ -763,6 +883,10 @@ def _write_model_card(
         _markdown_table(metrics.head(10)),
         "",
         "## Calibration Summary",
+        "",
+        _markdown_table(calibration_status),
+        "",
+        "Temperature calibration is fitted only on validation predictions. If `apply_to_simulation_outcomes` is false, calibrated 1X2 probabilities are diagnostic/reporting outputs only; Monte Carlo score-rate simulation still uses the model lambdas.",
         "",
         _markdown_table(calibration_confidence),
         "",
@@ -1166,8 +1290,15 @@ def main(argv: list[str] | None = None) -> None:
         fixture_predictions_path = data_out / "final_fixture_predictions.csv"
         _write(comparison["summary"], metrics_path, "final_model_comparison_metrics", args.config, {}, overwrite)
         _write(comparison["predictions"], predictions_path, "final_model_comparison_predictions", args.config, {}, overwrite)
+        calibration_status = pd.DataFrame()
         if fixture_predictions:
             fixture_predictions_frame = pd.concat(fixture_predictions, ignore_index=True)
+            fixture_predictions_frame, calibration_status = _apply_temperature_calibration(
+                config=config,
+                predictions=comparison["predictions"],
+                fixture_predictions=fixture_predictions_frame,
+                table_out=table_out,
+            )
             _write(
                 fixture_predictions_frame,
                 fixture_predictions_path,
@@ -1406,7 +1537,11 @@ def main(argv: list[str] | None = None) -> None:
                 num_sims=n_sims,
                 model_variant=selected_variant,
             )
-        strength_frame = _team_strength_rank(fixtures, fixture_predictions_frame)
+        pairwise_path = ROOT / "data" / "processed" / "pairwise_top_team_matrix.csv"
+        if pairwise_path.exists():
+            strength_frame = _pairwise_strength_rank(load_csv_frame(pairwise_path))
+        else:
+            strength_frame = _team_strength_rank(fixtures, fixture_predictions_frame)
         decomposition = _champion_decomposition(sim_result["stage_rates"], opponent_freq_frame, strength_frame)
         decomposition.to_csv(table_out / "champion_decomposition_table.csv", index=False)
         _write(
@@ -1433,6 +1568,7 @@ def main(argv: list[str] | None = None) -> None:
             selected_variant=selected_variant,
             metrics=comparison["summary"],
             calibration_confidence=calibration_confidence,
+            calibration_status=calibration_status,
             champion_rates=sim_result["champion_rates"],
             suspicion_flags=suspicion_flags,
             notes=notes,

@@ -66,7 +66,15 @@ simulation:
   show_progress: false
   progress_update_every: 1000
   penalty_strength_alpha: 0.15
+  penalty_min_probability: 0.40
+  penalty_max_probability: 0.60
   collect_path_traces: true
+calibration:
+  enabled: true
+  method: temperature
+  fit_split: validation
+  apply_to_fixture_predictions: true
+  apply_to_simulation_outcomes: false
 posterior:
   draws: 500
 artifacts:

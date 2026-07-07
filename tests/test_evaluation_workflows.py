@@ -119,3 +119,55 @@ def test_pairwise_top_team_matrix_writes_model_probabilities(tmp_path: Path) -> 
 
     assert {"team_a", "team_b", "lambda_a", "lambda_b", "p_team_a_win", "p_draw", "p_team_b_win"} <= set(out.columns)
     assert len(out) == 6
+
+
+def test_pairwise_matrix_uses_clean_symmetric_team_context(tmp_path: Path) -> None:
+    matches = tmp_path / "matches.csv"
+    fixtures = tmp_path / "fixtures.csv"
+    _matches().to_csv(matches, index=False)
+    pd.DataFrame(
+        [
+            {
+                "fixture_id": "stale",
+                "stage": "group",
+                "group": "A",
+                "team_a": "A",
+                "team_b": "B",
+                "neutral_site": True,
+                "team_a_rating": 2000,
+                "team_b_rating": 1000,
+                "rolling_goals_for_a": 9,
+                "rolling_goals_for_b": 1,
+            },
+            {
+                "fixture_id": "other",
+                "stage": "group",
+                "group": "A",
+                "team_a": "C",
+                "team_b": "D",
+                "neutral_site": True,
+                "team_a_rating": 1800,
+                "team_b_rating": 1700,
+                "rolling_goals_for_a": 2,
+                "rolling_goals_for_b": 2,
+            },
+        ]
+    ).to_csv(fixtures, index=False)
+    args = Namespace(
+        config=str(tmp_path / "missing.yaml"),
+        match_features=str(matches),
+        fixture_input=str(fixtures),
+        model_variant="regularized_poisson_v1",
+        top_n=4,
+        watched_teams="",
+        output=str(tmp_path / "pairwise.csv"),
+        report_output=str(tmp_path / "pairwise.md"),
+    )
+
+    out = build_pairwise_matrix(args)
+    ab = out[(out["team_a"] == "A") & (out["team_b"] == "B")].iloc[0]
+    ba = out[(out["team_a"] == "B") & (out["team_b"] == "A")].iloc[0]
+
+    assert abs(ab["lambda_a"] - ba["lambda_b"]) < 1e-9
+    assert abs(ab["lambda_b"] - ba["lambda_a"]) < 1e-9
+    assert abs(ab["p_team_a_win"] - ba["p_team_b_win"]) < 1e-9

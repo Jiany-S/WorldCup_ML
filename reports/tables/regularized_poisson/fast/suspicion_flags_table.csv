@@ -1,11 +1,5 @@
 flag,team,severity,details
-low_champion_pairwise_top10_overlap,,warning,overlap=1/10
-high_champion_outside_top25_strength,Bosnia and Herzegovina,warning,champion_rate=0.0364; strength_rank=45
-high_champion_outside_top25_strength,Czech Republic,warning,champion_rate=0.0340; strength_rank=34
-high_champion_outside_top25_strength,Austria,warning,champion_rate=0.0318; strength_rank=26
-high_champion_given_final_non_elite,Bosnia and Herzegovina,warning,champion_given_final=0.5833
-high_champion_given_final_non_elite,Curaçao,warning,champion_given_final=0.6397
-high_champion_given_final_non_elite,Tunisia,warning,champion_given_final=0.5957
+low_champion_pairwise_top10_overlap,,warning,overlap=2/10
 large_model_disagreement,Argentina,info,champion_rate_spread=0.1584
 large_model_disagreement,Norway,info,champion_rate_spread=0.0924
 large_model_disagreement,Morocco,info,champion_rate_spread=0.0704

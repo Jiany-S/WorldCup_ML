@@ -30,6 +30,14 @@
 
 ## Calibration Summary
 
+| enabled   | method      | model_variant          |   temperature | apply_to_fixture_predictions   | apply_to_simulation_outcomes   | note                                                         |
+|:----------|:------------|:-----------------------|--------------:|:-------------------------------|:-------------------------------|:-------------------------------------------------------------|
+| True      | temperature | baseline_v1            |          0.9  | True                           | False                          | score-rate simulation lambdas are not probability-calibrated |
+| True      | temperature | baseline_v2            |          1.1  | True                           | False                          | score-rate simulation lambdas are not probability-calibrated |
+| True      | temperature | regularized_poisson_v1 |          0.95 | True                           | False                          | score-rate simulation lambdas are not probability-calibrated |
+
+Temperature calibration is fitted only on validation predictions. If `apply_to_simulation_outcomes` is false, calibrated 1X2 probabilities are diagnostic/reporting outputs only; Monte Carlo score-rate simulation still uses the model lambdas.
+
 |   bin |   bin_lower |   bin_upper |   count |   confidence_mean |   accuracy |
 |------:|------------:|------------:|--------:|------------------:|-----------:|
 |     0 |         0   |         0.1 |       0 |          0        |   0        |
@@ -65,18 +73,14 @@
 
 ## Suspicion Flags
 
-| flag                                 | team                   | severity   | details                                |
-|:-------------------------------------|:-----------------------|:-----------|:---------------------------------------|
-| low_champion_pairwise_top10_overlap  |                        | warning    | overlap=1/10                           |
-| high_champion_outside_top25_strength | Austria                | warning    | champion_rate=0.0375; strength_rank=26 |
-| high_champion_outside_top25_strength | Czech Republic         | warning    | champion_rate=0.0323; strength_rank=34 |
-| high_champion_outside_top25_strength | Bosnia and Herzegovina | warning    | champion_rate=0.0320; strength_rank=45 |
-| high_champion_given_final_non_elite  | Curaçao                | warning    | champion_given_final=0.5928            |
-| large_model_disagreement             | Argentina              | info       | champion_rate_spread=0.1554            |
-| large_model_disagreement             | Norway                 | info       | champion_rate_spread=0.0923            |
-| large_model_disagreement             | Morocco                | info       | champion_rate_spread=0.0702            |
-| large_model_disagreement             | Belgium                | info       | champion_rate_spread=0.0687            |
-| large_model_disagreement             | Portugal               | info       | champion_rate_spread=0.0630            |
+| flag                                | team      | severity   | details                     |
+|:------------------------------------|:----------|:-----------|:----------------------------|
+| low_champion_pairwise_top10_overlap |           | warning    | overlap=2/10                |
+| large_model_disagreement            | Argentina | info       | champion_rate_spread=0.1554 |
+| large_model_disagreement            | Norway    | info       | champion_rate_spread=0.0923 |
+| large_model_disagreement            | Morocco   | info       | champion_rate_spread=0.0702 |
+| large_model_disagreement            | Belgium   | info       | champion_rate_spread=0.0687 |
+| large_model_disagreement            | Portugal  | info       | champion_rate_spread=0.0630 |
 
 ## Known Limitations
 

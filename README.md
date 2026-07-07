@@ -149,6 +149,7 @@ Use the modes separately:
 python scripts/tune_regularized_poisson.py --matches data/processed/match_features_rated.csv --cutoffs 2023-06-01,2024-06-01,2025-06-01 --team-regularization 4,8,12 --covariate-regularization 6,12,24 --covariate-sets ratings,ratings_form,all_safe
 python scripts/build_pairwise_top_team_matrix.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml --top-n 16
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson.yaml
+python scripts/audit_regularized_poisson_realism.py --config configs/final_pipeline_report_regularized_poisson.yaml
 ```
 
 Final claims should be made only after out-of-sample validation and diagnostic review. Odds and odds-derived signals are intentionally excluded.
@@ -162,7 +163,7 @@ python scripts/diagnose_simulated_paths.py --config configs/final_pipeline_repor
 python scripts/analyze_simulated_path_traces.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml --model-variant regularized_poisson_v1 --generate-if-missing --num-sims 200 --seed 42
 ```
 
-Report runs write `final_model_card.md`, champion decomposition, suspicion flags, per-model champion comparison, calibration bins, and optional path-trace opponent frequencies. Pre-tournament mode does not update fitted team state unless dynamic tournament updates are explicitly enabled and labeled. Live/in-tournament mode should use a separate input file and cutoff.
+Report runs write `final_model_card.md`, champion decomposition, suspicion flags, per-model champion comparison, calibration bins, and optional path-trace opponent frequencies. The pairwise matrix is rebuilt from latest team-level features for clean neutral-site contexts rather than stale fixture rows. Temperature calibration can add calibrated fixture probability columns, but score-rate Monte Carlo simulation remains lambda-based unless explicitly documented otherwise. Penalty shootouts use a mild configurable strength edge clipped by default to 40%-60%. Pre-tournament mode does not update fitted team state unless dynamic tournament updates are explicitly enabled and labeled. Live/in-tournament mode should use a separate input file and cutoff.
 
 To build report-mode match features from the free `martj42/international_results` CSV, place `results.csv` at `data/raw/international_results/results.csv` with columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`, then run:
 

@@ -18,6 +18,9 @@ def test_penalty_probability_is_mild_not_lambda_ratio_dominated() -> None:
 
     assert 0.55 < p < 0.60
     assert p < raw_ratio
+    assert penalty_shootout_probability(10.0, 0.1, alpha=1.0) <= 0.60
+    assert penalty_shootout_probability(0.1, 10.0, alpha=1.0) >= 0.40
+    assert penalty_shootout_probability(1.0, 1.0) == 0.5
     assert penalty_shootout_probability(None, None) == 0.5
 
 
@@ -52,7 +55,7 @@ def test_path_frequency_and_decomposition_schema() -> None:
     decomposition = _champion_decomposition(stage, freq, strength)
 
     assert {"model_variant", "team", "round", "opponent", "frequency_given_reached_round"} <= set(freq.columns)
-    assert {"champion_given_final", "average_knockout_path_difficulty", "pairwise_strength_rank", "tournament_path_advantage_score"} <= set(decomposition.columns)
+    assert {"champion_given_final", "average_knockout_path_difficulty", "pairwise_strength_rank", "path_advantage_score"} <= set(decomposition.columns)
 
 
 def test_suspicion_flags_schema_and_no_odds_requirement() -> None:
