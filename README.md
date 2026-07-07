@@ -17,6 +17,7 @@ Sprint 5 adds final integration and report-readiness on top of Sprint 4's option
 - Ingestion stubs plus one working CSV-based ingestion path
 - Team-match long, team-state, rating/ranking, fixture-input, optional xG, context, and validation contracts
 - Replaceable baseline match model plus a feature-aware Sprint 2 baseline v2
+- Fitted `RegularizedPoissonStrengthModel` for opponent-adjusted attack/defense and learned covariate effects without odds data
 - Optional static Bayesian Poisson model for Sprint 3 smoke workflows
 - Optional dynamic Bayesian team-strength model for Sprint 4 smoke workflows
 - Final Sprint 5 pipeline for model comparison, simulation outputs, diagnostics, report tables, and figures
@@ -130,6 +131,12 @@ python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
 ```
 
 Credible final predictions require `data/processed/fixture_prediction_input.csv` and a real historical `data/processed/match_features.csv`. Placeholder fixtures and the tiny sample match data are only for smoke testing and are disabled or inappropriate for final claims.
+
+The preferred lightweight non-Bayesian report model is `regularized_poisson_v1`, implemented by `RegularizedPoissonStrengthModel`. It fits a Poisson goal-scoring likelihood with shrunk team attack/defense effects and learned leakage-safe covariate effects instead of relying on hand-tuned feature weights. It explicitly excludes bookmaker odds, betting odds, market odds, implied odds, and odds-derived fields from prediction, training, calibration, and simulation.
+
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml
+```
 
 To build report-mode match features from the free `martj42/international_results` CSV, place `results.csv` at `data/raw/international_results/results.csv` with columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`, then run:
 

@@ -1,0 +1,73 @@
+# Fast report config for the fitted regularized Poisson strength model.
+inputs:
+  match_features: data/processed/match_features_rated.csv
+  fixture_prediction_input: data/processed/fixture_prediction_input_rated.csv
+  allow_placeholder_fixtures: false
+outputs:
+  data_dir: data/processed/regularized_poisson/fast
+  reports_tables_dir: reports/tables/regularized_poisson/fast
+  reports_figures_dir: reports/figures/regularized_poisson/fast
+reporting:
+  generate_plots: false
+models:
+  baseline_poisson:
+    enabled: true
+    model_name: baseline_poisson
+    model_variant: baseline_v1
+  feature_baseline:
+    enabled: true
+    model_name: feature_aware_baseline_v2
+    model_variant: baseline_v2
+    form_weight: 0.10
+    defense_weight: 0.06
+    rating_weight: 0.08
+    rank_weight: 0.0
+    max_log_adjustment: 0.35
+  regularized_poisson_strength:
+    enabled: true
+    model_name: regularized_poisson_strength
+    model_variant: regularized_poisson_v1
+    team_regularization: 8.0
+    covariate_regularization: 12.0
+    home_regularization: 20.0
+    max_iter: 300
+    min_rate: 0.15
+    max_rate: 6.0
+    covariate_allowlist:
+      - rating_diff
+      - rating_rank_diff
+      - elo_rating_diff
+      - fifa_rank_diff
+      - fifa_points_diff
+      - rolling_goals_for_diff
+      - rolling_goals_against_diff
+      - rolling_goal_diff
+      - xg_diff_a_minus_b
+      - shot_volume_diff
+      - shots_diff_a_minus_b
+      - tempo_diff
+      - event_coverage_diff
+      - data_coverage_diff
+      - host_diff
+  bayesian_static:
+    enabled: false
+    require_bayesian: false
+    model_name: bayesian_static_poisson
+    model_variant: static_bayesian
+  bayesian_dynamic:
+    enabled: false
+    require_bayesian: false
+    model_name: dynamic_bayesian_team_model
+    model_variant: dynamic_bayesian
+evaluation:
+  cutoff_dates:
+    - '2025-06-01'
+simulation:
+  n_sims: 5000
+  random_seed: 42
+  model_variant: regularized_poisson_v1
+  save_per_model_outputs: true
+posterior:
+  draws: 500
+artifacts:
+  overwrite: true

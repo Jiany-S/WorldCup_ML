@@ -7,6 +7,7 @@ from wc26.models.bayesian_static import BayesianStaticPoissonModel
 from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedEnsembleV2Model
 from wc26.models.dynamic_strength import DynamicStrengthModel
 from wc26.models.interface import MatchPredictionModel, ScoreRateSampler
+from wc26.models.regularized_poisson import RegularizedPoissonStrengthModel
 
 __all__ = [
     "BaselinePoissonModel",
@@ -15,6 +16,7 @@ __all__ = [
     "CalibratedEnsembleModel",
     "CalibratedEnsembleV2Model",
     "DynamicStrengthModel",
+    "RegularizedPoissonStrengthModel",
     "DynamicBayesianTeamModel",
     "MatchPredictionModel",
     "ScoreRateSampler",

@@ -22,6 +22,7 @@ from wc26.models.baseline import BaselinePoissonModel
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedEnsembleV2Model
 from wc26.models.dynamic_strength import DynamicStrengthModel
+from wc26.models.regularized_poisson import RegularizedPoissonStrengthModel
 from wc26.models.regularized_team_strength import TeamStrengthCoefficients, TeamStrengthModel
 from wc26.models.regularized_worldcup_poisson import RegularizedWorldCupPoissonModel
 from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel, SportmonksEnrichmentConfig
@@ -227,6 +228,34 @@ def _regularized_worldcup_poisson_params(model_cfg: dict[str, Any]) -> dict[str,
             params[name] = parse_bool(model_cfg[name])
         else:
             params[name] = float(model_cfg[name])
+    return params
+
+
+def _regularized_poisson_strength_params(model_cfg: dict[str, Any]) -> dict[str, Any]:
+    """Extract fitted regularized Poisson strength parameters from config."""
+    params: dict[str, Any] = {}
+    float_names = (
+        "team_regularization",
+        "covariate_regularization",
+        "home_regularization",
+        "learning_rate",
+        "tolerance",
+        "min_rate",
+        "max_rate",
+    )
+    int_names = ("max_iter", "max_goals")
+    for name in float_names:
+        if name in model_cfg:
+            params[name] = float(model_cfg[name])
+    for name in int_names:
+        if name in model_cfg:
+            params[name] = int(model_cfg[name])
+    if "covariate_allowlist" in model_cfg:
+        params["covariate_allowlist"] = [str(value) for value in model_cfg.get("covariate_allowlist") or []]
+    if "model_name" in model_cfg:
+        params["model_name"] = str(model_cfg["model_name"])
+    if "model_variant" in model_cfg:
+        params["model_variant"] = str(model_cfg["model_variant"])
     return params
 
 
@@ -766,6 +795,28 @@ def main(argv: list[str] | None = None) -> None:
             metrics_by_model[model_variant] = result["metrics"]
             predictions_by_model[model_variant] = result["predictions"]
             model = TeamStrengthModel(**params).fit(matches)
+            fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
+            simulation_candidates[model_variant] = {
+                "model_name": model_name,
+                "model_variant": model_variant,
+                "model": model,
+                "posterior_draws": None,
+            }
+
+        if _enabled(config, "regularized_poisson_strength"):
+            model_cfg = _section(models_cfg, "regularized_poisson_strength")
+            model_name, model_variant = _model_labels(model_cfg, "regularized_poisson_strength")
+            params = _regularized_poisson_strength_params(model_cfg)
+            result = _run_backtest(
+                matches,
+                lambda: RegularizedPoissonStrengthModel(**params),
+                cutoffs,
+                model_name,
+                model_variant,
+            )
+            metrics_by_model[model_variant] = result["metrics"]
+            predictions_by_model[model_variant] = result["predictions"]
+            model = RegularizedPoissonStrengthModel(**params).fit(matches)
             fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
             simulation_candidates[model_variant] = {
                 "model_name": model_name,

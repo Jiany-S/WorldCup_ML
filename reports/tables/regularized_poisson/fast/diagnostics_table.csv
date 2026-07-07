@@ -1,0 +1,2 @@
+model_name,model_variant,full_tournament,notes,prediction_rows,probability_sums_valid,stage_rows,monotonic_stage_rates,champion_rows,champion_rate_sum
+regularized_poisson_strength,regularized_poisson_v1,True,final legacy simulation outputs use model_variant=regularized_poisson_v1,3297,True,48,True,48,1.0

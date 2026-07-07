@@ -130,6 +130,26 @@ Backtesting is time-split only. Sportmonks fixture scores are extracted from the
 
 The optional time-decay run keeps the original simple rolling features available and writes separate recency-weighted artifacts. Exponential weights use soft half-lives rather than a universal hard cutoff: 180 days for form, 365 days for strength/profile, 180 days for lineup continuity, and 730 days for H2H context. Matches older than their max-age windows receive zero weight. H2H is a low-impact fixture-level modifier only and is capped at `0.035` log adjustment.
 
+## Regularized Poisson Strength Methodology
+
+`regularized_poisson_v1` is the preferred lightweight non-Bayesian report model. It replaces manually weighted score-rate adjustments with a fitted Poisson goal likelihood:
+
+```text
+log(lambda_team_vs_opp) = intercept + attack_team - defense_opponent + context + learned covariate effects
+```
+
+Each historical match is converted into two team-perspective scoring observations. Team attack and defense parameters are estimated jointly and L2-regularized, so low-data teams shrink toward the global scoring average and unseen teams use neutral attack/defense effects. Continuous covariates are standardized on the training split and the same means/scales are reused at prediction time.
+
+The model uses leakage-safe columns only when present, such as rating edges, ranking edges, rolling goals for/against, optional xG/event edges, event coverage, and neutral/home/host context. Optional columns are ignored cleanly when missing. Covariate coefficients are learned from historical prediction data rather than hard-coded country or feature weights.
+
+Bookmaker odds, betting odds, market odds, implied odds, and odds-derived fields are explicitly excluded. Odds-like columns are filtered even if they appear in input data or a config allowlist.
+
+Run the fast fitted-Poisson report config with:
+
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml
+```
+
 ## Odds-style Model Calibration
 
 The project can convert fixture probabilities into model-derived fair odds:
@@ -179,6 +199,7 @@ The final comparison supports:
 
 - `BaselinePoissonModel`: team attack/defense rate baseline.
 - `FeatureAwareBaselineModel`: baseline plus available feature adjustments.
+- `RegularizedPoissonStrengthModel`: fitted opponent-adjusted Poisson GLM with shrunk team attack/defense effects and learned leakage-safe covariate effects; preferred lightweight non-Bayesian report model.
 - `DynamicStrengthModel`: fast deterministic `dynamic_v1` model that combines internal ratings, recent results, optional xG/event indicators, uncertainty shrinkage, and tournament-local state updates.
 - `SportmonksEnrichedBaselineModel`: explicit optional experiment that starts from the calibrated feature-aware baseline and adds small coverage-gated local Sportmonks rolling-feature adjustments.
 - `BayesianStaticPoissonModel`: optional static Bayesian attack/defense model.
