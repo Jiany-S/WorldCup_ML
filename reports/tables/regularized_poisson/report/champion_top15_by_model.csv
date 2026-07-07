@@ -1,0 +1,46 @@
+model_variant,rank,team,champion_rate
+baseline_v1,1,Morocco,0.0872
+baseline_v1,2,Iran,0.08005
+baseline_v1,3,England,0.0791
+baseline_v1,4,Spain,0.0772
+baseline_v1,5,Brazil,0.07495
+baseline_v1,6,Argentina,0.07395
+baseline_v1,7,Portugal,0.073
+baseline_v1,8,Belgium,0.0553
+baseline_v1,9,Senegal,0.0496
+baseline_v1,10,Algeria,0.04705
+baseline_v1,11,Japan,0.0408
+baseline_v1,12,France,0.03485
+baseline_v1,13,Australia,0.0211
+baseline_v1,14,Egypt,0.01845
+baseline_v1,15,Canada,0.01805
+baseline_v2,1,Argentina,0.1964
+baseline_v2,2,Morocco,0.13015
+baseline_v2,3,Belgium,0.0912
+baseline_v2,4,Portugal,0.09025
+baseline_v2,5,Spain,0.07985
+baseline_v2,6,Brazil,0.0665
+baseline_v2,7,Iran,0.0508
+baseline_v2,8,Germany,0.04985
+baseline_v2,9,England,0.0493
+baseline_v2,10,France,0.04055
+baseline_v2,11,Japan,0.02965
+baseline_v2,12,Algeria,0.02915
+baseline_v2,13,Senegal,0.018
+baseline_v2,14,Ivory Coast,0.0139
+baseline_v2,15,Norway,0.00855
+regularized_poisson_v1,1,Norway,0.11355
+regularized_poisson_v1,2,Morocco,0.055
+regularized_poisson_v1,3,England,0.04695
+regularized_poisson_v1,4,Canada,0.04535
+regularized_poisson_v1,5,Austria,0.0375
+regularized_poisson_v1,6,Bosnia and Herzegovina,0.03365
+regularized_poisson_v1,7,Czech Republic,0.033
+regularized_poisson_v1,8,Switzerland,0.03115
+regularized_poisson_v1,9,Turkey,0.02885
+regularized_poisson_v1,10,Japan,0.02805
+regularized_poisson_v1,11,Spain,0.0263
+regularized_poisson_v1,12,Algeria,0.02465
+regularized_poisson_v1,13,Brazil,0.024
+regularized_poisson_v1,14,Portugal,0.0238
+regularized_poisson_v1,15,Ecuador,0.02165

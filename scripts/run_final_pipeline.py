@@ -15,7 +15,7 @@ sys.path.append(str(ROOT))
 sys.path.append(str(ROOT / "src"))
 
 from wc26.evaluation.backtesting import run_chronological_backtest
-from wc26.evaluation.calibration import calibration_bins
+from wc26.evaluation.calibration import all_outcome_calibration_bins, calibration_bins, confidence_calibration_bins
 from wc26.evaluation.diagnostics import final_pipeline_diagnostic_summary
 from wc26.evaluation.model_comparison import build_model_comparison_table
 from wc26.models.baseline import BaselinePoissonModel
@@ -509,6 +509,39 @@ def _tagged_simulation_outputs(
         _tag_simulation_frame(result["champion_rates"], candidate),
         _simulation_diagnostics_frame(result, candidate, n_sims=n_sims, random_seed=random_seed),
     )
+
+
+def _champion_top15_by_model(champion_rates_by_model: pd.DataFrame) -> pd.DataFrame:
+    """Return a wide top-15 champion comparison by model variant."""
+    if champion_rates_by_model.empty:
+        return pd.DataFrame()
+    rows: list[pd.DataFrame] = []
+    for variant, frame in champion_rates_by_model.groupby("model_variant"):
+        top = frame.sort_values("champion_rate", ascending=False).head(15).copy()
+        top.insert(0, "rank", range(1, len(top) + 1))
+        top["model_variant"] = variant
+        rows.append(top[["model_variant", "rank", "team", "champion_rate"]])
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+
+def _champion_disagreement(champion_rates_by_model: pd.DataFrame) -> pd.DataFrame:
+    """Summarize teams with largest champion-rate spread across variants."""
+    if champion_rates_by_model.empty:
+        return pd.DataFrame()
+    pivot = champion_rates_by_model.pivot_table(
+        index="team",
+        columns="model_variant",
+        values="champion_rate",
+        aggfunc="first",
+    ).fillna(0.0)
+    out = pivot.reset_index()
+    variants = [col for col in out.columns if col != "team"]
+    if not variants:
+        return pd.DataFrame()
+    out["min_champion_rate"] = out[variants].min(axis=1)
+    out["max_champion_rate"] = out[variants].max(axis=1)
+    out["champion_rate_spread"] = out["max_champion_rate"] - out["min_champion_rate"]
+    return out.sort_values("champion_rate_spread", ascending=False, ignore_index=True)
 
 
 def _write_sportmonks_usage_reports(
@@ -1023,6 +1056,15 @@ def main(argv: list[str] | None = None) -> None:
                 params,
                 overwrite,
             )
+            champion_by_model_frame = pd.concat(champion_by_model, ignore_index=True)
+            _champion_top15_by_model(champion_by_model_frame).to_csv(
+                table_out / "champion_top15_by_model.csv",
+                index=False,
+            )
+            _champion_disagreement(champion_by_model_frame).to_csv(
+                table_out / "champion_disagreement_table.csv",
+                index=False,
+            )
 
         champion_table = champion_probability_table(sim_result["champion_rates"])
         stage_table = top_stage_probability_table(sim_result["stage_rates"], stage_col="reach_final_rate")
@@ -1035,6 +1077,14 @@ def main(argv: list[str] | None = None) -> None:
         if not comparison["predictions"].empty:
             calibration = calibration_bins(comparison["predictions"], outcome="team_a_win", n_bins=5)
             calibration.to_csv(table_out / "calibration_table.csv", index=False)
+            all_outcome_calibration_bins(comparison["predictions"], n_bins=10).to_csv(
+                table_out / "calibration_by_outcome_table.csv",
+                index=False,
+            )
+            confidence_calibration_bins(comparison["predictions"], n_bins=10).to_csv(
+                table_out / "calibration_confidence_table.csv",
+                index=False,
+            )
 
         if _enabled(config, "sportmonks_enriched"):
             _write_sportmonks_usage_reports(comparison["predictions"], fixture_predictions_frame, table_out)

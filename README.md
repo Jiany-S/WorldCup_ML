@@ -138,6 +138,21 @@ The preferred lightweight non-Bayesian report model is `regularized_poisson_v1`,
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml
 ```
 
+Use the modes separately:
+
+- Smoke mode checks interfaces quickly with small simulations.
+- Tuning mode runs rolling-origin validation and selects parameters by out-of-sample log loss, Brier score, and RPS.
+- Report mode uses multiple cutoff dates, larger simulations, and real fixture inputs.
+- Diagnostic mode writes calibration bins, per-model simulation disagreement, and pairwise elite-team probability matrices.
+
+```bash
+python scripts/tune_regularized_poisson.py --matches data/processed/match_features_rated.csv --cutoffs 2023-06-01,2024-06-01,2025-06-01 --team-regularization 4,8,12 --covariate-regularization 6,12,24 --covariate-sets ratings,ratings_form,all_safe
+python scripts/build_pairwise_top_team_matrix.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml --top-n 16
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson.yaml
+```
+
+Final claims should be made only after out-of-sample validation and diagnostic review. Odds and odds-derived signals are intentionally excluded.
+
 To build report-mode match features from the free `martj42/international_results` CSV, place `results.csv` at `data/raw/international_results/results.csv` with columns such as `date`, `home_team`, `away_team`, `home_score`, `away_score`, `tournament`, `city`, `country`, and `neutral`, then run:
 
 ```bash

@@ -103,10 +103,24 @@ def run_chronological_backtest(
         metric_rows.append(metrics)
         prediction_frames.append(predictions)
 
+    combined_predictions = pd.concat(prediction_frames, ignore_index=True)
+    combined_metrics = score_prediction_table(combined_predictions)
+    combined_metrics.insert(0, "split", "combined")
+    combined_metrics.insert(1, "train_rows", 0)
+    metric_rows.append(combined_metrics)
     return {
-        "predictions": pd.concat(prediction_frames, ignore_index=True),
+        "predictions": combined_predictions,
         "metrics": pd.concat(metric_rows, ignore_index=True),
     }
+
+
+def run_rolling_origin_backtest(
+    matches: pd.DataFrame,
+    model_factory: ModelFactory,
+    cutoff_dates: list[str | pd.Timestamp],
+) -> dict[str, pd.DataFrame]:
+    """Run rolling-origin backtests across multiple chronological cutoffs."""
+    return run_chronological_backtest(matches, model_factory, cutoff_dates)
 
 
 def leave_one_tournament_out_backtest(
@@ -131,4 +145,5 @@ def leave_one_tournament_out_backtest(
     metrics = score_prediction_table(predictions)
     metrics.insert(0, "split", tournament)
     metrics.insert(1, "train_rows", len(train))
+    metrics.insert(2, "test_rows", len(test))
     return {"predictions": predictions, "metrics": metrics}

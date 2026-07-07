@@ -43,7 +43,7 @@ def compare_prediction_metric_tables(
     if not frames:
         return pd.DataFrame(columns=MODEL_COLUMNS + REQUIRED_METRIC_COLUMNS)
     combined = pd.concat(frames, ignore_index=True)
-    sort_cols = ["log_loss", "brier_score"]
+    sort_cols = [col for col in ["log_loss", "brier_score", "rps"] if col in combined.columns]
     return combined.sort_values(sort_cols, ascending=True, ignore_index=True)
 
 
@@ -51,12 +51,16 @@ def summarize_model_metrics(metrics: pd.DataFrame) -> pd.DataFrame:
     """Summarize model metrics across splits for report comparison."""
     if metrics.empty:
         return pd.DataFrame(
-            columns=["model_name", "model_variant", "n_splits", "n_predictions", "log_loss", "brier_score"]
+            columns=["model_name", "model_variant", "n_splits", "n_predictions", "log_loss", "brier_score", "rps"]
         )
     missing = set(MODEL_COLUMNS + REQUIRED_METRIC_COLUMNS) - set(metrics.columns)
     if missing:
         raise ValueError(f"Missing columns for metric summary: {sorted(missing)}")
     frame = metrics.copy()
+    if "split" in frame.columns and frame["split"].astype(str).eq("combined").any():
+        non_combined = frame[~frame["split"].astype(str).eq("combined")].copy()
+        if not non_combined.empty:
+            frame = non_combined
     if "n_predictions" not in frame.columns:
         frame["n_predictions"] = 0
     summary = (
@@ -69,6 +73,10 @@ def summarize_model_metrics(metrics: pd.DataFrame) -> pd.DataFrame:
         )
         .sort_values(["log_loss", "brier_score"], ascending=True, ignore_index=True)
     )
+    if "rps" in frame.columns:
+        rps = frame.groupby(MODEL_COLUMNS, as_index=False).agg(rps=("rps", "mean"))
+        summary = summary.drop(columns=["rps"], errors="ignore").merge(rps, on=MODEL_COLUMNS, how="left")
+        summary = summary.sort_values(["log_loss", "brier_score", "rps"], ascending=True, ignore_index=True)
     return summary
 
 

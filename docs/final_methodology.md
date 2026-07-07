@@ -215,10 +215,22 @@ Model quality is compared with chronological backtests using:
 
 - multiclass log loss
 - multiclass Brier score
+- ranked probability score (RPS)
 - prediction counts
 - cutoff/split labels
 
-`configs/final_pipeline_smoke.yaml` uses smoke-safe cutoffs and runtime settings. `configs/final_pipeline_report.yaml` uses report-oriented settings and should be paired with a larger historical dataset and more deliberate cutoff dates.
+Rolling-origin validation uses multiple cutoff dates. Each split trains strictly before the cutoff and tests on rows on or after that cutoff, and the metric output includes both per-cutoff rows and a combined out-of-sample row. Tournament holdout validation trains outside a selected tournament and tests only on that tournament when tournament labels are available.
+
+`configs/final_pipeline_smoke.yaml` uses smoke-safe cutoffs and runtime settings. Tuning mode uses scripts such as `scripts/tune_regularized_poisson.py` to choose model parameters by out-of-sample log loss, Brier score, and RPS. Report mode uses configs such as `configs/final_pipeline_report_regularized_poisson.yaml` with multiple cutoffs and larger simulations. Diagnostic mode writes extra artifacts such as calibration bins, per-model simulation disagreement, and pairwise top-team matrices.
+
+Final model claims require out-of-sample validation, not only plausible champion tables. Bookmaker odds, betting odds, market odds, implied odds, and odds-derived fields are intentionally excluded from prediction, training, tuning, calibration, and simulation.
+
+Regularized Poisson tuning:
+
+```bash
+python scripts/tune_regularized_poisson.py --matches data/processed/match_features_rated.csv --cutoffs 2023-06-01,2024-06-01,2025-06-01 --team-regularization 4,8,12 --covariate-regularization 6,12,24 --covariate-sets ratings,ratings_form,all_safe --output data/processed/regularized_poisson_tuning_results.csv --report-output reports/tables/regularized_poisson_tuning.md
+python scripts/build_pairwise_top_team_matrix.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml --top-n 16 --output data/processed/pairwise_top_team_matrix.csv --report-output reports/tables/pairwise_top_team_matrix.md
+```
 
 ## Historical World Cup Replay Validation
 

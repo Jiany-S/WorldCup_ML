@@ -25,8 +25,8 @@ def test_compare_prediction_metric_tables_adds_model_columns_and_sorts() -> None
 def test_summarize_model_metrics_averages_splits() -> None:
     frame = pd.DataFrame(
         [
-            {"model_name": "m", "model_variant": "v", "n_predictions": 2, "log_loss": 1.0, "brier_score": 0.5},
-            {"model_name": "m", "model_variant": "v", "n_predictions": 3, "log_loss": 0.8, "brier_score": 0.3},
+            {"model_name": "m", "model_variant": "v", "n_predictions": 2, "log_loss": 1.0, "brier_score": 0.5, "rps": 0.2},
+            {"model_name": "m", "model_variant": "v", "n_predictions": 3, "log_loss": 0.8, "brier_score": 0.3, "rps": 0.1},
         ]
     )
 
@@ -35,6 +35,20 @@ def test_summarize_model_metrics_averages_splits() -> None:
     assert out.loc[0, "n_splits"] == 2
     assert out.loc[0, "n_predictions"] == 5
     assert out.loc[0, "log_loss"] == pytest.approx(0.9)
+    assert out.loc[0, "rps"] == pytest.approx(0.15)
+
+
+def test_summarize_model_metrics_ignores_combined_detail_row() -> None:
+    frame = pd.DataFrame(
+        [
+            {"model_name": "m", "model_variant": "v", "split": "2024", "n_predictions": 2, "log_loss": 1.0, "brier_score": 0.5},
+            {"model_name": "m", "model_variant": "v", "split": "combined", "n_predictions": 2, "log_loss": 0.2, "brier_score": 0.1},
+        ]
+    )
+
+    out = summarize_model_metrics(frame)
+
+    assert out.loc[0, "log_loss"] == pytest.approx(1.0)
 
 
 def test_build_model_comparison_table_combines_predictions() -> None:

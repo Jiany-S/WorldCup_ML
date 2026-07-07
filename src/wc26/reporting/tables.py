@@ -43,5 +43,10 @@ def metric_comparison_table(metrics: pd.DataFrame) -> pd.DataFrame:
     missing = required - set(metrics.columns)
     if missing:
         raise ValueError(f"Missing metric comparison columns: {sorted(missing)}")
-    columns = [col for col in ["model_name", "model_variant", "n_splits", "n_predictions", "log_loss", "brier_score"] if col in metrics.columns]
-    return metrics[columns].copy().sort_values(["log_loss", "brier_score"], ascending=True, ignore_index=True)
+    columns = [
+        col
+        for col in ["model_name", "model_variant", "n_splits", "n_predictions", "log_loss", "brier_score", "rps"]
+        if col in metrics.columns
+    ]
+    sort_cols = [col for col in ["log_loss", "brier_score", "rps"] if col in metrics.columns]
+    return metrics[columns].copy().sort_values(sort_cols, ascending=True, ignore_index=True)

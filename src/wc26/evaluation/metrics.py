@@ -60,6 +60,36 @@ def brier_score(predictions: pd.DataFrame, actual_col: str = "actual_outcome") -
     return sum(scores) / len(scores)
 
 
+def ranked_probability_score(predictions: pd.DataFrame, actual_col: str = "actual_outcome") -> float:
+    """Compute ranked probability score for ordered 1X2 outcomes.
+
+    Outcome order is team-a win, draw, team-b win. RPS compares cumulative
+    predicted probabilities with cumulative one-hot actual outcomes and is a
+    proper score for ordered categorical predictions.
+    """
+    validate_probability_columns(predictions)
+    if actual_col not in predictions.columns:
+        raise ValueError(f"Missing actual outcome column: {actual_col}")
+    scores: list[float] = []
+    for row in predictions.itertuples(index=False):
+        actual = getattr(row, actual_col)
+        if actual not in OUTCOMES:
+            raise ValueError(f"Unknown actual outcome: {actual}")
+        pred_cumulative = []
+        actual_cumulative = []
+        pred_running = 0.0
+        actual_running = 0.0
+        for outcome in OUTCOMES[:-1]:
+            pred_running += float(getattr(row, f"p_{outcome}"))
+            actual_running += 1.0 if actual == outcome else 0.0
+            pred_cumulative.append(pred_running)
+            actual_cumulative.append(actual_running)
+        scores.append(sum((p - a) ** 2 for p, a in zip(pred_cumulative, actual_cumulative)) / (len(OUTCOMES) - 1))
+    if not scores:
+        raise ValueError("Cannot score an empty prediction table")
+    return sum(scores) / len(scores)
+
+
 def score_prediction_table(predictions: pd.DataFrame, actual_col: str = "actual_outcome") -> pd.DataFrame:
     """Return a one-row metric table for a model-predictions table."""
     return pd.DataFrame(
@@ -68,6 +98,7 @@ def score_prediction_table(predictions: pd.DataFrame, actual_col: str = "actual_
                 "n_predictions": len(predictions),
                 "log_loss": log_loss(predictions, actual_col=actual_col),
                 "brier_score": brier_score(predictions, actual_col=actual_col),
+                "rps": ranked_probability_score(predictions, actual_col=actual_col),
             }
         ]
     )
