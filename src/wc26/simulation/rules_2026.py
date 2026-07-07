@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Iterable, Mapping
 
 import pandas as pd
+import numpy as np
 
 NUM_TEAMS = 48
 NUM_GROUPS = 12
@@ -247,11 +248,13 @@ def rank_group_table(
     group_results: pd.DataFrame | None = None,
     conduct_scores: Mapping[str, float] | None = None,
     fifa_rankings: Mapping[str, float] | None = None,
+    rng: np.random.Generator | None = None,
 ) -> pd.DataFrame:
     """Rank a group table using FIFA 2026 tie-break ordering."""
     ranked = table.copy()
     ranked["conduct_score"] = ranked["team"].map(dict(conduct_scores or {})).fillna(0.0)
     ranked["fifa_ranking_score"] = ranked["team"].map(dict(fifa_rankings or {})).fillna(0.0)
+    ranked["random_lot"] = rng.random(len(ranked)) if rng is not None else 0.0
     ranked["head_to_head_points"] = 0
     ranked["head_to_head_goal_difference"] = 0
     ranked["head_to_head_goals_for"] = 0
@@ -278,15 +281,17 @@ def rank_group_table(
         "goals_for",
         "conduct_score",
         "fifa_ranking_score",
+        "random_lot",
         "team",
     ]
-    ascending = [False, False, False, False, False, False, False, False, True]
+    ascending = [False, False, False, False, False, False, False, False, True, True]
     return ranked.sort_values(ranking_cols, ascending=ascending).reset_index(drop=True)
 
 
 def select_best_third(
     ranked_groups: Mapping[str, pd.DataFrame],
     best_third_slots: int = BEST_THIRD_SLOTS,
+    rng: np.random.Generator | None = None,
 ) -> pd.DataFrame:
     """Select best third-placed teams across groups."""
     third_rows = []
@@ -315,9 +320,11 @@ def select_best_third(
         third_df["conduct_score"] = 0.0
     if "fifa_ranking_score" not in third_df.columns:
         third_df["fifa_ranking_score"] = 0.0
+    if "random_lot" not in third_df.columns:
+        third_df["random_lot"] = rng.random(len(third_df)) if rng is not None else 0.0
     ranked = third_df.sort_values(
-        ["points", "goal_difference", "goals_for", "conduct_score", "fifa_ranking_score", "team"],
-        ascending=[False, False, False, False, False, True],
+        ["points", "goal_difference", "goals_for", "conduct_score", "fifa_ranking_score", "random_lot", "team"],
+        ascending=[False, False, False, False, False, True, True],
     ).reset_index(drop=True)
     return ranked.head(min(best_third_slots, len(ranked)))
 
@@ -325,6 +332,7 @@ def select_best_third(
 def advance_from_groups(
     ranked_groups: Mapping[str, pd.DataFrame],
     best_third_slots: int = BEST_THIRD_SLOTS,
+    rng: np.random.Generator | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Return top-two qualifiers and best-third qualifiers."""
     top_two_rows = []
@@ -336,7 +344,7 @@ def advance_from_groups(
             top_two_rows.append(row)
 
     top_two = pd.DataFrame(top_two_rows)
-    best_third = select_best_third(ranked_groups, best_third_slots=best_third_slots)
+    best_third = select_best_third(ranked_groups, best_third_slots=best_third_slots, rng=rng)
     return {"top_two": top_two, "best_third": best_third}
 
 

@@ -107,6 +107,7 @@ def simulate_dynamic_tournament(
     knockout_update_weight: float = 0.12,
     max_state_delta_per_match: float = 0.06,
     collect_state_traces: bool = False,
+    penalty_strength_alpha: float = 0.15,
 ) -> dict[str, Any]:
     """Run a dynamic World Cup simulation with per-simulation state updates."""
     if n_sims <= 0:
@@ -167,6 +168,7 @@ def simulate_dynamic_tournament(
                     model_variant=model_variant,
                     collect_state_traces=collect_state_traces,
                     state_trace_rows=state_trace_rows,
+                    penalty_strength_alpha=penalty_strength_alpha,
                 )
                 last_knockout_rows = knockout_rows
                 last_bracket_rows = bracket_rows
@@ -248,7 +250,7 @@ def _simulate_dynamic_groups(
                 else None
             )
             state_trace_rows.extend(state.update_after_match(result, stage="group", trace_meta=trace_meta))
-        ranked[str(group)] = _rank_group_stats_rows(stats, results)
+        ranked[str(group)] = _rank_group_stats_rows(stats, results, rng=rng)
     return ranked
 
 
@@ -271,6 +273,7 @@ def _simulate_dynamic_knockout_rows(
     model_variant: str,
     collect_state_traces: bool,
     state_trace_rows: list[dict[str, Any]],
+    penalty_strength_alpha: float = 0.15,
 ) -> list[dict[str, Any]]:
     outcomes: dict[int, dict[str, Any]] = {}
     opponent_columns = {
@@ -287,7 +290,15 @@ def _simulate_dynamic_knockout_rows(
                 slot = str(current[f"{side}_slot"])
                 source = int(slot[1:])
                 current[side] = outcomes[source]["winner"] if slot.startswith("W") else outcomes[source]["loser"]
-        result = simulate_dynamic_match(str(current["team_a"]), str(current["team_b"]), model, context=current, rng=rng, knockout=True)
+        result = simulate_dynamic_match(
+            str(current["team_a"]),
+            str(current["team_b"]),
+            model,
+            context=current,
+            rng=rng,
+            knockout=True,
+            penalty_strength_alpha=penalty_strength_alpha,
+        )
         row = {
             "match_no": int(current["match_no"]),
             "stage": str(current["stage"]),

@@ -153,6 +153,11 @@ def test_tiny_synthetic_smoke_final_pipeline_run_succeeds_with_plots_disabled(tm
     assert (data_out / "final_champion_rates.csv").exists()
     assert (data_out / "final_simulation_diagnostics.csv").exists()
     assert (table_out / "model_comparison_table.csv").exists()
+    assert (table_out / "calibration_by_outcome_table.csv").exists()
+    assert (table_out / "calibration_confidence_table.csv").exists()
+    assert (table_out / "champion_decomposition_table.csv").exists()
+    assert (table_out / "suspicion_flags_table.csv").exists()
+    assert (table_out / "final_model_card.md").exists()
     assert not list(figure_out.glob("*.png"))
 
 
@@ -244,6 +249,8 @@ def test_final_pipeline_writes_per_model_simulation_outputs(tmp_path: Path) -> N
     assert {"model_name", "model_variant", "team", "qualify_rate", "champion_rate"}.issubset(stage_by_model.columns)
     assert {"model_name", "model_variant"}.issubset(diagnostics_by_model.columns)
     assert set(champion_by_model["model_variant"]) == {"baseline_v1", "baseline_v2"}
+    assert (table_out / "champion_top15_by_model.csv").exists()
+    assert (table_out / "champion_disagreement_table.csv").exists()
 
 
 def _write_tiny_matches(path: Path) -> None:

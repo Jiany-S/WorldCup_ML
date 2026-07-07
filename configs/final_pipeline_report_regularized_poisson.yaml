@@ -63,8 +63,10 @@ simulation:
   random_seed: 42
   model_variant: regularized_poisson_v1
   save_per_model_outputs: true
-  show_progress: true
+  show_progress: false
   progress_update_every: 1000
+  penalty_strength_alpha: 0.15
+  collect_path_traces: true
 posterior:
   draws: 500
 artifacts:

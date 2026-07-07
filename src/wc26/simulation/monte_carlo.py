@@ -22,6 +22,27 @@ from wc26.simulation.rules_2026 import (
 from wc26.utils.parsing import parse_bool
 
 
+DEFAULT_PENALTY_STRENGTH_ALPHA = 0.15
+
+
+def penalty_shootout_probability(lambda_a: float | None, lambda_b: float | None, *, alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA) -> float:
+    """Return mildly strength-adjusted penalty shootout probability for team A.
+
+    Penalties should not inherit the full regular-time lambda edge. The edge is
+    log(lambda_a / lambda_b), passed through a low-alpha sigmoid; missing or
+    invalid lambdas fall back to 50/50.
+    """
+    try:
+        a = float(lambda_a) if lambda_a is not None else float("nan")
+        b = float(lambda_b) if lambda_b is not None else float("nan")
+    except (TypeError, ValueError):
+        return 0.5
+    if not np.isfinite(a) or not np.isfinite(b) or a <= 0 or b <= 0:
+        return 0.5
+    edge = np.log(a / b)
+    return float(1.0 / (1.0 + np.exp(-float(alpha) * edge)))
+
+
 def _progress_iter(
     n_sims: int,
     *,
@@ -203,7 +224,11 @@ def _head_to_head_values(group_results: list[dict[str, Any]], teams: list[str]) 
     return values
 
 
-def _rank_group_stats_rows(stats: dict[str, dict[str, int]], group_results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _rank_group_stats_rows(
+    stats: dict[str, dict[str, int]],
+    group_results: list[dict[str, Any]],
+    rng: np.random.Generator | None = None,
+) -> list[dict[str, Any]]:
     rows = []
     h2h_by_team = {
         team: {
@@ -227,6 +252,7 @@ def _rank_group_stats_rows(stats: dict[str, dict[str, int]], group_results: list
                 **values,
                 "conduct_score": 0.0,
                 "fifa_ranking_score": 0.0,
+                "random_lot": float(rng.random()) if rng is not None else 0.0,
                 **h2h_by_team[team],
             }
         )
@@ -241,14 +267,19 @@ def _rank_group_stats_rows(stats: dict[str, dict[str, int]], group_results: list
             -row["goals_for"],
             -row["conduct_score"],
             -row["fifa_ranking_score"],
+            row["random_lot"],
             row["team"],
         )
     )
     return rows
 
 
-def _rank_group_stats(stats: dict[str, dict[str, int]], group_results: list[dict[str, Any]]) -> pd.DataFrame:
-    return pd.DataFrame(_rank_group_stats_rows(stats, group_results))
+def _rank_group_stats(
+    stats: dict[str, dict[str, int]],
+    group_results: list[dict[str, Any]],
+    rng: np.random.Generator | None = None,
+) -> pd.DataFrame:
+    return pd.DataFrame(_rank_group_stats_rows(stats, group_results, rng=rng))
 
 
 def _penalty_winner(
@@ -257,9 +288,10 @@ def _penalty_winner(
     lambda_a: float,
     lambda_b: float,
     rng: np.random.Generator,
+    penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
 ) -> tuple[str, str]:
-    total = max(lambda_a + lambda_b, 1e-9)
-    winner = str(rng.choice([team_a, team_b], p=[lambda_a / total, lambda_b / total]))
+    p_a = penalty_shootout_probability(lambda_a, lambda_b, alpha=penalty_strength_alpha)
+    winner = str(rng.choice([team_a, team_b], p=[p_a, 1.0 - p_a]))
     loser = team_b if winner == team_a else team_a
     return winner, loser
 
@@ -268,6 +300,7 @@ def _simulate_knockout_match(
     match_row: pd.Series,
     model: MatchPredictionModel,
     rng: np.random.Generator,
+    penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
 ) -> dict[str, Any]:
     team_a = str(match_row["team_a"])
     team_b = str(match_row["team_b"])
@@ -286,7 +319,7 @@ def _simulate_knockout_match(
         decided_by = "extra_time"
 
     if total_goals_a == total_goals_b:
-        winner, loser = _penalty_winner(team_a, team_b, lambda_a, lambda_b, rng)
+        winner, loser = _penalty_winner(team_a, team_b, lambda_a, lambda_b, rng, penalty_strength_alpha)
         decided_by = "penalties"
     elif total_goals_a > total_goals_b:
         winner, loser = team_a, team_b
@@ -316,6 +349,7 @@ def simulate_knockout_bracket(
     bracket: pd.DataFrame,
     model: MatchPredictionModel,
     rng: np.random.Generator,
+    penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
 ) -> pd.DataFrame:
     """Simulate a full knockout bracket from the round of 32 to the final."""
     match_rows = bracket.sort_values("match_no").reset_index(drop=True)
@@ -338,7 +372,12 @@ def simulate_knockout_bracket(
             team_b = source_outcome["winner"] if str(current["team_b_slot"]).startswith("W") else source_outcome["loser"]
             current["team_b"] = team_b
 
-        outcomes[int(current["match_no"])] = _simulate_knockout_match(current, model=model, rng=rng)
+        outcomes[int(current["match_no"])] = _simulate_knockout_match(
+            current,
+            model=model,
+            rng=rng,
+            penalty_strength_alpha=penalty_strength_alpha,
+        )
 
     return pd.DataFrame([outcomes[match_no] for match_no in sorted(outcomes)]).reset_index(drop=True)
 
@@ -388,7 +427,7 @@ def simulate_group_stage(
         )
 
     return {
-        group: _rank_group_stats(stats, group_results[group])
+        group: _rank_group_stats(stats, group_results[group], rng=rng)
         for group, stats in group_stats.items()
     }
 
@@ -428,7 +467,7 @@ def _simulate_group_rows(
             )
         _apply_direct_match_result(stats, team_a=team_a, team_b=team_b, goals_a=goals_a, goals_b=goals_b)
         results.append({"team_a": team_a, "team_b": team_b, "goals_a": goals_a, "goals_b": goals_b})
-    return _rank_group_stats_rows(stats, results)
+    return _rank_group_stats_rows(stats, results, rng=rng)
 
 
 def _advance_from_ranked_rows(ranked_groups: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
@@ -452,6 +491,7 @@ def _advance_from_ranked_rows(ranked_groups: dict[str, list[dict[str, Any]]]) ->
             -row["goals_for"],
             -row.get("conduct_score", 0.0),
             -row.get("fifa_ranking_score", 0.0),
+            row.get("random_lot", 0.0),
             row["team"],
         )
     )
@@ -602,6 +642,7 @@ def _simulate_knockout_rows(
     rng: np.random.Generator,
     rate_cache: dict[tuple[str, str], tuple[float, float]],
     traces_by_team: dict[str, dict[str, Any]] | None = None,
+    penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
 ) -> list[dict[str, Any]]:
     outcomes: dict[int, dict[str, Any]] = {}
     opponent_columns = {
@@ -641,7 +682,7 @@ def _simulate_knockout_rows(
             total_goals_b += extra_goals_b
             decided_by = "extra_time"
         if total_goals_a == total_goals_b:
-            winner, loser = _penalty_winner(team_a, team_b, lambda_a, lambda_b, rng)
+            winner, loser = _penalty_winner(team_a, team_b, lambda_a, lambda_b, rng, penalty_strength_alpha)
             decided_by = "penalties"
         elif total_goals_a > total_goals_b:
             winner, loser = team_a, team_b
@@ -690,6 +731,7 @@ def _simulate_tournament_fast(
     show_progress: bool = False,
     progress_label: str | None = None,
     progress_update_every: int = 1000,
+    penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
 ) -> dict[str, Any]:
     rng = np.random.default_rng(rng_seed)
     rows_by_group = _fixture_rows_by_group(fixtures)
@@ -741,6 +783,7 @@ def _simulate_tournament_fast(
                 rng=rng,
                 rate_cache=rate_cache,
                 traces_by_team=traces_by_team,
+                penalty_strength_alpha=penalty_strength_alpha,
             )
             last_knockout_rows = knockout_rows
             last_bracket_rows = bracket_rows
@@ -818,6 +861,7 @@ def simulate_tournament(
     show_progress: bool = False,
     progress_label: str | None = None,
     progress_update_every: int = 1000,
+    penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
 ) -> dict[str, Any]:
     """Run tournament-level Monte Carlo simulation.
 
@@ -837,6 +881,7 @@ def simulate_tournament(
             show_progress=show_progress,
             progress_label=progress_label,
             progress_update_every=progress_update_every,
+            penalty_strength_alpha=penalty_strength_alpha,
         )
 
     rng = np.random.default_rng(rng_seed)
@@ -860,7 +905,7 @@ def simulate_tournament(
         progress_update_every=progress_update_every,
     ):
         ranked_groups = simulate_group_stage(fixtures, rng=rng, model=model)
-        advancers = advance_from_groups(ranked_groups)
+        advancers = advance_from_groups(ranked_groups, rng=rng)
         last_advancers = advancers
         qualified_teams = set(advancers["top_two"]["team"]).union(set(advancers["best_third"]["team"]))
         traces_by_team = (
@@ -886,10 +931,16 @@ def simulate_tournament(
                     rng=rng,
                     rate_cache=rate_cache,
                     traces_by_team=traces_by_team,
+                    penalty_strength_alpha=penalty_strength_alpha,
                 )
                 knockout_results = pd.DataFrame(knockout_rows).reset_index(drop=True)
             else:
-                knockout_results = simulate_knockout_bracket(full_bracket, model=model, rng=rng)
+                knockout_results = simulate_knockout_bracket(
+                    full_bracket,
+                    model=model,
+                    rng=rng,
+                    penalty_strength_alpha=penalty_strength_alpha,
+                )
             last_knockout_results = knockout_results
             last_full_bracket = full_bracket
             for result in knockout_results.itertuples(index=False):
@@ -941,7 +992,7 @@ def simulate_tournament(
         "full_knockout_bracket": last_full_bracket,
         "last_knockout_results": last_knockout_results,
         "knockout_note": (
-            "Full knockout simulation uses extra time and penalties on neutral-site baseline rates."
+            "Full knockout simulation uses extra time and mildly strength-adjusted penalties."
             if last_knockout_results is not None
             else "Full knockout simulation requires a 12-group bracket and a fitted protocol-compatible model."
         ),

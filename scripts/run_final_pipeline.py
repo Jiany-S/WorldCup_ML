@@ -42,6 +42,15 @@ from wc26.utils.parsing import parse_bool
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
 
 
+KNOCKOUT_OPPONENT_COLUMNS = {
+    "round_of_32": "round_of_32_opponent",
+    "round_of_16": "round_of_16_opponent",
+    "quarter_final": "quarter_final_opponent",
+    "semi_final": "semi_final_opponent",
+    "final": "final_opponent",
+}
+
+
 REAL_FIXTURE_REQUIRED_MESSAGE = (
     "Credible final predictions require a real fixture_prediction_input.csv. "
     "Placeholder fixtures are only for smoke testing."
@@ -425,6 +434,7 @@ def _simulate_candidate(
     sim_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run tournament simulation for one fitted model candidate."""
+    collect_path_traces = parse_bool((sim_cfg or {}).get("collect_path_traces", False))
     if candidate.get("posterior_draws") is not None:
         clean_draws = candidate["posterior_draws"][["fixture_id", "draw_id", "lambda_a", "lambda_b"]]
         knockout_model = build_posterior_knockout_rate_model(fixtures, clean_draws)
@@ -451,10 +461,12 @@ def _simulate_candidate(
             rng_seed=random_seed,
             model=model,
             model_variant=str(candidate["model_variant"]),
+            collect_traces=collect_path_traces,
             group_update_weight=float(sim_cfg.get("tournament_update_weight_group", 0.08)),
             knockout_update_weight=float(sim_cfg.get("tournament_update_weight_knockout", 0.12)),
             max_state_delta_per_match=float(sim_cfg.get("max_state_delta_per_match", 0.06)),
             collect_state_traces=parse_bool(sim_cfg.get("collect_dynamic_state_traces", False)),
+            penalty_strength_alpha=float(sim_cfg.get("penalty_strength_alpha", 0.15)),
         )
     sim_fixtures = _predict_fixture_rows(
         model,
@@ -468,9 +480,11 @@ def _simulate_candidate(
         rng_seed=random_seed,
         model=model,
         model_variant=str(candidate["model_variant"]),
+        collect_traces=collect_path_traces,
         show_progress=parse_bool(sim_cfg.get("show_progress", False)),
         progress_label=f"{candidate['model_variant']} Monte Carlo",
         progress_update_every=int(sim_cfg.get("progress_update_every", 1000)),
+        penalty_strength_alpha=float(sim_cfg.get("penalty_strength_alpha", 0.15)),
     )
 
 
@@ -542,6 +556,243 @@ def _champion_disagreement(champion_rates_by_model: pd.DataFrame) -> pd.DataFram
     out["max_champion_rate"] = out[variants].max(axis=1)
     out["champion_rate_spread"] = out["max_champion_rate"] - out["min_champion_rate"]
     return out.sort_values("champion_rate_spread", ascending=False, ignore_index=True)
+
+
+def _opponent_frequencies_from_traces(
+    traces: pd.DataFrame,
+    fixtures: pd.DataFrame,
+    *,
+    num_sims: int,
+    model_variant: str,
+) -> pd.DataFrame:
+    """Summarize group and knockout opponent frequencies from path traces."""
+    rows: list[dict[str, Any]] = []
+    teams = sorted(set(fixtures["team_a"].astype(str)).union(set(fixtures["team_b"].astype(str))))
+    for team in teams:
+        group_opponents = sorted(
+            {
+                str(row["team_b"]) if str(row["team_a"]) == team else str(row["team_a"])
+                for row in fixtures.to_dict(orient="records")
+                if str(row.get("team_a")) == team or str(row.get("team_b")) == team
+            }
+        )
+        for opponent in group_opponents:
+            rows.append(
+                {
+                    "model_variant": model_variant,
+                    "team": team,
+                    "round": "group",
+                    "opponent": opponent,
+                    "count": int(num_sims),
+                    "frequency_over_all_sims": 1.0,
+                    "reached_round_count": int(num_sims),
+                    "frequency_given_reached_round": 1.0,
+                }
+            )
+    if not traces.empty:
+        for (variant, team), team_df in traces.groupby(["model_variant", "team"]):
+            for round_name, col in KNOCKOUT_OPPONENT_COLUMNS.items():
+                opponents = team_df[col].dropna().astype(str).str.strip()
+                opponents = opponents[opponents.ne("")]
+                reached = int(len(opponents))
+                for opponent, count in opponents.value_counts().items():
+                    rows.append(
+                        {
+                            "model_variant": variant,
+                            "team": team,
+                            "round": round_name,
+                            "opponent": opponent,
+                            "count": int(count),
+                            "frequency_over_all_sims": float(count / num_sims),
+                            "reached_round_count": reached,
+                            "frequency_given_reached_round": float(count / reached) if reached else 0.0,
+                        }
+                    )
+    return pd.DataFrame(rows)
+
+
+def _team_strength_rank(fixtures: pd.DataFrame, fixture_predictions: pd.DataFrame) -> pd.DataFrame:
+    rows: list[dict[str, Any]] = []
+    for frame in (fixtures, fixture_predictions):
+        for side in ("a", "b"):
+            team_col = f"team_{side}"
+            for rating_col in (f"team_{side}_rating", f"team_{side}_elo_rating", f"rating_{side}"):
+                if {team_col, rating_col}.issubset(frame.columns):
+                    values = pd.to_numeric(frame[rating_col], errors="coerce")
+                    rows.extend(
+                        {"team": str(team), "strength_value": float(value)}
+                        for team, value in zip(frame[team_col], values)
+                        if pd.notna(value)
+                    )
+    if not rows and not fixture_predictions.empty:
+        for row in fixture_predictions.to_dict("records"):
+            if "lambda_a" in row and "lambda_b" in row:
+                rows.append({"team": str(row["team_a"]), "strength_value": float(row["lambda_a"]) - float(row["lambda_b"])})
+                rows.append({"team": str(row["team_b"]), "strength_value": float(row["lambda_b"]) - float(row["lambda_a"])})
+    if not rows:
+        return pd.DataFrame(columns=["team", "pairwise_strength_rank", "strength_value"])
+    out = pd.DataFrame(rows).groupby("team", as_index=False)["strength_value"].mean()
+    out["pairwise_strength_rank"] = out["strength_value"].rank(method="first", ascending=False).astype(int)
+    return out.sort_values("pairwise_strength_rank", ignore_index=True)
+
+
+def _champion_decomposition(
+    stage_rates: pd.DataFrame,
+    opponent_freq: pd.DataFrame,
+    strength: pd.DataFrame,
+) -> pd.DataFrame:
+    out = stage_rates.copy()
+    champion_rate = pd.to_numeric(out["champion_rate"], errors="coerce")
+    final_rate = pd.to_numeric(out["reach_final_rate"], errors="coerce")
+    out["champion_given_final"] = (champion_rate / final_rate.where(final_rate.gt(0))).fillna(0.0).astype(float)
+    strength_lookup = dict(zip(strength["team"], strength["strength_value"])) if not strength.empty else {}
+    difficulties = []
+    for team, frame in opponent_freq.groupby("team") if not opponent_freq.empty else []:
+        knock = frame[frame["round"].ne("group")].copy()
+        if knock.empty:
+            avg = 0.0
+        else:
+            values = knock["opponent"].map(strength_lookup).fillna(0.0)
+            weights = pd.to_numeric(knock["frequency_over_all_sims"], errors="coerce").fillna(0.0)
+            avg = float((values * weights).sum() / weights.sum()) if weights.sum() > 0 else 0.0
+        group = frame[frame["round"].eq("group")]
+        group_values = group["opponent"].map(strength_lookup).fillna(0.0)
+        group_avg = float(group_values.mean()) if len(group_values) else 0.0
+        difficulties.append(
+            {
+                "team": team,
+                "average_opponent_strength_faced": group_avg,
+                "average_knockout_path_difficulty": avg,
+            }
+        )
+    difficulty = pd.DataFrame(difficulties)
+    out = out.merge(difficulty, on="team", how="left").merge(
+        strength[["team", "pairwise_strength_rank", "strength_value"]],
+        on="team",
+        how="left",
+    )
+    out["average_opponent_strength_faced"] = pd.to_numeric(out["average_opponent_strength_faced"], errors="coerce").fillna(0.0)
+    out["average_knockout_path_difficulty"] = pd.to_numeric(out["average_knockout_path_difficulty"], errors="coerce").fillna(0.0)
+    out["pairwise_strength_rank"] = pd.to_numeric(out["pairwise_strength_rank"], errors="coerce")
+    out["tournament_path_advantage_score"] = -out["average_knockout_path_difficulty"]
+    return out.sort_values("champion_rate", ascending=False, ignore_index=True)
+
+
+def _suspicion_flags(
+    decomposition: pd.DataFrame,
+    champion_by_model: pd.DataFrame,
+    calibration_confidence: pd.DataFrame,
+    *,
+    champion_threshold: float = 0.03,
+) -> pd.DataFrame:
+    rows: list[dict[str, Any]] = []
+    if not decomposition.empty:
+        top_champs = set(decomposition.sort_values("champion_rate", ascending=False).head(10)["team"])
+        top_strength = set(decomposition.sort_values("pairwise_strength_rank", na_position="last").head(10)["team"])
+        overlap = len(top_champs & top_strength)
+        if overlap < 6:
+            rows.append({"flag": "low_champion_pairwise_top10_overlap", "team": "", "severity": "warning", "details": f"overlap={overlap}/10"})
+        weak_high = decomposition[
+            (pd.to_numeric(decomposition["pairwise_strength_rank"], errors="coerce") > 25)
+            & (pd.to_numeric(decomposition["champion_rate"], errors="coerce") > champion_threshold)
+        ]
+        for row in weak_high.itertuples(index=False):
+            rows.append({"flag": "high_champion_outside_top25_strength", "team": row.team, "severity": "warning", "details": f"champion_rate={row.champion_rate:.4f}; strength_rank={row.pairwise_strength_rank}"})
+        high_conversion = decomposition[
+            (pd.to_numeric(decomposition["pairwise_strength_rank"], errors="coerce") > 16)
+            & (pd.to_numeric(decomposition["champion_given_final"], errors="coerce") > 0.58)
+        ]
+        for row in high_conversion.itertuples(index=False):
+            rows.append({"flag": "high_champion_given_final_non_elite", "team": row.team, "severity": "warning", "details": f"champion_given_final={row.champion_given_final:.4f}"})
+        top_rate = float(pd.to_numeric(decomposition["champion_rate"], errors="coerce").max())
+        if top_rate > 0.35:
+            rows.append({"flag": "champion_probabilities_too_concentrated", "team": "", "severity": "warning", "details": f"top champion_rate={top_rate:.4f}"})
+        if top_rate < 0.06:
+            rows.append({"flag": "champion_probabilities_too_flat", "team": "", "severity": "warning", "details": f"top champion_rate={top_rate:.4f}"})
+    if not champion_by_model.empty:
+        disagreement = _champion_disagreement(champion_by_model)
+        for row in disagreement.head(5).itertuples(index=False):
+            if getattr(row, "champion_rate_spread", 0.0) > 0.05:
+                rows.append({"flag": "large_model_disagreement", "team": row.team, "severity": "info", "details": f"champion_rate_spread={row.champion_rate_spread:.4f}"})
+    if not calibration_confidence.empty:
+        high_bins = calibration_confidence[pd.to_numeric(calibration_confidence["count"], errors="coerce") > 0].tail(3)
+        gap = (pd.to_numeric(high_bins.get("confidence_mean", 0), errors="coerce") - pd.to_numeric(high_bins.get("accuracy", 0), errors="coerce")).abs().max()
+        if pd.notna(gap) and float(gap) > 0.08:
+            rows.append({"flag": "calibration_confidence_gap", "team": "", "severity": "warning", "details": f"max high-confidence gap={float(gap):.4f}"})
+    return pd.DataFrame(rows, columns=["flag", "team", "severity", "details"])
+
+
+def _write_model_card(
+    path: Path,
+    *,
+    config: dict[str, Any],
+    selected_variant: str,
+    metrics: pd.DataFrame,
+    calibration_confidence: pd.DataFrame,
+    champion_rates: pd.DataFrame,
+    suspicion_flags: pd.DataFrame,
+    notes: list[str],
+) -> None:
+    inputs = _section(config, "inputs")
+    features_used = [
+        "historical goals for/against",
+        "neutral/home context",
+        "internal ratings/ranks when present",
+        "rolling goals/xG/event covariates when present and leakage-safe",
+    ]
+    not_used = ["bookmaker odds", "betting-market odds", "market-implied probabilities", "odds-derived features"]
+    lines = [
+        "# Final Model Card",
+        "",
+        f"- data cutoff/config cutoffs: `{', '.join(_cutoff_dates(config))}`",
+        f"- selected model variant: `{selected_variant}`",
+        f"- match features input: `{inputs.get('match_features')}`",
+        f"- fixture input: `{inputs.get('fixture_prediction_input')}`",
+        f"- mode note: pre-tournament simulations do not update fitted team state unless `dynamic_in_tournament` and `dynamic_match_engine` are explicitly enabled.",
+        "",
+        "## Features Used",
+        "",
+        *[f"- {item}" for item in features_used],
+        "",
+        "## Features Explicitly Not Used",
+        "",
+        *[f"- {item}" for item in not_used],
+        "",
+        "## Validation Metrics",
+        "",
+        _markdown_table(metrics.head(10)),
+        "",
+        "## Calibration Summary",
+        "",
+        _markdown_table(calibration_confidence),
+        "",
+        "## Top Champion Rates",
+        "",
+        _markdown_table(champion_rates.head(15)),
+        "",
+        "## Suspicion Flags",
+        "",
+        _markdown_table(suspicion_flags.head(20)),
+        "",
+        "## Known Limitations",
+        "",
+        "- Path effects are real in a 48-team tournament and can move title probabilities away from pairwise strength ranking.",
+        "- Penalty shootouts are modeled as near-coin-flip events with mild strength adjustment, not full regular-time dominance.",
+        "- Dynamic tournament updates are scenario mechanics, not fitted evidence, unless clearly labeled as live/in-tournament mode.",
+        "- Advanced xG/event/provider features are optional and coverage-gated.",
+        "",
+        "## Notes",
+        "",
+        *[f"- {note}" for note in notes],
+    ]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _markdown_table(frame: pd.DataFrame) -> str:
+    if frame.empty:
+        return "_No rows._"
+    return frame.to_markdown(index=False)
 
 
 def _write_sportmonks_usage_reports(
@@ -942,6 +1193,9 @@ def main(argv: list[str] | None = None) -> None:
 
         save_per_model_outputs = parse_bool(sim_cfg.get("save_per_model_outputs", False))
         sim_results_by_variant: dict[str, dict[str, Any]] = {}
+        champion_by_model_frame = pd.DataFrame()
+        path_traces_by_model_frame = pd.DataFrame()
+        opponent_freq_frame = pd.DataFrame()
         if save_per_model_outputs:
             for variant, candidate in simulation_candidates.items():
                 sim_results_by_variant[variant] = _simulate_candidate(
@@ -961,6 +1215,17 @@ def main(argv: list[str] | None = None) -> None:
                 sim_cfg=sim_cfg,
             )
             sim_results_by_variant[selected_variant] = sim_result
+            traces = sim_result.get("path_traces")
+            if traces is not None and not traces.empty:
+                path_traces_by_model_frame = traces.copy()
+                _write(
+                    path_traces_by_model_frame,
+                    data_out / "simulated_path_traces.csv",
+                    "simulated_path_traces",
+                    args.config,
+                    params={"n_sims": n_sims, "random_seed": random_seed, "model_variant": selected_variant},
+                    overwrite=overwrite,
+                )
 
         if selected_candidate.get("posterior_draws") is not None:
             notes.append(posterior_simulation_consistency_note())
@@ -1032,6 +1297,9 @@ def main(argv: list[str] | None = None) -> None:
                 stage_by_model.append(stage_frame)
                 champion_by_model.append(champion_frame)
                 diagnostics_by_model.append(diagnostics_frame)
+                traces = result.get("path_traces")
+                if traces is not None and not traces.empty:
+                    path_traces_by_model_frame = pd.concat([path_traces_by_model_frame, traces], ignore_index=True)
             _write(
                 pd.concat(stage_by_model, ignore_index=True),
                 data_out / "final_stage_rates_by_model.csv",
@@ -1065,6 +1333,34 @@ def main(argv: list[str] | None = None) -> None:
                 table_out / "champion_disagreement_table.csv",
                 index=False,
             )
+            if not path_traces_by_model_frame.empty:
+                _write(
+                    path_traces_by_model_frame,
+                    data_out / "simulated_path_traces_by_model.csv",
+                    "simulated_path_traces_by_model",
+                    args.config,
+                    params,
+                    overwrite,
+                )
+                freq_frames = []
+                for variant in path_traces_by_model_frame["model_variant"].dropna().astype(str).unique():
+                    freq_frames.append(
+                        _opponent_frequencies_from_traces(
+                            path_traces_by_model_frame[path_traces_by_model_frame["model_variant"].astype(str).eq(variant)],
+                            fixtures,
+                            num_sims=n_sims,
+                            model_variant=variant,
+                        )
+                    )
+                opponent_freq_frame = pd.concat(freq_frames, ignore_index=True) if freq_frames else pd.DataFrame()
+                _write(
+                    opponent_freq_frame,
+                    data_out / "simulated_path_opponent_frequencies_by_model.csv",
+                    "simulated_path_opponent_frequencies_by_model",
+                    args.config,
+                    params,
+                    overwrite,
+                )
 
         champion_table = champion_probability_table(sim_result["champion_rates"])
         stage_table = top_stage_probability_table(sim_result["stage_rates"], stage_col="reach_final_rate")
@@ -1074,6 +1370,7 @@ def main(argv: list[str] | None = None) -> None:
         metrics_table.to_csv(table_out / "model_comparison_table.csv", index=False)
         diagnostics.to_csv(table_out / "diagnostics_table.csv", index=False)
         calibration = None
+        calibration_confidence = pd.DataFrame()
         if not comparison["predictions"].empty:
             calibration = calibration_bins(comparison["predictions"], outcome="team_a_win", n_bins=5)
             calibration.to_csv(table_out / "calibration_table.csv", index=False)
@@ -1081,10 +1378,65 @@ def main(argv: list[str] | None = None) -> None:
                 table_out / "calibration_by_outcome_table.csv",
                 index=False,
             )
-            confidence_calibration_bins(comparison["predictions"], n_bins=10).to_csv(
+            calibration_confidence = confidence_calibration_bins(comparison["predictions"], n_bins=10)
+            calibration_confidence.to_csv(
                 table_out / "calibration_confidence_table.csv",
                 index=False,
             )
+
+        if opponent_freq_frame.empty and not path_traces_by_model_frame.empty:
+            opponent_freq_frame = _opponent_frequencies_from_traces(
+                path_traces_by_model_frame,
+                fixtures,
+                num_sims=n_sims,
+                model_variant=selected_variant,
+            )
+            _write(
+                opponent_freq_frame,
+                data_out / "simulated_path_opponent_frequencies.csv",
+                "simulated_path_opponent_frequencies",
+                args.config,
+                params,
+                overwrite,
+            )
+        if opponent_freq_frame.empty:
+            opponent_freq_frame = _opponent_frequencies_from_traces(
+                pd.DataFrame(),
+                fixtures,
+                num_sims=n_sims,
+                model_variant=selected_variant,
+            )
+        strength_frame = _team_strength_rank(fixtures, fixture_predictions_frame)
+        decomposition = _champion_decomposition(sim_result["stage_rates"], opponent_freq_frame, strength_frame)
+        decomposition.to_csv(table_out / "champion_decomposition_table.csv", index=False)
+        _write(
+            decomposition,
+            data_out / "champion_decomposition.csv",
+            "champion_decomposition",
+            args.config,
+            params,
+            overwrite,
+        )
+        suspicion_flags = _suspicion_flags(decomposition, champion_by_model_frame, calibration_confidence)
+        suspicion_flags.to_csv(table_out / "suspicion_flags_table.csv", index=False)
+        _write(
+            suspicion_flags,
+            data_out / "suspicion_flags.csv",
+            "suspicion_flags",
+            args.config,
+            params,
+            overwrite,
+        )
+        _write_model_card(
+            table_out / "final_model_card.md",
+            config=config,
+            selected_variant=selected_variant,
+            metrics=comparison["summary"],
+            calibration_confidence=calibration_confidence,
+            champion_rates=sim_result["champion_rates"],
+            suspicion_flags=suspicion_flags,
+            notes=notes,
+        )
 
         if _enabled(config, "sportmonks_enriched"):
             _write_sportmonks_usage_reports(comparison["predictions"], fixture_predictions_frame, table_out)
