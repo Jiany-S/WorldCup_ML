@@ -1,4 +1,4 @@
 model_name,model_variant,n_splits,n_predictions,log_loss,brier_score,rps
-regularized_poisson_strength,regularized_poisson_v1,3,6584,0.7812921629464121,0.4535803210827775,0.14376917865672123
+regularized_poisson_strength,regularized_poisson_v1,3,6584,0.7794002698083341,0.4529950523308828,0.14302470325805414
 feature_aware_baseline_v2,baseline_v2,3,6584,0.901576427266844,0.532588340408104,0.18052909232437955
 baseline_poisson,baseline_v1,3,6584,0.9332289964170452,0.5523210622897639,0.18998141839714067

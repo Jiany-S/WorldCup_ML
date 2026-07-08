@@ -212,6 +212,26 @@ def test_fixture_rows_match_pipeline_contract() -> None:
     assert out.loc[0, "model_variant"] == "regularized_poisson_v1"
 
 
+def test_team_snapshots_hydrate_dynamic_knockout_contexts() -> None:
+    model = RegularizedPoissonStrengthModel(max_iter=80, covariate_allowlist=["rating_diff"]).fit(_synthetic_matches())
+    snapshots = pd.DataFrame(
+        [
+            {"date": "2026-06-01", "team_a": "Attackers", "team_b": "Balanced", "team_a_rating": 2000, "team_b_rating": 1500},
+        ]
+    )
+    model.set_team_feature_snapshots(snapshots)
+
+    hydrated = model.predict_score_rates("Attackers", "Balanced", neutral_site=True, context={"stage": "round_of_32"})
+    explicit = model.predict_score_rates(
+        "Attackers",
+        "Balanced",
+        neutral_site=True,
+        context={"team_a_rating": 2000, "team_b_rating": 1500, "rating_diff": 500},
+    )
+
+    assert hydrated == explicit
+
+
 def test_final_pipeline_config_params_accept_allowlist_and_exclude_odds() -> None:
     params = _regularized_poisson_strength_params(
         {

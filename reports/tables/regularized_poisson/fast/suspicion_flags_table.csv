@@ -1,13 +1,6 @@
 flag,team,severity,details
-low_champion_pairwise_top10_overlap,,warning,overlap=4/10
-high_champion_outside_top25_strength,New Zealand,warning,champion_rate=0.0444; strength_rank=40
-high_champion_outside_top30_strength,New Zealand,warning,champion_rate=0.0444; strength_rank=40
-high_champion_outside_top30_strength,Ivory Coast,warning,champion_rate=0.0290; strength_rank=32
-high_champion_given_final_non_elite,New Zealand,warning,champion_given_final=0.6133
-high_champion_given_final_non_elite,Bosnia and Herzegovina,warning,champion_given_final=0.5917
-high_champion_given_final_non_elite,Sweden,warning,champion_given_final=0.6053
-large_model_disagreement,Argentina,info,champion_rate_spread=0.1516
-large_model_disagreement,Belgium,info,champion_rate_spread=0.0782
-large_model_disagreement,Portugal,info,champion_rate_spread=0.0720
-large_model_disagreement,Morocco,info,champion_rate_spread=0.0712
-large_model_disagreement,Norway,info,champion_rate_spread=0.0682
+large_model_disagreement,Spain,info,champion_rate_spread=0.1208
+large_model_disagreement,Morocco,info,champion_rate_spread=0.0836
+large_model_disagreement,Argentina,info,champion_rate_spread=0.0828
+large_model_disagreement,Belgium,info,champion_rate_spread=0.0636
+large_model_disagreement,Iran,info,champion_rate_spread=0.0566

@@ -80,10 +80,15 @@ def test_regularized_poisson_canonical_configs_load_and_enable_training_universe
         "configs/final_pipeline_report_regularized_poisson_fast.yaml",
     ):
         cfg = load_yaml_config(path)
-        assert cfg["models"]["regularized_poisson_strength"]["model_variant"] == "regularized_poisson_v1"
+        model_cfg = cfg["models"]["regularized_poisson_strength"]
+        assert model_cfg["model_variant"] == "regularized_poisson_v1"
+        assert model_cfg["team_regularization"] == 80.0
+        assert model_cfg["covariate_regularization"] == 72.0
+        assert cfg["simulation"]["score_rate_temperature"] == 1.25
         assert cfg["training_universe"]["enabled"] is True
         assert cfg["training_universe"]["mode"] == "fifa_senior_men"
-        allowlist = cfg["models"]["regularized_poisson_strength"]["covariate_allowlist"]
+        allowlist = model_cfg["covariate_allowlist"]
+        assert allowlist == ["rating_diff", "rating_rank_diff"]
         forbidden = ("odds", "bookmaker", "betting", "market", "implied")
         assert not any(term in feature.lower() for feature in allowlist for term in forbidden)
 

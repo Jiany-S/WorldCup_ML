@@ -1,4 +1,4 @@
 enabled,method,model_variant,temperature,apply_to_fixture_predictions,apply_to_simulation_outcomes,note
 True,temperature,baseline_v1,0.9,True,False,score-rate simulation lambdas are not probability-calibrated
 True,temperature,baseline_v2,1.1,True,False,score-rate simulation lambdas are not probability-calibrated
-True,temperature,regularized_poisson_v1,0.9,True,False,score-rate simulation lambdas are not probability-calibrated
+True,temperature,regularized_poisson_v1,0.8500000000000001,True,False,score-rate simulation lambdas are not probability-calibrated

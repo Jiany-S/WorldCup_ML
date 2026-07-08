@@ -209,6 +209,7 @@ def suspicion_flags(
                 rows.append({"flag": f"high_champion_outside_top{limit}_strength", "team": row.team, "severity": "warning", "details": f"champion_rate={row.champion_rate:.4f}; strength_rank={row.pairwise_strength_rank}"})
         high_conversion = decomposition[
             (pd.to_numeric(decomposition["pairwise_strength_rank"], errors="coerce") > 16)
+            & (pd.to_numeric(decomposition["champion_rate"], errors="coerce") > 0.02)
             & (pd.to_numeric(decomposition["champion_given_final"], errors="coerce") > 0.58)
         ]
         for row in high_conversion.itertuples(index=False):

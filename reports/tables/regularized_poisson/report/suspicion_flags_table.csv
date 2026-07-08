@@ -1,13 +1,6 @@
 flag,team,severity,details
-low_champion_pairwise_top10_overlap,,warning,overlap=4/10
-high_champion_outside_top25_strength,New Zealand,warning,champion_rate=0.0414; strength_rank=40
-high_champion_outside_top25_strength,Ivory Coast,warning,champion_rate=0.0321; strength_rank=32
-high_champion_outside_top30_strength,New Zealand,warning,champion_rate=0.0414; strength_rank=40
-high_champion_outside_top30_strength,Ivory Coast,warning,champion_rate=0.0321; strength_rank=32
-high_champion_outside_top30_strength,Democratic Republic of the Congo,warning,champion_rate=0.0218; strength_rank=37
-high_champion_given_final_non_elite,New Zealand,warning,champion_given_final=0.5953
-large_model_disagreement,Argentina,info,champion_rate_spread=0.1556
-large_model_disagreement,Morocco,info,champion_rate_spread=0.0771
-large_model_disagreement,Norway,info,champion_rate_spread=0.0751
-large_model_disagreement,Portugal,info,champion_rate_spread=0.0747
-large_model_disagreement,Belgium,info,champion_rate_spread=0.0735
+large_model_disagreement,Spain,info,champion_rate_spread=0.1253
+large_model_disagreement,Morocco,info,champion_rate_spread=0.0830
+large_model_disagreement,Argentina,info,champion_rate_spread=0.0826
+large_model_disagreement,Belgium,info,champion_rate_spread=0.0675
+large_model_disagreement,Iran,info,champion_rate_spread=0.0594

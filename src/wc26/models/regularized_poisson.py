@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from wc26.models.baseline import _poisson_pmf
+from wc26.features.team_snapshots import context_for_team_pair, latest_team_snapshots
 from wc26.utils.parsing import parse_bool
 
 
@@ -106,6 +107,7 @@ class RegularizedPoissonStrengthModel:
     coefficients_: dict[str, float] = field(default_factory=dict, init=False)
     feature_means_: dict[str, float] = field(default_factory=dict, init=False)
     feature_scales_: dict[str, float] = field(default_factory=dict, init=False)
+    team_snapshots_: pd.DataFrame = field(default_factory=pd.DataFrame, init=False)
     fitted_: bool = field(default=False, init=False)
 
     def fit(self, matches: pd.DataFrame, sample_weight: pd.Series | np.ndarray | None = None) -> "RegularizedPoissonStrengthModel":
@@ -131,6 +133,11 @@ class RegularizedPoissonStrengthModel:
         params = self._optimize(y, team_idx, opp_idx, home, x, weights)
         self._store_params(params, x.shape[1])
         self.fitted_ = True
+        return self
+
+    def set_team_feature_snapshots(self, *frames: pd.DataFrame) -> "RegularizedPoissonStrengthModel":
+        """Store team-level features used to hydrate dynamic knockout contexts."""
+        self.team_snapshots_ = latest_team_snapshots(*frames)
         return self
 
     def predict_score_rates(
@@ -453,6 +460,10 @@ class RegularizedPoissonStrengthModel:
         values = context.to_dict() if isinstance(context, pd.Series) else dict(context or {})
         values.setdefault("team_a", team_a)
         values.setdefault("team_b", team_b)
+        if not self.team_snapshots_.empty:
+            hydrated = context_for_team_pair(str(values["team_a"]), str(values["team_b"]), self.team_snapshots_)
+            hydrated.update({key: value for key, value in values.items() if value is not None and not pd.isna(value)})
+            values = hydrated
         values.setdefault("goals_a", 0.0)
         values.setdefault("goals_b", 0.0)
         values.setdefault("neutral_site", neutral_site)

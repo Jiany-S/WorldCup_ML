@@ -24,6 +24,7 @@ from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedEnsembleV2Model
 from wc26.models.dynamic_strength import DynamicStrengthModel
 from wc26.models.regularized_poisson import RegularizedPoissonStrengthModel
+from wc26.models.score_rate_temperature import ScoreRateTemperatureModel
 from wc26.data.training_universe import (
     TrainingUniverseConfig,
     apply_training_universe,
@@ -467,6 +468,8 @@ def _simulate_candidate(
     if model is None:
         raise ValueError(f"Simulation candidate `{candidate['model_variant']}` has no fitted model")
     sim_cfg = sim_cfg or {}
+    score_rate_temperature = float(sim_cfg.get("score_rate_temperature", 1.0))
+    simulation_model = ScoreRateTemperatureModel(model, temperature=score_rate_temperature) if score_rate_temperature > 1.0 else model
     if (
         parse_bool(sim_cfg.get("dynamic_in_tournament", False))
         and parse_bool(sim_cfg.get("dynamic_match_engine", False))
@@ -476,7 +479,7 @@ def _simulate_candidate(
             fixtures,
             n_sims=n_sims,
             rng_seed=random_seed,
-            model=model,
+            model=simulation_model,
             model_variant=str(candidate["model_variant"]),
             collect_traces=collect_path_traces,
             group_update_weight=float(sim_cfg.get("tournament_update_weight_group", 0.08)),
@@ -488,7 +491,7 @@ def _simulate_candidate(
             penalty_max_probability=float(sim_cfg.get("penalty_max_probability", 0.60)),
         )
     sim_fixtures = _predict_fixture_rows(
-        model,
+        simulation_model,
         fixtures,
         str(candidate["model_name"]),
         str(candidate["model_variant"]),
@@ -497,7 +500,7 @@ def _simulate_candidate(
         sim_fixtures,
         n_sims=n_sims,
         rng_seed=random_seed,
-        model=model,
+        model=simulation_model,
         model_variant=str(candidate["model_variant"]),
         collect_traces=collect_path_traces,
         show_progress=parse_bool(sim_cfg.get("show_progress", False)),
@@ -1315,6 +1318,7 @@ def main(argv: list[str] | None = None) -> None:
             metrics_by_model[model_variant] = result["metrics"]
             predictions_by_model[model_variant] = result["predictions"]
             model = RegularizedPoissonStrengthModel(**params).fit(matches)
+            model.set_team_feature_snapshots(fixtures, matches)
             fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
             simulation_candidates[model_variant] = {
                 "model_name": model_name,

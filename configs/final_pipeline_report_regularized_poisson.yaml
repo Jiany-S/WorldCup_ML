@@ -37,8 +37,8 @@ models:
     enabled: true
     model_name: regularized_poisson_strength
     model_variant: regularized_poisson_v1
-    team_regularization: 8.0
-    covariate_regularization: 12.0
+    team_regularization: 80.0
+    covariate_regularization: 72.0
     home_regularization: 20.0
     max_iter: 300
     min_rate: 0.15
@@ -46,19 +46,6 @@ models:
     covariate_allowlist:
       - rating_diff
       - rating_rank_diff
-      - elo_rating_diff
-      - fifa_rank_diff
-      - fifa_points_diff
-      - rolling_goals_for_diff
-      - rolling_goals_against_diff
-      - rolling_goal_diff
-      - xg_diff_a_minus_b
-      - shot_volume_diff
-      - shots_diff_a_minus_b
-      - tempo_diff
-      - event_coverage_diff
-      - data_coverage_diff
-      - host_diff
   dynamic_strength:
     enabled: false
     model_name: dynamic_strength_model
@@ -78,6 +65,7 @@ simulation:
   penalty_strength_alpha: 0.15
   penalty_min_probability: 0.40
   penalty_max_probability: 0.60
+  score_rate_temperature: 1.25
   collect_path_traces: true
 calibration:
   enabled: true
