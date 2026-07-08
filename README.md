@@ -138,6 +138,38 @@ The preferred lightweight non-Bayesian report model is `regularized_poisson_v1`,
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml
 ```
 
+Canonical final commands:
+
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson.yaml
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml
+python scripts/tune_regularized_poisson.py --matches data/processed/match_features_rated.csv --cutoffs 2023-06-01,2024-06-01,2025-06-01 --team-regularization 4,8,12 --covariate-regularization 6,12,24 --covariate-sets ratings,ratings_form,all_safe
+python scripts/build_pairwise_top_team_matrix.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml --top-n 16
+python scripts/audit_regularized_poisson_realism.py --config configs/final_pipeline_report_regularized_poisson.yaml
+```
+
+The first command is the canonical full final model. The second is fast smoke mode with the same final model path and fewer simulations. Tuning, pairwise diagnostics, and realism audit are diagnostic commands; they should not be confused with final artifact generation.
+
+Final outputs:
+
+- `data/processed/regularized_poisson/report/final_model_comparison_metrics.csv`
+- `data/processed/regularized_poisson/report/final_fixture_predictions.csv`
+- `data/processed/regularized_poisson/report/final_stage_rates.csv`
+- `data/processed/regularized_poisson/report/final_champion_rates.csv`
+- `reports/tables/regularized_poisson/report/final_model_card.md`
+
+Diagnostics:
+
+- `reports/tables/repo_architecture_cleanup_audit.md`
+- `reports/tables/training_universe_audit.md`
+- `reports/tables/training_universe_model_comparison.md`
+- `reports/tables/regularized_poisson/realism_audit.md`
+- `reports/tables/pairwise_top_team_matrix.md`
+- `reports/tables/regularized_poisson/report/suspicion_flags_table.csv`
+- `reports/tables/regularized_poisson/report/champion_decomposition_table.csv`
+
+The final model uses a filtered and weighted FIFA-relevant senior men's training universe. The old broad historical universe can still be run for comparison by setting `training_universe.enabled: false`, but that is not the default final path.
+
 Use the modes separately:
 
 - Smoke mode checks interfaces quickly with small simulations.
@@ -153,6 +185,8 @@ python scripts/audit_regularized_poisson_realism.py --config configs/final_pipel
 ```
 
 Final claims should be made only after out-of-sample validation and diagnostic review. Odds and odds-derived signals are intentionally excluded.
+
+Temperature calibration is diagnostic/reporting for score-rate simulation unless `calibration.apply_to_simulation_outcomes` is explicitly enabled. By default the tournament simulation uses model score rates, while calibrated 1X2 probabilities are written for review.
 
 Simulation hardening/report commands:
 

@@ -74,6 +74,26 @@ def test_final_pipeline_rated_fast_config_disables_bayes_and_calibrates_feature_
     assert cfg["simulation"]["save_per_model_outputs"] is True
 
 
+def test_regularized_poisson_canonical_configs_load_and_enable_training_universe() -> None:
+    for path in (
+        "configs/final_pipeline_report_regularized_poisson.yaml",
+        "configs/final_pipeline_report_regularized_poisson_fast.yaml",
+    ):
+        cfg = load_yaml_config(path)
+        assert cfg["models"]["regularized_poisson_strength"]["model_variant"] == "regularized_poisson_v1"
+        assert cfg["training_universe"]["enabled"] is True
+        assert cfg["training_universe"]["mode"] == "fifa_senior_men"
+        allowlist = cfg["models"]["regularized_poisson_strength"]["covariate_allowlist"]
+        forbidden = ("odds", "bookmaker", "betting", "market", "implied")
+        assert not any(term in feature.lower() for feature in allowlist for term in forbidden)
+
+
+def test_training_universe_comparison_report_stays_in_tmp_outputs(tmp_path: Path) -> None:
+    path = run_final_pipeline._training_universe_comparison_path(tmp_path / "tables")
+
+    assert path == tmp_path / "tables" / "training_universe_model_comparison.md"
+
+
 def test_feature_baseline_params_are_read_from_final_pipeline_config() -> None:
     params = run_final_pipeline._feature_baseline_params(
         {

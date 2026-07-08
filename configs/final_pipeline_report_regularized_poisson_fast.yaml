@@ -3,6 +3,16 @@ inputs:
   match_features: data/processed/match_features_rated.csv
   fixture_prediction_input: data/processed/fixture_prediction_input_rated.csv
   allow_placeholder_fixtures: false
+training_universe:
+  enabled: true
+  mode: fifa_senior_men
+  min_match_date: "2010-01-01"
+  use_time_decay: true
+  half_life_days: 730
+  exclude_non_fifa_teams: true
+  exclude_low_relevance_competitions: true
+  min_team_matches_for_free_strength: 20
+  low_sample_strength_shrinkage: true
 outputs:
   data_dir: data/processed/regularized_poisson/fast
   reports_tables_dir: reports/tables/regularized_poisson/fast

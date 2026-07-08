@@ -1,0 +1,105 @@
+"""Final model-card markdown rendering."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+
+def write_model_card(
+    path: str | Path,
+    *,
+    config: dict[str, Any],
+    selected_variant: str,
+    metrics: pd.DataFrame,
+    calibration_confidence: pd.DataFrame,
+    calibration_status: pd.DataFrame,
+    champion_rates: pd.DataFrame,
+    suspicion_flags: pd.DataFrame,
+    notes: list[str],
+    training_universe_summary: pd.DataFrame | None = None,
+) -> None:
+    """Write the final markdown model card from pipeline artifacts."""
+    inputs = _section(config, "inputs")
+    features_used = [
+        "historical goals for/against",
+        "neutral/home context",
+        "internal ratings/ranks when present",
+        "rolling goals/xG/event covariates when present and leakage-safe",
+    ]
+    not_used = ["bookmaker odds", "betting-market odds", "market-implied probabilities", "odds-derived features"]
+    lines = [
+        "# Final Model Card",
+        "",
+        f"- data cutoff/config cutoffs: `{', '.join(_cutoff_dates(config))}`",
+        f"- selected model variant: `{selected_variant}`",
+        f"- match features input: `{inputs.get('match_features')}`",
+        f"- fixture input: `{inputs.get('fixture_prediction_input')}`",
+        "- final training universe: filtered/weighted FIFA-relevant senior men's matches when `training_universe.enabled` is true.",
+        "- mode note: pre-tournament simulations do not update fitted team state unless `dynamic_in_tournament` and `dynamic_match_engine` are explicitly enabled.",
+        "",
+        "## Training Universe Summary",
+        "",
+        _markdown_table(training_universe_summary if training_universe_summary is not None else pd.DataFrame()),
+        "",
+        "## Features Used",
+        "",
+        *[f"- {item}" for item in features_used],
+        "",
+        "## Features Explicitly Not Used",
+        "",
+        *[f"- {item}" for item in not_used],
+        "",
+        "## Validation Metrics",
+        "",
+        _markdown_table(metrics.head(10)),
+        "",
+        "## Calibration Summary",
+        "",
+        _markdown_table(calibration_status),
+        "",
+        "Temperature calibration is fitted only on validation predictions. If `apply_to_simulation_outcomes` is false, calibrated 1X2 probabilities are diagnostic/reporting outputs only; Monte Carlo score-rate simulation still uses the model lambdas.",
+        "",
+        _markdown_table(calibration_confidence),
+        "",
+        "## Top Champion Rates",
+        "",
+        _markdown_table(champion_rates.head(15)),
+        "",
+        "## Suspicion Flags",
+        "",
+        _markdown_table(suspicion_flags.head(20)),
+        "",
+        "## Known Limitations",
+        "",
+        "- Path effects are real in a 48-team tournament and can move title probabilities away from pairwise strength ranking.",
+        "- Penalty shootouts are modeled as near-coin-flip events with mild strength adjustment, not full regular-time dominance.",
+        "- Dynamic tournament updates are scenario mechanics, not fitted evidence, unless clearly labeled as live/in-tournament mode.",
+        "- Advanced xG/event/provider features are optional and coverage-gated.",
+        "",
+        "## Notes",
+        "",
+        *[f"- {note}" for note in notes],
+    ]
+    output = Path(path)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _section(config: dict[str, Any], name: str) -> dict[str, Any]:
+    value = config.get(name, {})
+    return value if isinstance(value, dict) else {}
+
+
+def _cutoff_dates(config: dict[str, Any]) -> list[str]:
+    evaluation = _section(config, "evaluation")
+    raw = evaluation.get("cutoff_dates", [])
+    return [str(item) for item in raw]
+
+
+def _markdown_table(frame: pd.DataFrame) -> str:
+    if frame.empty:
+        return "_No rows._"
+    return frame.to_markdown(index=False)

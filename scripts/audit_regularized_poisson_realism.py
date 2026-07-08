@@ -15,8 +15,9 @@ sys.path.append(str(ROOT))
 sys.path.append(str(ROOT / "src"))
 
 from scripts.build_pairwise_top_team_matrix import _fit_model
-from scripts.run_final_pipeline import _pairwise_strength_rank, _section
+from scripts.run_final_pipeline import _section
 from wc26.models.regularized_poisson import RegularizedPoissonStrengthModel
+from wc26.reporting.champion_decomposition import pairwise_strength_rank
 from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.script_runner import load_csv_frame, load_yaml_config, run_script
 
@@ -44,7 +45,7 @@ def build_realism_audit(args: argparse.Namespace) -> tuple[pd.DataFrame, pd.Data
     champion = _load_optional(args.champion_rates)
     pairwise = _load_optional(args.pairwise)
     decomposition = _load_optional(args.decomposition)
-    strength = _pairwise_strength_rank(pairwise)
+    strength = pairwise_strength_rank(pairwise)
     teams = sorted(set(model.attack_) | set(model.defense_) | set(champion.get("team", pd.Series(dtype=str)).astype(str)))
     rows: list[dict[str, Any]] = []
     attack_values = np.asarray([model.attack_.get(team, 0.0) for team in teams], dtype=float)

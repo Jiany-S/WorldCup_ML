@@ -16,6 +16,7 @@ sys.path.append(str(ROOT / "src"))
 
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.regularized_poisson import RegularizedPoissonStrengthModel
+from wc26.data.training_universe import TrainingUniverseConfig, apply_training_universe
 from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.script_runner import load_csv_frame, run_script
 
@@ -57,6 +58,7 @@ def build_pairwise_matrix(args: argparse.Namespace) -> pd.DataFrame:
     matches_path = Path(args.match_features or ROOT / str(cfg.get("inputs", {}).get("match_features", "data/processed/match_features.csv")))
     fixture_path = Path(args.fixture_input or ROOT / str(cfg.get("inputs", {}).get("fixture_prediction_input", "data/processed/fixture_prediction_input.csv")))
     matches = load_csv_frame(matches_path, parse_dates=["date"])
+    matches = _apply_configured_training_universe(matches, cfg)
     fixtures = load_csv_frame(fixture_path) if fixture_path.exists() else pd.DataFrame()
     model = _fit_model(args.model_variant, matches, cfg)
     watched = [team.strip() for team in str(args.watched_teams).split(",") if team.strip()]
@@ -114,6 +116,7 @@ def _load_config(path: str | Path) -> dict[str, Any]:
 
 
 def _fit_model(model_variant: str, matches: pd.DataFrame, cfg: dict[str, Any]) -> Any:
+    matches = _apply_configured_training_universe(matches, cfg)
     models = cfg.get("models", {})
     if model_variant == "baseline_v2":
         params = {name: float(models.get("feature_baseline", {}).get(name)) for name in ("form_weight", "defense_weight", "rating_weight", "rank_weight", "max_log_adjustment") if name in models.get("feature_baseline", {})}
@@ -130,6 +133,14 @@ def _fit_model(model_variant: str, matches: pd.DataFrame, cfg: dict[str, Any]) -
     if "covariate_allowlist" in params_cfg:
         params["covariate_allowlist"] = list(params_cfg["covariate_allowlist"])
     return RegularizedPoissonStrengthModel(**params).fit(matches)
+
+
+def _apply_configured_training_universe(matches: pd.DataFrame, cfg: dict[str, Any]) -> pd.DataFrame:
+    universe_cfg = TrainingUniverseConfig.from_mapping(cfg.get("training_universe", {}))
+    if not universe_cfg.enabled or "sample_weight" in matches.columns:
+        return matches
+    filtered, _, _ = apply_training_universe(matches, universe_cfg)
+    return filtered
 
 
 def _top_teams(team_features: pd.DataFrame, model: Any, *, top_n: int, include_teams: list[str] | None = None) -> list[str]:

@@ -122,6 +122,26 @@ def test_odds_columns_are_not_used_even_if_present() -> None:
     assert low == high
 
 
+def test_sample_weights_change_regularized_poisson_fit() -> None:
+    matches = pd.DataFrame(
+        [
+            {"team_a": "A", "team_b": "B", "goals_a": 5, "goals_b": 0, "neutral_site": True, "sample_weight": 0.05},
+            {"team_a": "A", "team_b": "B", "goals_a": 0, "goals_b": 2, "neutral_site": True, "sample_weight": 2.0},
+            {"team_a": "B", "team_b": "A", "goals_a": 2, "goals_b": 0, "neutral_site": True, "sample_weight": 2.0},
+            {"team_a": "B", "team_b": "A", "goals_a": 0, "goals_b": 5, "neutral_site": True, "sample_weight": 0.05},
+        ]
+    )
+
+    weighted = RegularizedPoissonStrengthModel(max_iter=120).fit(matches)
+    unweighted = RegularizedPoissonStrengthModel(max_iter=120).fit(matches.drop(columns=["sample_weight"]))
+
+    weighted_a, weighted_b = weighted.predict_score_rates("A", "B", neutral_site=True)
+    unweighted_a, unweighted_b = unweighted.predict_score_rates("A", "B", neutral_site=True)
+
+    assert weighted_b > weighted_a
+    assert abs(weighted_a - unweighted_a) + abs(weighted_b - unweighted_b) > 0.05
+
+
 def test_covariate_direction_normalizes_rank_and_defensive_diffs() -> None:
     model = RegularizedPoissonStrengthModel(max_iter=20)
     values = {

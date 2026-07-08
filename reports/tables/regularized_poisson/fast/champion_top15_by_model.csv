@@ -1,46 +1,46 @@
 model_variant,rank,team,champion_rate
-baseline_v1,1,Spain,0.0818
-baseline_v1,2,Morocco,0.0814
-baseline_v1,3,Portugal,0.0764
-baseline_v1,4,Iran,0.072
-baseline_v1,5,England,0.0708
-baseline_v1,6,Argentina,0.0702
-baseline_v1,7,Brazil,0.0702
-baseline_v1,8,Belgium,0.0538
-baseline_v1,9,Algeria,0.0494
-baseline_v1,10,Senegal,0.0482
-baseline_v1,11,Japan,0.0422
-baseline_v1,12,France,0.0382
-baseline_v1,13,Australia,0.0238
-baseline_v1,14,Germany,0.0198
-baseline_v1,15,Egypt,0.0182
-baseline_v2,1,Argentina,0.1766
-baseline_v2,2,Morocco,0.1208
-baseline_v2,3,Portugal,0.0918
-baseline_v2,4,Belgium,0.0902
-baseline_v2,5,Spain,0.0824
-baseline_v2,6,Brazil,0.0636
+baseline_v1,1,Morocco,0.0836
+baseline_v1,2,England,0.0816
+baseline_v1,3,Spain,0.0784
+baseline_v1,4,Iran,0.078
+baseline_v1,5,Portugal,0.071
+baseline_v1,6,Argentina,0.066
+baseline_v1,7,Brazil,0.0648
+baseline_v1,8,Belgium,0.0576
+baseline_v1,9,Algeria,0.0444
+baseline_v1,10,Senegal,0.0432
+baseline_v1,11,Japan,0.0364
+baseline_v1,12,France,0.0362
+baseline_v1,13,Australia,0.0214
+baseline_v1,14,Germany,0.0202
+baseline_v1,15,Ivory Coast,0.0192
+baseline_v2,1,Argentina,0.1784
+baseline_v2,2,Morocco,0.1104
+baseline_v2,3,Belgium,0.094
+baseline_v2,4,Portugal,0.082
+baseline_v2,5,Spain,0.0816
+baseline_v2,6,Brazil,0.0632
 baseline_v2,7,Iran,0.057
-baseline_v2,8,England,0.0504
-baseline_v2,9,Germany,0.0502
-baseline_v2,10,France,0.0432
-baseline_v2,11,Japan,0.0294
-baseline_v2,12,Algeria,0.0276
-baseline_v2,13,Senegal,0.0174
-baseline_v2,14,Ivory Coast,0.016
-baseline_v2,15,Norway,0.011
-regularized_poisson_v1,1,Norway,0.1024
-regularized_poisson_v1,2,Morocco,0.0504
-regularized_poisson_v1,3,England,0.0458
-regularized_poisson_v1,4,Canada,0.0424
-regularized_poisson_v1,5,Bosnia and Herzegovina,0.0364
-regularized_poisson_v1,6,Switzerland,0.0344
-regularized_poisson_v1,7,Czech Republic,0.034
-regularized_poisson_v1,8,Austria,0.0318
-regularized_poisson_v1,9,Algeria,0.0304
-regularized_poisson_v1,10,Turkey,0.029
-regularized_poisson_v1,11,Brazil,0.0268
-regularized_poisson_v1,12,Spain,0.0264
-regularized_poisson_v1,13,Australia,0.0264
-regularized_poisson_v1,14,Japan,0.026
-regularized_poisson_v1,15,Portugal,0.0244
+baseline_v2,8,Germany,0.0564
+baseline_v2,9,England,0.0558
+baseline_v2,10,France,0.0466
+baseline_v2,11,Japan,0.0324
+baseline_v2,12,Algeria,0.0258
+baseline_v2,13,Senegal,0.0204
+baseline_v2,14,Ivory Coast,0.0164
+baseline_v2,15,Norway,0.0082
+regularized_poisson_v1,1,Norway,0.0764
+regularized_poisson_v1,2,Japan,0.0666
+regularized_poisson_v1,3,Ecuador,0.0478
+regularized_poisson_v1,4,Canada,0.045
+regularized_poisson_v1,5,New Zealand,0.0444
+regularized_poisson_v1,6,Paraguay,0.0402
+regularized_poisson_v1,7,Morocco,0.0392
+regularized_poisson_v1,8,England,0.035
+regularized_poisson_v1,9,Australia,0.0332
+regularized_poisson_v1,10,Switzerland,0.0294
+regularized_poisson_v1,11,Colombia,0.0294
+regularized_poisson_v1,12,Ivory Coast,0.029
+regularized_poisson_v1,13,Bosnia and Herzegovina,0.0284
+regularized_poisson_v1,14,Turkey,0.027
+regularized_poisson_v1,15,Argentina,0.0268

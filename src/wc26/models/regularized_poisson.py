@@ -108,7 +108,7 @@ class RegularizedPoissonStrengthModel:
     feature_scales_: dict[str, float] = field(default_factory=dict, init=False)
     fitted_: bool = field(default=False, init=False)
 
-    def fit(self, matches: pd.DataFrame) -> "RegularizedPoissonStrengthModel":
+    def fit(self, matches: pd.DataFrame, sample_weight: pd.Series | np.ndarray | None = None) -> "RegularizedPoissonStrengthModel":
         """Fit the penalized Poisson likelihood from scored historical matches."""
         required = {"team_a", "team_b", "goals_a", "goals_b"}
         missing = required - set(matches.columns)
@@ -117,6 +117,8 @@ class RegularizedPoissonStrengthModel:
         clean = matches.dropna(subset=["team_a", "team_b", "goals_a", "goals_b"]).copy()
         if clean.empty:
             raise ValueError("Cannot fit regularized Poisson strength model on empty data")
+        if sample_weight is None and "sample_weight" in clean.columns:
+            sample_weight = clean["sample_weight"]
 
         long = self._build_long_frame(clean, fit=True)
         y = pd.to_numeric(long["goals"], errors="coerce").fillna(0.0).to_numpy(dtype=float)
@@ -124,8 +126,9 @@ class RegularizedPoissonStrengthModel:
         opp_idx = long["opp_idx"].to_numpy(dtype=int)
         home = long["home_context"].to_numpy(dtype=float)
         x = self._standardized_features(long, fit=True)
+        weights = self._long_sample_weights(clean, long, sample_weight)
 
-        params = self._optimize(y, team_idx, opp_idx, home, x)
+        params = self._optimize(y, team_idx, opp_idx, home, x, weights)
         self._store_params(params, x.shape[1])
         self.fitted_ = True
         return self
@@ -305,6 +308,7 @@ class RegularizedPoissonStrengthModel:
         opp_idx: np.ndarray,
         home: np.ndarray,
         x: np.ndarray,
+        sample_weight: np.ndarray,
     ) -> np.ndarray:
         n_teams = len(self.teams_)
         n_features = x.shape[1]
@@ -314,9 +318,9 @@ class RegularizedPoissonStrengthModel:
             from scipy.optimize import minimize
 
             result = minimize(
-                lambda p: self._loss_and_grad(p, y, team_idx, opp_idx, home, x)[0],
+                lambda p: self._loss_and_grad(p, y, team_idx, opp_idx, home, x, sample_weight)[0],
                 params,
-                jac=lambda p: self._loss_and_grad(p, y, team_idx, opp_idx, home, x)[1],
+                jac=lambda p: self._loss_and_grad(p, y, team_idx, opp_idx, home, x, sample_weight)[1],
                 method="L-BFGS-B",
                 options={"maxiter": int(self.max_iter), "ftol": float(self.tolerance)},
             )
@@ -324,7 +328,7 @@ class RegularizedPoissonStrengthModel:
                 return np.asarray(result.x, dtype=float)
         except Exception:
             pass
-        return self._gradient_descent(params, y, team_idx, opp_idx, home, x)
+        return self._gradient_descent(params, y, team_idx, opp_idx, home, x, sample_weight)
 
     def _gradient_descent(
         self,
@@ -334,14 +338,15 @@ class RegularizedPoissonStrengthModel:
         opp_idx: np.ndarray,
         home: np.ndarray,
         x: np.ndarray,
+        sample_weight: np.ndarray,
     ) -> np.ndarray:
         step = float(self.learning_rate)
         last_loss = math.inf
         for _ in range(int(self.max_iter)):
-            loss, grad = self._loss_and_grad(params, y, team_idx, opp_idx, home, x)
+            loss, grad = self._loss_and_grad(params, y, team_idx, opp_idx, home, x, sample_weight)
             grad_norm = max(float(np.linalg.norm(grad)), 1.0)
             candidate = params - step * grad / grad_norm
-            candidate_loss, _ = self._loss_and_grad(candidate, y, team_idx, opp_idx, home, x)
+            candidate_loss, _ = self._loss_and_grad(candidate, y, team_idx, opp_idx, home, x, sample_weight)
             if candidate_loss <= loss:
                 params = candidate
                 if abs(last_loss - candidate_loss) < self.tolerance:
@@ -360,6 +365,7 @@ class RegularizedPoissonStrengthModel:
         opp_idx: np.ndarray,
         home: np.ndarray,
         x: np.ndarray,
+        sample_weight: np.ndarray,
     ) -> tuple[float, np.ndarray]:
         n_teams = len(self.teams_)
         intercept = params[0]
@@ -377,14 +383,16 @@ class RegularizedPoissonStrengthModel:
             eta += x @ beta
         eta = np.clip(eta, math.log(self.min_rate), math.log(self.max_rate))
         mu = np.exp(eta)
-        loss = float(np.mean(mu - y * eta))
+        weight = np.asarray(sample_weight, dtype=float)
+        weight = np.where(np.isfinite(weight) & (weight > 0), weight, 0.0)
+        scale = max(float(weight.sum()), 1.0)
+        loss = float(np.sum(weight * (mu - y * eta)) / scale)
         team_penalty = 0.5 * float(self.team_regularization) * (float(attack @ attack) + float(defense @ defense))
         cov_penalty = 0.5 * float(self.covariate_regularization) * float(beta @ beta)
         home_penalty = 0.5 * float(self.home_regularization) * home_coef * home_coef
-        scale = max(float(len(y)), 1.0)
         loss += (team_penalty + cov_penalty + home_penalty) / scale
 
-        residual = (mu - y) / scale
+        residual = weight * (mu - y) / scale
         grad = np.zeros_like(params)
         grad[0] = float(residual.sum())
         np.add.at(grad[1 : 1 + n_teams], team_idx[seen_team], residual[seen_team])
@@ -398,6 +406,25 @@ class RegularizedPoissonStrengthModel:
         if len(beta):
             grad[2 + 2 * n_teams :] += float(self.covariate_regularization) * beta / scale
         return loss, grad
+
+    def _long_sample_weights(
+        self,
+        clean: pd.DataFrame,
+        long: pd.DataFrame,
+        sample_weight: pd.Series | np.ndarray | None,
+    ) -> np.ndarray:
+        if sample_weight is None:
+            base = np.ones(len(clean), dtype=float)
+        else:
+            if isinstance(sample_weight, pd.Series):
+                aligned = sample_weight.reindex(clean.index)
+                base = pd.to_numeric(aligned, errors="coerce").fillna(1.0).to_numpy(dtype=float)
+            else:
+                base = np.asarray(sample_weight, dtype=float)
+                if len(base) != len(clean):
+                    raise ValueError("sample_weight length must match fitted match rows")
+        base = np.where(np.isfinite(base) & (base > 0), base, 0.0)
+        return np.repeat(base, 2) if len(long) == 2 * len(base) else np.ones(len(long), dtype=float)
 
     def _store_params(self, params: np.ndarray, n_features: int) -> None:
         n_teams = len(self.teams_)

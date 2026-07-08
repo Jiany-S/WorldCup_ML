@@ -270,6 +270,23 @@ def test_run_final_pipeline_parser_accepts_config_override() -> None:
     assert args.config == "final.yaml"
 
 
+def test_final_reporting_helper_modules_import_cleanly() -> None:
+    from wc26.reporting.champion_decomposition import champion_decomposition, pairwise_strength_rank, suspicion_flags
+    from wc26.reporting.model_card import write_model_card
+    from wc26.data.training_universe import apply_training_universe
+
+    assert callable(champion_decomposition)
+    assert callable(pairwise_strength_rank)
+    assert callable(suspicion_flags)
+    assert callable(write_model_card)
+    assert callable(apply_training_universe)
+
+
+def test_run_final_pipeline_uses_extracted_reporting_helpers() -> None:
+    assert run_final_pipeline.build_champion_decomposition.__module__ == "wc26.reporting.champion_decomposition"
+    assert run_final_pipeline.write_model_card.__module__ == "wc26.reporting.model_card"
+
+
 def test_validate_final_inputs_parser_accepts_overrides() -> None:
     args = validate_final_inputs.build_parser().parse_args(
         ["--config", "final.yaml", "--matches", "matches.csv", "--fixtures", "fixtures.csv"]

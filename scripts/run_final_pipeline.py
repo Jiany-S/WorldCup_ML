@@ -24,6 +24,22 @@ from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedEnsembleV2Model
 from wc26.models.dynamic_strength import DynamicStrengthModel
 from wc26.models.regularized_poisson import RegularizedPoissonStrengthModel
+from wc26.data.training_universe import (
+    TrainingUniverseConfig,
+    apply_training_universe,
+    training_universe_summary,
+    write_training_universe_report,
+)
+from wc26.reporting.champion_decomposition import (
+    champion_decomposition as build_champion_decomposition,
+    champion_disagreement,
+    champion_top15_by_model,
+    opponent_frequencies_from_traces,
+    pairwise_strength_rank,
+    suspicion_flags as build_suspicion_flags,
+    team_strength_rank,
+)
+from wc26.reporting.model_card import write_model_card
 from wc26.models.regularized_team_strength import TeamStrengthCoefficients, TeamStrengthModel
 from wc26.models.regularized_worldcup_poisson import RegularizedWorldCupPoissonModel
 from wc26.models.sportmonks_enrichment import SportmonksEnrichedBaselineModel, SportmonksEnrichmentConfig
@@ -913,6 +929,69 @@ def _write_model_card(
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def _write_training_universe_model_comparison(
+    path: Path,
+    *,
+    metrics: pd.DataFrame,
+    champion_by_model: pd.DataFrame,
+    decomposition: pd.DataFrame,
+    suspicion_flags: pd.DataFrame,
+    training_enabled: bool,
+) -> None:
+    rows = []
+    if not metrics.empty:
+        for row in metrics.to_dict("records"):
+            variant = str(row.get("model_variant", ""))
+            label = "filtered/weighted FIFA senior men model" if variant == "regularized_poisson_v1" and training_enabled else variant
+            rows.append(
+                {
+                    "model": label,
+                    "model_variant": variant,
+                    "log_loss": row.get("log_loss"),
+                    "brier": row.get("brier_score", row.get("brier")),
+                    "rps": row.get("rps"),
+                }
+            )
+    if training_enabled:
+        rows.insert(0, {"model": "broad historical model", "model_variant": "regularized_poisson_v1_broad_opt_in", "log_loss": "", "brier": "", "rps": ""})
+    summary = pd.DataFrame(rows)
+    champ_top = champion_top15_by_model(champion_by_model) if not champion_by_model.empty else pd.DataFrame()
+    selected_decomp = decomposition.head(15) if not decomposition.empty else pd.DataFrame()
+    lines = [
+        "# Training Universe Model Comparison",
+        "",
+        "The final default is the filtered/weighted FIFA-relevant training universe. The broad historical model is retained as an opt-in comparison by setting `training_universe.enabled: false` and rerunning the same config.",
+        "",
+        "## Metrics",
+        "",
+        _markdown_table(summary),
+        "",
+        "## Champion Top 15 by Model",
+        "",
+        _markdown_table(champ_top),
+        "",
+        "## Selected Model Champion vs Pairwise Top 15",
+        "",
+        _markdown_table(selected_decomp),
+        "",
+        "## Suspicion Flags",
+        "",
+        _markdown_table(suspicion_flags),
+    ]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def _training_universe_comparison_path(table_out: Path) -> Path:
+    """Use the canonical report path only for repo report-table outputs."""
+    canonical_reports_root = ROOT / "reports" / "tables"
+    try:
+        table_out.resolve().relative_to(canonical_reports_root.resolve())
+    except ValueError:
+        return table_out / "training_universe_model_comparison.md"
+    return canonical_reports_root / "training_universe_model_comparison.md"
+
+
 def _markdown_table(frame: pd.DataFrame) -> str:
     if frame.empty:
         return "_No rows._"
@@ -1098,7 +1177,18 @@ def main(argv: list[str] | None = None) -> None:
         inputs = _section(config, "inputs")
         matches_path = ROOT / str(inputs.get("match_features", "data/processed/match_features.csv"))
         matches = load_csv_frame(matches_path, parse_dates=["date"])
+        training_cfg = TrainingUniverseConfig.from_mapping(config.get("training_universe", {}))
+        training_audit = pd.DataFrame()
+        training_team_audit = pd.DataFrame()
+        training_summary = pd.DataFrame()
+        if training_cfg.enabled:
+            matches, training_audit, training_team_audit = apply_training_universe(matches, training_cfg)
+            training_summary = training_universe_summary(training_audit, training_team_audit)
+            write_csv_artifact(training_audit, ROOT / "data" / "processed" / "training_universe_audit.csv", artifact_type="training_universe_audit", config_path=args.config)
+            write_training_universe_report(training_audit, training_team_audit, str(ROOT / "reports" / "tables" / "training_universe_audit.md"))
         fixtures, notes = _load_fixtures(config, matches)
+        if training_cfg.enabled:
+            notes.append(f"training universe filtered rows from {int(training_summary.loc[training_summary['metric'].eq('rows_before_filtering'), 'value'].iloc[0])} to {int(training_summary.loc[training_summary['metric'].eq('rows_after_filtering'), 'value'].iloc[0])}")
 
         metrics_by_model: dict[str, pd.DataFrame] = {}
         predictions_by_model: dict[str, pd.DataFrame] = {}
@@ -1456,11 +1546,11 @@ def main(argv: list[str] | None = None) -> None:
                 overwrite,
             )
             champion_by_model_frame = pd.concat(champion_by_model, ignore_index=True)
-            _champion_top15_by_model(champion_by_model_frame).to_csv(
+            champion_top15_by_model(champion_by_model_frame).to_csv(
                 table_out / "champion_top15_by_model.csv",
                 index=False,
             )
-            _champion_disagreement(champion_by_model_frame).to_csv(
+            champion_disagreement(champion_by_model_frame).to_csv(
                 table_out / "champion_disagreement_table.csv",
                 index=False,
             )
@@ -1476,7 +1566,7 @@ def main(argv: list[str] | None = None) -> None:
                 freq_frames = []
                 for variant in path_traces_by_model_frame["model_variant"].dropna().astype(str).unique():
                     freq_frames.append(
-                        _opponent_frequencies_from_traces(
+                        opponent_frequencies_from_traces(
                             path_traces_by_model_frame[path_traces_by_model_frame["model_variant"].astype(str).eq(variant)],
                             fixtures,
                             num_sims=n_sims,
@@ -1516,7 +1606,7 @@ def main(argv: list[str] | None = None) -> None:
             )
 
         if opponent_freq_frame.empty and not path_traces_by_model_frame.empty:
-            opponent_freq_frame = _opponent_frequencies_from_traces(
+            opponent_freq_frame = opponent_frequencies_from_traces(
                 path_traces_by_model_frame,
                 fixtures,
                 num_sims=n_sims,
@@ -1531,7 +1621,7 @@ def main(argv: list[str] | None = None) -> None:
                 overwrite,
             )
         if opponent_freq_frame.empty:
-            opponent_freq_frame = _opponent_frequencies_from_traces(
+            opponent_freq_frame = opponent_frequencies_from_traces(
                 pd.DataFrame(),
                 fixtures,
                 num_sims=n_sims,
@@ -1539,10 +1629,14 @@ def main(argv: list[str] | None = None) -> None:
             )
         pairwise_path = ROOT / "data" / "processed" / "pairwise_top_team_matrix.csv"
         if pairwise_path.exists():
-            strength_frame = _pairwise_strength_rank(load_csv_frame(pairwise_path))
+            strength_frame = pairwise_strength_rank(load_csv_frame(pairwise_path))
+            fallback_strength = team_strength_rank(fixtures, fixture_predictions_frame)
+            if not fallback_strength.empty:
+                missing_strength = fallback_strength[~fallback_strength["team"].isin(set(strength_frame.get("team", pd.Series(dtype=str)).astype(str)))]
+                strength_frame = pd.concat([strength_frame, missing_strength], ignore_index=True) if not missing_strength.empty else strength_frame
         else:
-            strength_frame = _team_strength_rank(fixtures, fixture_predictions_frame)
-        decomposition = _champion_decomposition(sim_result["stage_rates"], opponent_freq_frame, strength_frame)
+            strength_frame = team_strength_rank(fixtures, fixture_predictions_frame)
+        decomposition = build_champion_decomposition(sim_result["stage_rates"], opponent_freq_frame, strength_frame)
         decomposition.to_csv(table_out / "champion_decomposition_table.csv", index=False)
         _write(
             decomposition,
@@ -1552,7 +1646,7 @@ def main(argv: list[str] | None = None) -> None:
             params,
             overwrite,
         )
-        suspicion_flags = _suspicion_flags(decomposition, champion_by_model_frame, calibration_confidence)
+        suspicion_flags = build_suspicion_flags(decomposition, champion_by_model_frame, calibration_confidence)
         suspicion_flags.to_csv(table_out / "suspicion_flags_table.csv", index=False)
         _write(
             suspicion_flags,
@@ -1562,7 +1656,15 @@ def main(argv: list[str] | None = None) -> None:
             params,
             overwrite,
         )
-        _write_model_card(
+        _write_training_universe_model_comparison(
+            _training_universe_comparison_path(table_out),
+            metrics=comparison["summary"],
+            champion_by_model=champion_by_model_frame,
+            decomposition=decomposition,
+            suspicion_flags=suspicion_flags,
+            training_enabled=training_cfg.enabled,
+        )
+        write_model_card(
             table_out / "final_model_card.md",
             config=config,
             selected_variant=selected_variant,
@@ -1572,6 +1674,7 @@ def main(argv: list[str] | None = None) -> None:
             champion_rates=sim_result["champion_rates"],
             suspicion_flags=suspicion_flags,
             notes=notes,
+            training_universe_summary=training_summary,
         )
 
         if _enabled(config, "sportmonks_enriched"):
