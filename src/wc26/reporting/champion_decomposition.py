@@ -106,11 +106,12 @@ def opponent_frequencies_from_traces(
 def pairwise_strength_rank(pairwise: pd.DataFrame) -> pd.DataFrame:
     """Rank teams from an ordered pairwise matrix using expected points."""
     if pairwise.empty or not {"team_a", "p_team_a_win", "p_draw"}.issubset(pairwise.columns):
-        return pd.DataFrame(columns=["team", "pairwise_strength_score", "pairwise_strength_rank", "strength_value"])
+        return pd.DataFrame(columns=["team", "pairwise_strength_score", "pairwise_strength_rank", "strength_value", "strength_source"])
     out = pairwise.copy()
     out["pairwise_strength_score"] = 3.0 * pd.to_numeric(out["p_team_a_win"], errors="coerce").fillna(0.0) + pd.to_numeric(out["p_draw"], errors="coerce").fillna(0.0)
     grouped = out.groupby("team_a", as_index=False)["pairwise_strength_score"].mean().rename(columns={"team_a": "team"})
     grouped["strength_value"] = grouped["pairwise_strength_score"]
+    grouped["strength_source"] = "pairwise_matrix"
     grouped["pairwise_strength_rank"] = grouped["pairwise_strength_score"].rank(method="first", ascending=False).astype(int)
     return grouped.sort_values("pairwise_strength_rank", ignore_index=True)
 
@@ -135,11 +136,57 @@ def team_strength_rank(fixtures: pd.DataFrame, fixture_predictions: pd.DataFrame
                 rows.append({"team": str(row["team_a"]), "strength_value": float(row["lambda_a"]) - float(row["lambda_b"])})
                 rows.append({"team": str(row["team_b"]), "strength_value": float(row["lambda_b"]) - float(row["lambda_a"])})
     if not rows:
-        return pd.DataFrame(columns=["team", "pairwise_strength_rank", "pairwise_strength_score", "strength_value"])
+        return pd.DataFrame(
+            columns=[
+                "team",
+                "fallback_rating_strength_score",
+                "fallback_strength_rank",
+                "strength_value",
+                "strength_source",
+            ]
+        )
     out = pd.DataFrame(rows).groupby("team", as_index=False)["strength_value"].mean()
-    out["pairwise_strength_score"] = out["strength_value"]
-    out["pairwise_strength_rank"] = out["strength_value"].rank(method="first", ascending=False).astype(int)
-    return out.sort_values("pairwise_strength_rank", ignore_index=True)
+    out["fallback_rating_strength_score"] = out["strength_value"]
+    out["fallback_strength_rank"] = out["fallback_rating_strength_score"].rank(method="first", ascending=False).astype(int)
+    out["strength_source"] = "rating_fallback"
+    return out.sort_values("fallback_strength_rank", ignore_index=True)
+
+
+def combine_strength_sources(pairwise_strength: pd.DataFrame, fallback_strength: pd.DataFrame) -> pd.DataFrame:
+    """Combine pairwise and fallback strength without mixing score scales."""
+    pairwise = pairwise_strength.copy() if pairwise_strength is not None else pd.DataFrame()
+    fallback = fallback_strength.copy() if fallback_strength is not None else pd.DataFrame()
+    columns = [
+        "team",
+        "pairwise_strength_rank",
+        "pairwise_strength_score",
+        "fallback_strength_rank",
+        "fallback_rating_strength_score",
+        "strength_value",
+        "strength_source",
+    ]
+    if pairwise.empty and fallback.empty:
+        return pd.DataFrame(columns=columns)
+    if pairwise.empty:
+        out = fallback.copy()
+        out["pairwise_strength_rank"] = pd.NA
+        out["pairwise_strength_score"] = pd.NA
+        return out.reindex(columns=columns)
+    out = pairwise.copy()
+    if not fallback.empty:
+        existing = set(out["team"].astype(str))
+        fallback_only = fallback[~fallback["team"].astype(str).isin(existing)].copy()
+        out["fallback_strength_rank"] = out["team"].map(dict(zip(fallback["team"], fallback["fallback_strength_rank"])))
+        out["fallback_rating_strength_score"] = out["team"].map(dict(zip(fallback["team"], fallback["fallback_rating_strength_score"])))
+        if not fallback_only.empty:
+            fallback_only["pairwise_strength_rank"] = pd.NA
+            fallback_only["pairwise_strength_score"] = pd.NA
+            out = pd.concat([out, fallback_only.dropna(axis=1, how="all")], ignore_index=True)
+    else:
+        out["fallback_strength_rank"] = pd.NA
+        out["fallback_rating_strength_score"] = pd.NA
+    out["strength_source"] = out["strength_source"].fillna("missing")
+    return out.reindex(columns=columns)
 
 
 def champion_decomposition(stage_rates: pd.DataFrame, opponent_freq: pd.DataFrame, strength: pd.DataFrame) -> pd.DataFrame:
@@ -147,12 +194,18 @@ def champion_decomposition(stage_rates: pd.DataFrame, opponent_freq: pd.DataFram
     out = stage_rates.copy()
     champion_rate = pd.to_numeric(out["champion_rate"], errors="coerce")
     final_rate = pd.to_numeric(out["reach_final_rate"], errors="coerce")
-    semifinal_rate = pd.to_numeric(out.get("reach_semi_final_rate", 0.0), errors="coerce")
-    quarterfinal_rate = pd.to_numeric(out.get("reach_quarter_final_rate", 0.0), errors="coerce")
+    semifinal_rate = pd.to_numeric(out.get("reach_semi_final_rate", pd.Series(0.0, index=out.index)), errors="coerce")
+    quarterfinal_rate = pd.to_numeric(out.get("reach_quarter_final_rate", pd.Series(0.0, index=out.index)), errors="coerce")
     out["champion_given_final"] = (champion_rate / final_rate.where(final_rate.gt(0))).fillna(0.0).astype(float)
     out["final_given_semifinal"] = (final_rate / semifinal_rate.where(semifinal_rate.gt(0))).fillna(0.0).astype(float)
     out["semifinal_given_quarterfinal"] = (semifinal_rate / quarterfinal_rate.where(quarterfinal_rate.gt(0))).fillna(0.0).astype(float)
-    strength_lookup = dict(zip(strength["team"], strength["strength_value"])) if not strength.empty else {}
+    if not strength.empty and "pairwise_strength_score" in strength.columns:
+        pairwise_values = pd.to_numeric(strength["pairwise_strength_score"], errors="coerce")
+        fallback_values = pd.to_numeric(strength.get("fallback_rating_strength_score", pd.Series(index=strength.index)), errors="coerce")
+        strength_values = pairwise_values.where(pairwise_values.notna(), fallback_values)
+        strength_lookup = dict(zip(strength["team"], strength_values))
+    else:
+        strength_lookup = {}
     difficulties = []
     for team, frame in opponent_freq.groupby("team") if not opponent_freq.empty else []:
         knock = frame[frame["round"].ne("group")].copy()
@@ -166,18 +219,36 @@ def champion_decomposition(stage_rates: pd.DataFrame, opponent_freq: pd.DataFram
         group_values = group["opponent"].map(strength_lookup).fillna(0.0)
         group_avg = float(group_values.mean()) if len(group_values) else 0.0
         difficulties.append({"team": team, "average_opponent_strength_faced": group_avg, "average_knockout_path_difficulty": avg})
-    difficulty = pd.DataFrame(difficulties)
+    difficulty = pd.DataFrame(difficulties, columns=["team", "average_opponent_strength_faced", "average_knockout_path_difficulty"])
     out = out.merge(difficulty, on="team", how="left").merge(
-        strength[[column for column in ["team", "pairwise_strength_rank", "pairwise_strength_score", "strength_value"] if column in strength.columns]],
+        strength[
+            [
+                column
+                for column in [
+                    "team",
+                    "pairwise_strength_rank",
+                    "pairwise_strength_score",
+                    "fallback_strength_rank",
+                    "fallback_rating_strength_score",
+                    "strength_source",
+                ]
+                if column in strength.columns
+            ]
+        ],
         on="team",
         how="left",
     )
     out["average_opponent_strength_faced"] = pd.to_numeric(out["average_opponent_strength_faced"], errors="coerce").fillna(0.0)
     out["average_knockout_path_difficulty"] = pd.to_numeric(out["average_knockout_path_difficulty"], errors="coerce").fillna(0.0)
     out["pairwise_strength_rank"] = pd.to_numeric(out["pairwise_strength_rank"], errors="coerce")
-    out["pairwise_strength_score"] = pd.to_numeric(out.get("pairwise_strength_score", out.get("strength_value", 0.0)), errors="coerce")
+    out["pairwise_strength_score"] = pd.to_numeric(out.get("pairwise_strength_score"), errors="coerce")
+    out["fallback_strength_rank"] = pd.to_numeric(out.get("fallback_strength_rank"), errors="coerce")
+    out["fallback_rating_strength_score"] = pd.to_numeric(out.get("fallback_rating_strength_score"), errors="coerce")
+    out["strength_source"] = out.get("strength_source", pd.Series(index=out.index, dtype=object)).fillna("missing")
     out["champion_rank"] = pd.to_numeric(out["champion_rate"], errors="coerce").rank(method="first", ascending=False).astype(int)
     out["champion_minus_pairwise_rank"] = out["champion_rank"] - out["pairwise_strength_rank"]
+    out["overall_strength_rank"] = out["pairwise_strength_rank"].where(out["pairwise_strength_rank"].notna(), out["fallback_strength_rank"])
+    out["champion_minus_overall_strength_rank"] = out["champion_rank"] - out["overall_strength_rank"]
     out["path_difficulty_rank"] = out["average_knockout_path_difficulty"].rank(method="first", ascending=False).astype(int)
     mean_difficulty = float(out["average_knockout_path_difficulty"].mean()) if len(out) else 0.0
     out["path_advantage_score"] = mean_difficulty - out["average_knockout_path_difficulty"]
@@ -196,7 +267,8 @@ def suspicion_flags(
     rows: list[dict[str, Any]] = []
     if not decomposition.empty:
         top_champs = set(decomposition.sort_values("champion_rate", ascending=False).head(10)["team"])
-        top_strength = set(decomposition.sort_values("pairwise_strength_rank", na_position="last").head(10)["team"])
+        pairwise_only = decomposition[pd.to_numeric(decomposition["pairwise_strength_rank"], errors="coerce").notna()]
+        top_strength = set(pairwise_only.sort_values("pairwise_strength_rank", na_position="last").head(10)["team"])
         overlap = len(top_champs & top_strength)
         if overlap < 6:
             rows.append({"flag": "low_champion_pairwise_top10_overlap", "team": "", "severity": "warning", "details": f"overlap={overlap}/10"})

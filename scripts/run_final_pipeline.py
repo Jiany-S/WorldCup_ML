@@ -25,6 +25,7 @@ from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedE
 from wc26.models.dynamic_strength import DynamicStrengthModel
 from wc26.models.regularized_poisson import RegularizedPoissonStrengthModel
 from wc26.models.score_rate_temperature import ScoreRateTemperatureModel
+from wc26.models.training_universe_wrapper import TrainingUniverseModelWrapper
 from wc26.data.training_universe import (
     TrainingUniverseConfig,
     apply_training_universe,
@@ -35,6 +36,7 @@ from wc26.reporting.champion_decomposition import (
     champion_decomposition as build_champion_decomposition,
     champion_disagreement,
     champion_top15_by_model,
+    combine_strength_sources,
     opponent_frequencies_from_traces,
     pairwise_strength_rank,
     suspicion_flags as build_suspicion_flags,
@@ -935,13 +937,40 @@ def _write_model_card(
 def _write_training_universe_model_comparison(
     path: Path,
     *,
+    config: dict[str, Any],
     metrics: pd.DataFrame,
+    broad_metrics: pd.DataFrame | None = None,
     champion_by_model: pd.DataFrame,
     decomposition: pd.DataFrame,
     suspicion_flags: pd.DataFrame,
     training_enabled: bool,
 ) -> None:
+    score_rate_temperature = float(_section(config, "simulation").get("score_rate_temperature", 1.0))
     rows = []
+    broad_summary = broad_metrics if broad_metrics is not None else pd.DataFrame()
+    if not broad_summary.empty:
+        broad_row = broad_summary.iloc[0].to_dict()
+        rows.append(
+            {
+                "model": "broad historical model",
+                "model_variant": "regularized_poisson_v1_broad_opt_in",
+                "log_loss": broad_row.get("log_loss", "not_computed"),
+                "brier": broad_row.get("brier_score", broad_row.get("brier", "not_computed")),
+                "rps": broad_row.get("rps", "not_computed"),
+                "notes": "metrics computed on unfiltered/unweighted historical rows; champion simulation not_computed",
+            }
+        )
+    else:
+        rows.append(
+            {
+                "model": "broad historical model",
+                "model_variant": "regularized_poisson_v1_broad_opt_in",
+                "log_loss": "not_computed",
+                "brier": "not_computed",
+                "rps": "not_computed",
+                "notes": "broad metrics not_computed in this pipeline run",
+            }
+        )
     if not metrics.empty:
         for row in metrics.to_dict("records"):
             variant = str(row.get("model_variant", ""))
@@ -953,17 +982,18 @@ def _write_training_universe_model_comparison(
                     "log_loss": row.get("log_loss"),
                     "brier": row.get("brier_score", row.get("brier")),
                     "rps": row.get("rps"),
+                    "notes": "computed",
                 }
             )
-    if training_enabled:
-        rows.insert(0, {"model": "broad historical model", "model_variant": "regularized_poisson_v1_broad_opt_in", "log_loss": "", "brier": "", "rps": ""})
-    summary = pd.DataFrame(rows)
+    summary = pd.DataFrame(rows).fillna("not_computed")
     champ_top = champion_top15_by_model(champion_by_model) if not champion_by_model.empty else pd.DataFrame()
     selected_decomp = decomposition.head(15) if not decomposition.empty else pd.DataFrame()
     lines = [
         "# Training Universe Model Comparison",
         "",
         "The final default is the filtered/weighted FIFA-relevant training universe. The broad historical model is retained as an opt-in comparison by setting `training_universe.enabled: false` and rerunning the same config.",
+        "",
+        f"Score-rate temperature for champion simulation: `{score_rate_temperature:g}`. If greater than 1.0, champion probabilities use score-rate-tempered lambdas that preserve total expected goals while shrinking matchup edges. Validation metrics in this report are raw model metrics unless explicitly labeled otherwise.",
         "",
         "## Metrics",
         "",
@@ -1179,13 +1209,14 @@ def main(argv: list[str] | None = None) -> None:
             raise ValueError("final_pipeline.yaml must define at least one evaluation cutoff date")
         inputs = _section(config, "inputs")
         matches_path = ROOT / str(inputs.get("match_features", "data/processed/match_features.csv"))
-        matches = load_csv_frame(matches_path, parse_dates=["date"])
+        raw_matches = load_csv_frame(matches_path, parse_dates=["date"])
+        matches = raw_matches
         training_cfg = TrainingUniverseConfig.from_mapping(config.get("training_universe", {}))
         training_audit = pd.DataFrame()
         training_team_audit = pd.DataFrame()
         training_summary = pd.DataFrame()
         if training_cfg.enabled:
-            matches, training_audit, training_team_audit = apply_training_universe(matches, training_cfg)
+            matches, training_audit, training_team_audit = apply_training_universe(raw_matches, training_cfg)
             training_summary = training_universe_summary(training_audit, training_team_audit)
             write_csv_artifact(training_audit, ROOT / "data" / "processed" / "training_universe_audit.csv", artifact_type="training_universe_audit", config_path=args.config)
             write_training_universe_report(training_audit, training_team_audit, str(ROOT / "reports" / "tables" / "training_universe_audit.md"))
@@ -1197,6 +1228,7 @@ def main(argv: list[str] | None = None) -> None:
         predictions_by_model: dict[str, pd.DataFrame] = {}
         fixture_predictions: list[pd.DataFrame] = []
         simulation_candidates: dict[str, dict[str, Any]] = {}
+        broad_regularized_metrics = pd.DataFrame()
 
         models_cfg = _section(config, "models")
         if _enabled(config, "baseline_poisson"):
@@ -1309,15 +1341,24 @@ def main(argv: list[str] | None = None) -> None:
             model_name, model_variant = _model_labels(model_cfg, "regularized_poisson_strength")
             params = _regularized_poisson_strength_params(model_cfg)
             result = _run_backtest(
-                matches,
-                lambda: RegularizedPoissonStrengthModel(**params),
+                raw_matches,
+                lambda: TrainingUniverseModelWrapper(lambda: RegularizedPoissonStrengthModel(**params), training_cfg),
                 cutoffs,
                 model_name,
                 model_variant,
             )
+            if training_cfg.enabled:
+                broad_result = _run_backtest(
+                    raw_matches,
+                    lambda: RegularizedPoissonStrengthModel(**params),
+                    cutoffs,
+                    model_name,
+                    "regularized_poisson_v1_broad_opt_in",
+                )
+                broad_regularized_metrics = broad_result["metrics"]
             metrics_by_model[model_variant] = result["metrics"]
             predictions_by_model[model_variant] = result["predictions"]
-            model = RegularizedPoissonStrengthModel(**params).fit(matches)
+            model = TrainingUniverseModelWrapper(lambda: RegularizedPoissonStrengthModel(**params), training_cfg).fit(raw_matches)
             model.set_team_feature_snapshots(fixtures, matches)
             fixture_predictions.append(_predict_fixture_rows(model, fixtures, model_name, model_variant))
             simulation_candidates[model_variant] = {
@@ -1632,14 +1673,11 @@ def main(argv: list[str] | None = None) -> None:
                 model_variant=selected_variant,
             )
         pairwise_path = ROOT / "data" / "processed" / "pairwise_top_team_matrix.csv"
+        fallback_strength = team_strength_rank(fixtures, fixture_predictions_frame)
         if pairwise_path.exists():
-            strength_frame = pairwise_strength_rank(load_csv_frame(pairwise_path))
-            fallback_strength = team_strength_rank(fixtures, fixture_predictions_frame)
-            if not fallback_strength.empty:
-                missing_strength = fallback_strength[~fallback_strength["team"].isin(set(strength_frame.get("team", pd.Series(dtype=str)).astype(str)))]
-                strength_frame = pd.concat([strength_frame, missing_strength], ignore_index=True) if not missing_strength.empty else strength_frame
+            strength_frame = combine_strength_sources(pairwise_strength_rank(load_csv_frame(pairwise_path)), fallback_strength)
         else:
-            strength_frame = team_strength_rank(fixtures, fixture_predictions_frame)
+            strength_frame = combine_strength_sources(pd.DataFrame(), fallback_strength)
         decomposition = build_champion_decomposition(sim_result["stage_rates"], opponent_freq_frame, strength_frame)
         decomposition.to_csv(table_out / "champion_decomposition_table.csv", index=False)
         _write(
@@ -1662,7 +1700,9 @@ def main(argv: list[str] | None = None) -> None:
         )
         _write_training_universe_model_comparison(
             _training_universe_comparison_path(table_out),
+            config=config,
             metrics=comparison["summary"],
+            broad_metrics=broad_regularized_metrics,
             champion_by_model=champion_by_model_frame,
             decomposition=decomposition,
             suspicion_flags=suspicion_flags,

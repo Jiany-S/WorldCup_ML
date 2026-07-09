@@ -25,7 +25,7 @@
 - historical goals for/against
 - neutral/home context
 - internal ratings/ranks when present
-- rolling goals/xG/event covariates when present and leakage-safe
+- configured covariates: rating_diff, rating_rank_diff
 
 ## Features Explicitly Not Used
 
@@ -38,7 +38,7 @@
 
 | model_name                   | model_variant          |   n_splits |   n_predictions |   log_loss |   brier_score |      rps |
 |:-----------------------------|:-----------------------|-----------:|----------------:|-----------:|--------------:|---------:|
-| regularized_poisson_strength | regularized_poisson_v1 |          3 |            6584 |   0.7794   |      0.452995 | 0.143025 |
+| regularized_poisson_strength | regularized_poisson_v1 |          3 |            6692 |   0.778549 |      0.452385 | 0.143155 |
 | feature_aware_baseline_v2    | baseline_v2            |          3 |            6584 |   0.901576 |      0.532588 | 0.180529 |
 | baseline_poisson             | baseline_v1            |          3 |            6584 |   0.933229 |      0.552321 | 0.189981 |
 
@@ -52,18 +52,27 @@
 
 Temperature calibration is fitted only on validation predictions. If `apply_to_simulation_outcomes` is false, calibrated 1X2 probabilities are diagnostic/reporting outputs only; Monte Carlo score-rate simulation still uses the model lambdas.
 
+## Score-Rate Temperature
+
+- score-rate temperature: `1.25`
+- applied to champion simulation lambdas: `True`
+- effect: preserves total expected goals for each matchup while shrinking the score-rate edge between teams.
+- validation metrics shown above are from the raw fitted model unless a separate score-rate-tempered validation run is explicitly reported.
+- this is separate from 1X2 probability temperature calibration, which only affects calibrated fixture probability reporting columns unless explicitly configured otherwise.
+Champion probabilities are generated from score-rate-tempered simulation lambdas.
+
 |   bin |   bin_lower |   bin_upper |   count |   confidence_mean |   accuracy |
 |------:|------------:|------------:|--------:|------------------:|-----------:|
 |     0 |         0   |         0.1 |       0 |          0        |   0        |
 |     1 |         0.1 |         0.2 |       0 |          0        |   0        |
 |     2 |         0.2 |         0.3 |       0 |          0        |   0        |
-|     3 |         0.3 |         0.4 |    2573 |          0.37613  |   0.357948 |
-|     4 |         0.4 |         0.5 |    5142 |          0.448254 |   0.46266  |
-|     5 |         0.5 |         0.6 |    4038 |          0.54736  |   0.556711 |
-|     6 |         0.6 |         0.7 |    3041 |          0.647118 |   0.652746 |
-|     7 |         0.7 |         0.8 |    2182 |          0.747567 |   0.777727 |
-|     8 |         0.8 |         0.9 |    1666 |          0.847981 |   0.869748 |
-|     9 |         0.9 |         1   |    1110 |          0.949342 |   0.951351 |
+|     3 |         0.3 |         0.4 |    2606 |          0.375878 |   0.353415 |
+|     4 |         0.4 |         0.5 |    5135 |          0.448446 |   0.461928 |
+|     5 |         0.5 |         0.6 |    4053 |          0.54758  |   0.556625 |
+|     6 |         0.6 |         0.7 |    3048 |          0.647225 |   0.652887 |
+|     7 |         0.7 |         0.8 |    2162 |          0.747549 |   0.775671 |
+|     8 |         0.8 |         0.9 |    1686 |          0.846979 |   0.872479 |
+|     9 |         0.9 |         1   |    1170 |          0.949039 |   0.946154 |
 
 ## Top Champion Rates
 

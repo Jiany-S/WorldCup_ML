@@ -23,12 +23,21 @@ def write_model_card(
 ) -> None:
     """Write the final markdown model card from pipeline artifacts."""
     inputs = _section(config, "inputs")
+    simulation = _section(config, "simulation")
+    score_rate_temperature = float(simulation.get("score_rate_temperature", 1.0))
+    model_cfg = _section(_section(config, "models"), "regularized_poisson_strength")
+    covariates = list(model_cfg.get("covariate_allowlist", []))
     features_used = [
         "historical goals for/against",
         "neutral/home context",
         "internal ratings/ranks when present",
-        "rolling goals/xG/event covariates when present and leakage-safe",
     ]
+    if any(str(name).startswith("rolling_") for name in covariates):
+        features_used.append("rolling goal-form covariates when present and leakage-safe")
+    if any("xg" in str(name).lower() or "event" in str(name).lower() or "shot" in str(name).lower() for name in covariates):
+        features_used.append("optional xG/event covariates when present and leakage-safe")
+    if covariates:
+        features_used.append(f"configured covariates: {', '.join(map(str, covariates))}")
     not_used = ["bookmaker odds", "betting-market odds", "market-implied probabilities", "odds-derived features"]
     lines = [
         "# Final Model Card",
@@ -61,6 +70,15 @@ def write_model_card(
         _markdown_table(calibration_status),
         "",
         "Temperature calibration is fitted only on validation predictions. If `apply_to_simulation_outcomes` is false, calibrated 1X2 probabilities are diagnostic/reporting outputs only; Monte Carlo score-rate simulation still uses the model lambdas.",
+        "",
+        "## Score-Rate Temperature",
+        "",
+        f"- score-rate temperature: `{score_rate_temperature:g}`",
+        f"- applied to champion simulation lambdas: `{score_rate_temperature > 1.0}`",
+        "- effect: preserves total expected goals for each matchup while shrinking the score-rate edge between teams.",
+        "- validation metrics shown above are from the raw fitted model unless a separate score-rate-tempered validation run is explicitly reported.",
+        "- this is separate from 1X2 probability temperature calibration, which only affects calibrated fixture probability reporting columns unless explicitly configured otherwise.",
+        "Champion probabilities are generated from score-rate-tempered simulation lambdas." if score_rate_temperature > 1.0 else "Champion probabilities are generated from raw simulation lambdas.",
         "",
         _markdown_table(calibration_confidence),
         "",
