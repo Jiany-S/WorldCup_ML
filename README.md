@@ -31,7 +31,7 @@ Sprint 5 adds final integration and report-readiness on top of Sprint 4's option
 ## Current Excludes
 - Fully calibrated production-grade dynamic Bayesian model; current dynamic model remains an MVP
 - Rich data orchestration and production pipelines
-- UI/frontend work
+- Rich UI/frontend work beyond the simple Streamlit scenario app
 - Heavy probabilistic dependencies
 
 ## Repo Layout
@@ -185,6 +185,42 @@ python scripts/audit_regularized_poisson_realism.py --config configs/final_pipel
 ```
 
 Final claims should be made only after out-of-sample validation and diagnostic review. Odds and odds-derived signals are intentionally excluded.
+
+## Scenario Prediction Mode
+The reusable product layer lives under `src/wc26/app/`. `PredictionService` loads the canonical `regularized_poisson_v1` final model config, fits once through the training-universe wrapper, and exposes fixture prediction plus full or known-results tournament simulation without importing `scripts/run_final_pipeline.py`.
+
+```python
+from wc26.app import PredictionService, TournamentScenario
+
+service = PredictionService.load_from_config("configs/final_pipeline_report_regularized_poisson_fast.yaml")
+fixture = service.predict_fixture("Brazil", "Germany")
+result = service.simulate_tournament(TournamentScenario(n_sims=1000, score_rate_temperature=1.25))
+```
+
+Scenario YAML/JSON files can point to the model config, simulation controls, optional known-results file, and output directories. Examples are in `configs/scenarios/`.
+
+```bash
+python scripts/run_scenario_prediction.py --scenario configs/scenarios/quarterfinals_live.yaml
+```
+
+Known-results CSV/JSON files support these columns:
+
+- `fixture_id` or `match_no`
+- `stage`
+- `team_a`, `team_b`
+- `goals_a`, `goals_b`
+- optional `winner`, `loser`, `decided_by`
+
+Use `winner` for tied knockout matches decided by penalties. Known results are validated for duplicate matches, negative goals, fixture-team mismatches, invalid winners, and inconsistent future-round teams. Locked matches are not resimulated; remaining group or knockout matches are sampled from the current model with the configured score-rate temperature and penalty settings.
+
+Scenario runs write champion rates, stage rates, fixture predictions, locked results, remaining fixtures, diagnostics, and a compact JSON artifact. The simple UI uses the same service layer:
+
+```bash
+pip install streamlit
+streamlit run app.py
+```
+
+The UI lets you load the final/fast config, upload a known-results CSV, change simulation count, score-rate temperature, penalty settings, and seed, then export CSV/JSON outputs. It is intentionally lightweight; the canonical report pipeline remains the source for full research/report artifacts.
 
 Temperature calibration is diagnostic/reporting for score-rate simulation unless `calibration.apply_to_simulation_outcomes` is explicitly enabled. By default the tournament simulation uses model score rates, while calibrated 1X2 probabilities are written for review.
 

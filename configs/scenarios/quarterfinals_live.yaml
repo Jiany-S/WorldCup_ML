@@ -1,0 +1,17 @@
+model:
+  config_path: configs/final_pipeline_report_regularized_poisson_fast.yaml
+  model_variant: regularized_poisson_v1
+simulation:
+  n_sims: 5000
+  random_seed: 42
+  score_rate_temperature: 1.25
+  penalty_strength_alpha: 0.15
+  penalty_min_probability: 0.40
+  penalty_max_probability: 0.60
+  collect_path_traces: false
+  stage_start: quarter_final
+known_results:
+  path: data/scenarios/current_wc_results.csv
+outputs:
+  data_dir: data/processed/scenarios/quarterfinals_live
+  tables_dir: reports/tables/scenarios/quarterfinals_live
