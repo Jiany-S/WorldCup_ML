@@ -1,77 +1,99 @@
 # Final Results Guide
 
-## Run Outputs
+This guide explains where to find the current report outputs and how to interpret them.
 
-The final pipeline writes core data artifacts to `data/processed/`:
+## Current Canonical Report
 
-- `final_model_comparison_metrics.csv`
-- `final_model_comparison_predictions.csv`
-- `final_fixture_predictions.csv`
-- `final_stage_rates.csv`
-- `final_champion_rates.csv`
-- `final_simulation_diagnostics.csv`
+The current main non-Bayesian report run is:
 
-Each CSV artifact written through the artifact helper also receives a `.metadata.json` sidecar.
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson.yaml
+```
 
-## Report Tables
+Fast smoke/report check:
 
-Report tables are written to `reports/tables/`:
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml
+```
 
-- `champion_probability_table.csv`
-- `stage_probability_table.csv`
-- `model_comparison_table.csv`
-- `diagnostics_table.csv`
-- `calibration_table.csv` when prediction outputs exist
+## Core Outputs
 
-## Report Figures
+Full report artifacts are written under:
 
-Report figures are written to `reports/figures/`:
+```text
+data/processed/regularized_poisson/report/
+reports/tables/regularized_poisson/report/
+reports/figures/regularized_poisson/report/
+```
 
-- `champion_probability_bar.png`
-- `stage_probability_bar.png`
-- `calibration_team_a_win.png` when prediction outputs exist
+Most-used files:
+
+- `data/processed/regularized_poisson/report/final_champion_rates.csv`
+- `data/processed/regularized_poisson/report/final_stage_rates.csv`
+- `data/processed/regularized_poisson/report/final_fixture_predictions.csv`
+- `data/processed/regularized_poisson/report/final_model_comparison_metrics.csv`
+- `data/processed/regularized_poisson/report/final_model_comparison_predictions.csv`
+- `data/processed/regularized_poisson/report/champion_decomposition.csv`
+- `data/processed/regularized_poisson/report/suspicion_flags.csv`
+- `reports/tables/regularized_poisson/report/final_model_card.md`
+
+To inspect champion probabilities:
+
+```powershell
+Get-Content data\processed\regularized_poisson\report\final_champion_rates.csv -TotalCount 20
+```
+
+## Diagnostics
+
+Pairwise top-team matrix:
+
+```bash
+python scripts/build_pairwise_top_team_matrix.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml --top-n 16
+```
+
+Outputs:
+
+- `data/processed/pairwise_top_team_matrix.csv`
+- `reports/tables/pairwise_top_team_matrix.md`
+
+Realism audit:
+
+```bash
+python scripts/audit_regularized_poisson_realism.py --config configs/final_pipeline_report_regularized_poisson.yaml
+```
+
+Outputs:
+
+- `data/processed/regularized_poisson/realism_audit.csv`
+- `data/processed/regularized_poisson/regularized_poisson_coefficients.csv`
+- `reports/tables/regularized_poisson/realism_audit.md`
 
 ## Interpreting Metrics
 
-Lower log loss is better. It rewards calibrated probability mass on the actual outcome and penalizes overconfident wrong predictions.
+Lower is better:
 
-Lower Brier score is better. It measures squared error across the three outcome probabilities.
+- `log_loss`: rewards probability on the actual result and heavily penalizes overconfident wrong calls.
+- `brier_score`: squared probability error across team-a win, draw, and team-b win.
+- `rps`: ranked probability score for ordered 1X2 outcomes.
+
+Calibration tables compare predicted confidence to observed frequencies. Temperature calibration is fitted only on validation predictions. Unless a report says otherwise, calibrated probabilities are display/reporting diagnostics and tournament simulation remains score-rate based.
 
 ## Interpreting Simulation Outputs
 
-`final_stage_rates.csv` contains the estimated probability that each team reaches each tournament stage.
+`final_stage_rates.csv` estimates how often each team reaches each stage.
 
-`final_champion_rates.csv` contains the estimated tournament-winning probability for each team.
+`final_champion_rates.csv` estimates tournament-winning probability.
 
-`final_simulation_diagnostics.csv` records sanity checks, whether a full tournament was simulated, and any important assumptions or fallback notes.
+`champion_decomposition.csv` combines champion rate, conditional advancement rates, pairwise strength rank, and path difficulty diagnostics.
 
-## Recommended Report Language
+`suspicion_flags.csv` highlights outputs that need human review, such as low overlap between champion top 10 and neutral pairwise top 10.
 
-When using sample or placeholder data, describe results as workflow validation, not a credible final prediction. Credible final results require complete historical data, real 2026 fixtures/seed slots, and carefully chosen model settings.
+## Reporting Rules
 
-## Smoke Versus Report Runs
-
-Smoke mode:
-
-```bash
-pip install -r requirements.txt
-pip install -e .
-python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
-```
-
-Smoke mode may use placeholder fixtures, has plots disabled, and has Bayesian variants disabled by default.
-
-Report mode:
-
-```bash
-pip install -r requirements.txt
-pip install -r requirements-report.txt
-pip install -r requirements-bayes.txt
-pip install -e .
-python scripts/validate_final_inputs.py --config configs/final_pipeline_report.yaml
-python scripts/run_final_pipeline.py --config configs/final_pipeline_report.yaml
-```
-
-Report mode disables placeholder fixtures, requires real `data/processed/fixture_prediction_input.csv`, and enables the dynamic Bayesian model with required Bayesian dependencies. Install `requirements-report.txt` for figures and `requirements-bayes.txt` for Bayesian variants.
-
-Outputs are only as credible as the historical data, fixture inputs, and model settings used to generate them.
+- State the exact config used.
+- State whether the run is smoke, diagnostic, or report mode.
+- State the data cutoff.
+- Report model validation metrics next to champion probabilities.
+- Use pairwise/path diagnostics when explaining surprising teams.
+- Do not describe sample or placeholder runs as credible forecasts.
+- Do not use bookmaker odds, betting odds, market odds, implied odds, or odds-derived data.

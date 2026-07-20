@@ -1,6 +1,6 @@
 # Current Data State
 
-Last updated: 2026-07-03
+Last updated: 2026-07-20
 
 This note records the current data collection and data digestion state for the repo. It is meant to help someone understand what exists locally, what is intentionally not committed, and how to recreate the current artifacts.
 
@@ -19,7 +19,7 @@ Exceptions currently kept in git are lightweight reference artifacts such as:
 
 Do not commit full StatsBomb event data, large generated event CSVs, model cache files, provider exports, or API tokens. The pipeline should be reproducible from scripts and local source files.
 
-## Core Match Data
+## Core Match Data And Current Report Model
 
 The main rated World Cup pipeline is match-result driven and does not require event data.
 
@@ -41,6 +41,46 @@ Current fast report simulation uses:
 - `simulation.model_variant: baseline_v2`
 - no betting or odds data
 - no web scraping
+
+The current preferred non-Bayesian report model is `regularized_poisson_v1`, implemented by `RegularizedPoissonStrengthModel`. It fits a regularized opponent-adjusted Poisson scoring likelihood with learned covariate effects and explicit filtering of odds-like fields.
+
+Canonical current report commands:
+
+```powershell
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson.yaml
+python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml
+```
+
+Current report outputs are local generated artifacts under:
+
+```text
+data/processed/regularized_poisson/report/
+reports/tables/regularized_poisson/report/
+reports/figures/regularized_poisson/report/
+```
+
+Winner probabilities for the current model are in:
+
+```text
+data/processed/regularized_poisson/report/final_champion_rates.csv
+```
+
+Diagnostics for surprising teams are in:
+
+```text
+data/processed/pairwise_top_team_matrix.csv
+reports/tables/pairwise_top_team_matrix.md
+data/processed/regularized_poisson/realism_audit.csv
+reports/tables/regularized_poisson/realism_audit.md
+```
+
+The final model card is:
+
+```text
+reports/tables/regularized_poisson/report/final_model_card.md
+```
+
+No bookmaker, betting-market, implied-odds, or odds-derived signal should enter prediction, training, calibration, tuning, or simulation.
 
 ## Optional Event And xG Data
 
