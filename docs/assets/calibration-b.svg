@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 258 240">
+<title>Observed frequency versus forecast probability in percent</title>
+<g font-family="Arial, sans-serif" font-size="14" fill="#344c49">
+<path d="M41 211h200M41 211V11" stroke="#d4dcd4" fill="none"/>
+<text x="34" y="216" text-anchor="end">0</text>
+<text x="41" y="231" text-anchor="middle">0</text>
+<path d="M41 161h200M91 211V11" stroke="#d4dcd4" fill="none"/>
+<text x="34" y="166" text-anchor="end">25</text>
+<text x="91" y="231" text-anchor="middle">25</text>
+<path d="M41 111h200M141 211V11" stroke="#d4dcd4" fill="none"/>
+<text x="34" y="116" text-anchor="end">50</text>
+<text x="141" y="231" text-anchor="middle">50</text>
+<path d="M41 61h200M191 211V11" stroke="#d4dcd4" fill="none"/>
+<text x="34" y="66" text-anchor="end">75</text>
+<text x="191" y="231" text-anchor="middle">75</text>
+<path d="M41 11h200M241 211V11" stroke="#d4dcd4" fill="none"/>
+<text x="34" y="16" text-anchor="end">100</text>
+<text x="241" y="231" text-anchor="middle">100</text>
+<path d="M41 211L241 11" stroke="#687c76" stroke-width="1.4" stroke-dasharray="5 4"/>
+<g><title>139 games, 4.6% forecast, 1.4% observed</title><circle cx="50.1" cy="208.12" r="4" fill="#06705b"/></g>
+<g><title>68 games, 14.7% forecast, 19.1% observed</title><circle cx="70.44" cy="172.76" r="4" fill="#06705b"/></g>
+<g><title>53 games, 25.6% forecast, 24.5% observed</title><circle cx="92.21" cy="161.94" r="4" fill="#06705b"/></g>
+<g><title>52 games, 34.7% forecast, 34.6% observed</title><circle cx="110.35" cy="141.77" r="4" fill="#06705b"/></g>
+<g><title>43 games, 44.7% forecast, 46.5% observed</title><circle cx="130.49" cy="117.98" r="4" fill="#06705b"/></g>
+<g><title>57 games, 54.9% forecast, 49.1% observed</title><circle cx="150.81" cy="112.75" r="4" fill="#06705b"/></g>
+<g><title>37 games, 65.2% forecast, 56.8% observed</title><circle cx="171.36" cy="97.49" r="4" fill="#06705b"/></g>
+<g><title>35 games, 74.5% forecast, 82.9% observed</title><circle cx="189.93" cy="45.29" r="4" fill="#06705b"/></g>
+<g><title>25 games, 85.2% forecast, 80.0% observed</title><circle cx="211.42" cy="51.0" r="4" fill="#06705b"/></g>
+<g><title>21 games, 94.2% forecast, 100.0% observed</title><circle cx="229.35" cy="11.0" r="4" fill="#06705b"/></g>
+<g><title>127 games, 4.4% forecast, 0.8% observed</title><path d="M49.9 204.43l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>68 games, 14.6% forecast, 13.2% observed</title><path d="M70.22 179.53l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>58 games, 25.2% forecast, 29.3% observed</title><path d="M91.31 147.38l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>61 games, 34.5% forecast, 31.1% observed</title><path d="M109.93 143.7l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>49 games, 45.0% forecast, 36.7% observed</title><path d="M130.92 132.53l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>49 games, 55.6% forecast, 59.2% observed</title><path d="M152.27 87.63l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>33 games, 66.1% forecast, 63.6% observed</title><path d="M173.14 78.73l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>31 games, 75.1% forecast, 71.0% observed</title><path d="M191.16 64.06l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>25 games, 83.8% forecast, 84.0% observed</title><path d="M208.56 38.0l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+<g><title>29 games, 95.0% forecast, 96.6% observed</title><path d="M230.94 12.899999999999999l5 5 -5 5 -5 -5Z" fill="#bf4c19"/></g>
+</g></svg>

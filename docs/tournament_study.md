@@ -1,6 +1,6 @@
 # Rebuilding the tournament simulation
 
-Run the [research commands](../README.md#rebuild-the-research-tables) in order.
+Run the [research commands](https://github.com/Jiany-S/WorldCup_ML#rebuild-the-research-tables) in order.
 After preparing research and targets, run `python scripts/tournament_study.py`
 to rebuild all tournament outputs. The study uses no odds, network service or
 saved tournament predictions. Its schedule was compiled after kickoff. The

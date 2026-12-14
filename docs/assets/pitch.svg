@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480">
+  <title>A shot from the edge of the box</title>
+  <defs>
+    <pattern id="turf" width="126" height="126" patternUnits="userSpaceOnUse">
+      <rect width="126" height="126" fill="#146452"/>
+      <rect width="63" height="126" fill="#105a4b"/>
+    </pattern>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".85" fill="#b4d0ae"/>
+    </pattern>
+    <pattern id="net" width="6" height="7" patternUnits="userSpaceOnUse">
+      <path d="M0 7V0H6" fill="none" stroke="#eeffe9" stroke-width=".9"/>
+    </pattern>
+    <radialGradient id="shade" cx=".26" cy=".16" r="1">
+      <stop stop-color="#9bcf6d" stop-opacity=".18"/>
+      <stop offset=".8" stop-color="#022a27" stop-opacity=".24"/>
+    </radialGradient>
+    <filter id="paper" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <g id="home"><circle cy="6" r="11" fill="#002c24" opacity=".6"/><circle r="11" fill="#f5f4d9"/></g>
+    <g id="away"><circle cy="6" r="11" fill="#002c24" opacity=".6"/><circle r="10" stroke="#c6ee89" fill="#0e3c36" stroke-width="3"/></g>
+  </defs>
+  <rect width="600" height="480" fill="#0e463f"/>
+  <g transform="translate(373 100) rotate(18)">
+    <rect x="-800" y="-200" width="1600" height="1000" fill="url(#turf)"/>
+    <rect x="-800" y="-280" width="1600" height="280" fill="#0a4339"/>
+    <rect x="-800" y="-280" width="1600" height="280" fill="url(#dots)" opacity=".42"/>
+    <g stroke="#d9e6be" stroke-width="2.2" fill="none">
+      <path d="M-700 0H700M-261 0V205H261V0M-122 0V73H122V0"/>
+      <circle cy="139" r="3.5" stroke="none" fill="#e6ffda"/>
+      <path d="M-96 205A117 117 0 0 0 96 205"/>
+    </g>
+    <path d="M-52 0L-27 -36H78L52 0Z" fill="#061f1c" opacity=".6"/>
+    <path d="M-52 0L-58 -34H46L52 0Z" fill="url(#net)" stroke="#e9e4c8" stroke-width="1.6"/>
+    <path d="M-52 0L-58 -13H46L52 0" stroke-width="4" stroke="#fffee7" fill="none"/>
+    <path d="M-90 312L-52 0H52Z" fill="#d6f997" opacity=".26"/>
+    <path d="M-90 312L-52 0M-90 312L52 0" fill="none" stroke="#e6feb0" stroke-width="1.6" stroke-dasharray="5 6"/>
+    <circle cx="-90" cy="312" r="65" fill="url(#dots)" opacity=".6"/>
+    <g fill="none" stroke="#d4f781" opacity=".6">
+      <circle cx="-90" cy="312" r="65"/><circle cx="-90" cy="312" r="41"/>
+    </g>
+    <use href="#away" x="-10" y="32"/><use href="#away" x="-165" y="166"/>
+    <use href="#away" x="-100" y="211"/><use href="#away" x="76" y="161"/>
+    <use href="#away" x="138" y="274"/><use href="#away" x="-243" y="320"/>
+    <use href="#home" x="-287" y="210"/><use href="#home" x="-78" y="141"/>
+    <use href="#home" x="133" y="117"/><use href="#home" x="3" y="258"/>
+    <use href="#home" x="74" y="391"/>
+    <path d="M70 387 Q-17 421 -90 312" fill="none" stroke="#ebffd4" stroke-width="2.4" stroke-dasharray="8 9"/>
+  </g>
+  <rect width="600" height="480" fill="url(#shade)"/>
+  <rect width="600" height="480" filter="url(#paper)" opacity=".23" style="mix-blend-mode:overlay"/>
+  <path d="M191 369 Q388 329 413 114" fill="none" stroke="#ff9960" stroke-width="3.8"/>
+  <path d="M404 126L413 111L418 128" stroke="#ff9960" stroke-width="3.6" stroke-linejoin="round" fill="none"/>
+  <circle cx="191" cy="369" r="17" fill="#ff8851" stroke="#ffdfac" stroke-width="2.4"/>
+  <circle cx="191" cy="369" r="5" fill="#703221"/>
+</svg>

@@ -25,7 +25,17 @@ and six fixtures in `data/smoke/` and writes only under `runs/smoke/`.
 python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
 python -m pytest tests -q -rs
 python scripts/prepare_research.py
+python scripts/prepare_targets.py
+python scripts/benchmark_regulation.py
+python scripts/report_figures.py --check
 ```
+
+The [report](https://jiany-s.github.io/WorldCup_ML/) compares the same 530 fixtures
+per model. The last command checks five charts against the benchmark's hashed CSVs.
+The benchmark stops if the frozen label or predictor files change. Investigate
+the input vintage and coverage before replacing any hashes. To reproduce the
+separate tournament study, run `python scripts/tournament_study.py` after the
+target step. The commands above keep generated tables under `runs/`.
 
 The research build covers 2016-01-01 through 2026-06-10 inclusive. Compare
 `runs/research/inputs.json` against 9,952 match IDs, 19,899 rating snapshots,

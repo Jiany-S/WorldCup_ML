@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 193">
+<title>Log loss before and after calibration, lower is better</title>
+<g font-family="Arial, sans-serif" font-size="14" fill="#344c49">
+<text x="98" y="20" text-anchor="middle">Raw</text>
+<path d="M98 35v147" stroke="#bdcbc3" stroke-dasharray="3 4"/>
+<text x="362" y="20" text-anchor="middle">Calibrated</text>
+<path d="M362 35v147" stroke="#bdcbc3" stroke-dasharray="3 4"/>
+<path d="M98 45.05L362 169.47" stroke="#06705b" stroke-width="3.5"/>
+<circle cx="98" cy="45.05" r="7" fill="#06705b"/>
+<text x="45" y="51.05" text-anchor="middle" font-size="18" font-weight="bold" fill="#06705b">0.75700</text>
+<circle cx="362" cy="169.47" r="7" fill="#06705b"/>
+<text x="415" y="175.47" text-anchor="middle" font-size="18" font-weight="bold" fill="#06705b">0.76577</text>
+<path d="M98 98.38L362 78.49" stroke="#bf4c19" stroke-width="3.5"/>
+<path d="M98 91.38l7 7 -7 7 -7 -7Z" fill="#bf4c19"/>
+<text x="45" y="104.38" text-anchor="middle" font-size="18" font-weight="bold" fill="#bf4c19">0.76076</text>
+<path d="M362 71.49l7 7 -7 7 -7 -7Z" fill="#bf4c19"/>
+<text x="415" y="84.49" text-anchor="middle" font-size="18" font-weight="bold" fill="#bf4c19">0.75936</text>
+</g></svg>

@@ -1,10 +1,10 @@
-# Current Data State
+# Data inventory for the archived workflow
 
-> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
+> **Archive · 14 December 2026.** This workflow used post-match Elo, overlapping periods and different evaluation samples. See the [repaired benchmark](https://jiany-s.github.io/WorldCup_ML/) for the six-model comparison and the [reproduction commands](https://github.com/Jiany-S/WorldCup_ML#rebuild-the-research-tables) for the new results.
 
 Last updated: 2026-07-20
 
-This note records the current data collection and data digestion state for the repo. It is meant to help someone understand what exists locally, what is intentionally not committed, and how to recreate the current artifacts.
+This note records the archived data collection and data digestion state for the repo. It is meant to help someone understand what exists locally, what is intentionally not committed, and how to recreate the current artifacts.
 
 ## Git And Local Data Policy
 

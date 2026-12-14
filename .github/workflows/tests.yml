@@ -16,6 +16,12 @@ jobs:
       - run: python -m pip install -c constraints-core.txt -r requirements.txt -e .
       - run: python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
       - run: python -m pytest tests -q -rs
+      - name: Reproduce the published match benchmark
+        run: |
+          python scripts/prepare_research.py
+          python scripts/prepare_targets.py
+          python scripts/benchmark_regulation.py
+          python scripts/report_figures.py --check
       - run: git diff --exit-code
 
   optional:

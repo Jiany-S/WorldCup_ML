@@ -1,6 +1,6 @@
-﻿# Final Methodology
+# Methodology for the archived workflow
 
-> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
+> **Archive · 14 December 2026.** This workflow used post-match Elo, overlapping periods and different evaluation samples. See the [repaired benchmark](https://jiany-s.github.io/WorldCup_ML/) for the six-model comparison and the [reproduction commands](https://github.com/Jiany-S/WorldCup_ML#rebuild-the-research-tables) for the new results.
 
 ## Overview
 
