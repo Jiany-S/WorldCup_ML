@@ -49,6 +49,7 @@ The synthetic smoke test needs no provider account or existing data build. It wr
 ```bash
 python scripts/prepare_research.py
 python scripts/prepare_targets.py
+python scripts/benchmark_regulation.py
 ```
 
 This reads the tracked result history, Elo snapshots and fixture list. Check
@@ -63,6 +64,9 @@ separate outcome. For Croatia–England in 2018, score the prediction on a 1–1
 and record Croatia as advancing after extra time. Use the [90-minute target audit](docs/regulation_targets.md)
 in `runs/research/targets/`. Only the `eligible` rows of `labels.csv` have supported
 research scores. Join them to `predictors.csv` by `match_id` exactly once.
+The benchmark verifies the frozen input hashes, scores the 530 eligible European
+group matches once per model, and writes predictions, fits, scores, reliability,
+intervals and sensitivity tables under `runs/benchmark/`. All dates were explored.
 The legacy model report still reads the original mixed-duration scores.
 
 ## Archived report workflow
