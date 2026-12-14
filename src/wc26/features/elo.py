@@ -262,7 +262,8 @@ def build_elo_snapshots(
     rows: list[dict[str, object]] = []
     yearly_targets: set[int] = set()
     if snapshot_frequency == "yearly" and not working.empty:
-        start_year = output_start.year if output_start else int(working["date"].min().year)
+        first_year = int(working["date"].min().year)
+        start_year = max(first_year, output_start.year) if output_start else first_year
         end_year = int(working["date"].max().year)
         yearly_targets = set(range(start_year, end_year + 1))
     custom_dates: list[tuple[pd.Timestamp, str | None]] = []
@@ -280,17 +281,10 @@ def build_elo_snapshots(
 
     for row in working.itertuples(index=False):
         series = pd.Series(row._asdict())
-        updated = _update_states_for_match(
-            states,
-            series,
-            initial_rating=initial_rating,
-            home_advantage=home_advantage,
-        )
-        if updated is None:
-            continue
         match_date = pd.to_datetime(series["date"]).date()
 
-        while custom_idx < len(custom_dates) and custom_dates[custom_idx][0].date() <= match_date:
+        # Close earlier days before applying this result. Include all games on a snapshot day.
+        while custom_idx < len(custom_dates) and custom_dates[custom_idx][0].date() < match_date:
             target_date, label = custom_dates[custom_idx]
             if states and (output_start is None or target_date.date() >= output_start):
                 rows.extend(
@@ -304,6 +298,21 @@ def build_elo_snapshots(
                 )
             custom_idx += 1
 
+        if snapshot_frequency == "yearly" and snapshot_dates is None and states:
+            for year in sorted(yearly_targets - emitted_years):
+                year_end = pd.Timestamp(year=year, month=12, day=31).date()
+                if year_end < match_date:
+                    rows.extend(_state_rows(states, snapshot_date=year_end, source=source, rating_type=rating_type))
+                    emitted_years.add(year)
+
+        updated = _update_states_for_match(
+            states,
+            series,
+            initial_rating=initial_rating,
+            home_advantage=home_advantage,
+        )
+        if updated is None:
+            continue
         if snapshot_dates is not None:
             continue
         if snapshot_frequency == "changes":
@@ -318,12 +327,6 @@ def build_elo_snapshots(
                         rating_type=rating_type,
                     )
                 )
-        elif snapshot_frequency == "yearly":
-            for year in sorted(yearly_targets - emitted_years):
-                year_end = pd.Timestamp(year=year, month=12, day=31).date()
-                if match_date >= year_end:
-                    rows.extend(_state_rows(states, snapshot_date=year_end, source=source, rating_type=rating_type))
-                    emitted_years.add(year)
 
     if snapshot_frequency == "yearly" and snapshot_dates is None and states:
         last_date = pd.to_datetime(working["date"].max()).date() if not working.empty else None

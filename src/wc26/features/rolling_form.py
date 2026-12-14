@@ -5,11 +5,25 @@ from __future__ import annotations
 import pandas as pd
 
 
+def prior_goal_mean(rows: pd.DataFrame, field: str, window: int) -> pd.Series:
+    """Use the last games before today in a team/date-sorted long frame."""
+    day = pd.to_datetime(rows["date"]).dt.normalize()
+    goals = pd.to_numeric(rows[field], errors="coerce")
+    rolling = goals.groupby(rows["team"]).transform(
+        lambda s: s.shift(1).rolling(window=window, min_periods=1).mean()
+    )
+    # Every match for a team on one day sees the state before that day's first game.
+    # Fill debuts before broadcasting so groupby.first cannot select a later score.
+    history = goals.groupby(day).agg(["sum", "count"]).cumsum().shift()
+    prior = (history["sum"] / history["count"]).fillna(1.0)
+    filled = rolling.fillna(day.map(prior))
+    return filled.groupby([rows["team"], day]).transform("first")
+
+
 def add_rolling_goal_form(matches: pd.DataFrame, window: int = 5) -> pd.DataFrame:
     """Add rolling goals-for/goals-against features for both teams in each match.
 
-    Rolling values are computed from prior matches only (via shift),
-    preventing target leakage.
+    Each team's matches on the same date share one pre-day state.
     """
     required = {"date", "team_a", "team_b", "goals_a", "goals_b"}
     missing = required - set(matches.columns)
@@ -33,16 +47,8 @@ def add_rolling_goal_form(matches: pd.DataFrame, window: int = 5) -> pd.DataFram
 
     long_df = pd.concat([team_a_rows, team_b_rows], ignore_index=True).sort_values(["team", "date", "_row_id"])
 
-    long_df["rolling_goals_for"] = long_df.groupby("team")["goals_for"].transform(
-        lambda s: s.shift(1).rolling(window=window, min_periods=1).mean()
-    )
-    long_df["rolling_goals_against"] = long_df.groupby("team")["goals_against"].transform(
-        lambda s: s.shift(1).rolling(window=window, min_periods=1).mean()
-    )
-
-    league_avg_goals = float(out[["goals_a", "goals_b"]].stack().mean())
-    long_df["rolling_goals_for"] = long_df["rolling_goals_for"].fillna(league_avg_goals)
-    long_df["rolling_goals_against"] = long_df["rolling_goals_against"].fillna(league_avg_goals)
+    long_df["rolling_goals_for"] = prior_goal_mean(long_df, "goals_for", window)
+    long_df["rolling_goals_against"] = prior_goal_mean(long_df, "goals_against", window)
 
     a_feats = long_df[long_df["side"] == "a"][
         ["_row_id", "rolling_goals_for", "rolling_goals_against"]

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Can a goal model beat Elo? · WorldCup_ML</title>
+  <meta name="description" content="Six football forecasting models, 530 European group matches and a ranking that changes after calibration. A retrospective study by Jiany Samara.">
+  <meta property="og:title" content="Can a goal model beat Elo?">
+  <meta property="og:description" content="How calibration changes the answer across 530 European group matches.">
+  <meta property="og:image" content="https://jiany-s.github.io/WorldCup_ML/assets/preview.png">
+  <meta property="og:url" content="https://jiany-s.github.io/WorldCup_ML/">
+  <meta name="theme-color" content="#faf9f3">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="assets/report.css">
+</head>
+<body id="top">
+  <a class="skip" href="#results">Skip to results</a>
+  <header class="mast">
+    <a class="brand" href="#top"><img src="assets/mark.svg" width="35" height="35" alt="">WorldCup_ML</a>
+    <nav aria-label="Report">
+      <a href="#results">Results</a><a href="#calibration">Calibration</a><a href="#method">Method</a>
+      <a class="repo" href="https://github.com/Jiany-S/WorldCup_ML">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main>
+    <div class="sheet">
+      <section class="hero" aria-labelledby="title">
+        <div>
+          <div class="eyebrow"><b>Football forecasting</b> <span>14 Dec 2026</span></div>
+          <h1 id="title">Can a goal model <em>beat Elo?</em></h1>
+          <p class="lead">Across 530 European group matches, Elo led before calibration. A Poisson model led afterwards. Adding separate attack and defence ratings showed no clear advantage.</p>
+          <p class="byline">Jiany Samara <span>·</span> Retrospective study</p>
+          <div class="actions">
+            <a class="button" href="#results">Explore results <span aria-hidden="true">↓</span></a>
+            <a href="football-study.pdf" download>Download PDF
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><path d="M10 2v11m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>
+            </a>
+          </div>
+        </div>
+        <img class="art" src="assets/pitch.svg" width="600" height="480" alt="">
+      </section>
+
+      <section id="results" class="section">
+        <div class="split">
+          <div>
+            <div class="label">01 &nbsp; / &nbsp; Model comparison</div>
+            <h2>Calibration flips the ranking</h2>
+            <p>Direct Elo predicts a win, draw or loss from prior ratings and venue. The team model predicts each side’s goals using those inputs plus attack and defence effects. It then adds up the scoreline probabilities for each outcome.</p>
+            <p>Calibration adjusts confidence using earlier forecasts. It raised Elo’s log loss by 0.00876 while lowering the team model’s by 0.00140. Most of the reversal came from Elo getting worse.</p>
+          </div>
+          <figure class="lined">
+            <figcaption>Log loss per match <small>Lower is better</small></figcaption>
+            <div class="legend"><span>Direct Elo</span><span>Team model</span></div>
+            <img src="assets/comparison.svg" alt="Direct Elo rose from 0.75700 to 0.76577. The team model fell from 0.76076 to 0.75936.">
+          </figure>
+        </div>
+
+        <table id="scores">
+          <caption>All six models <small>530 fixtures per model · Venue included throughout</small></caption>
+          <thead><tr><th scope="col">Model</th><th scope="col">Raw loss</th><th scope="col">Calibrated loss</th><th scope="col">Brier</th><th scope="col">RPS</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Venue frequencies</th><td>1.04314</td><td>1.04505</td><td>0.63205</td><td>0.23681</td></tr>
+            <tr><th scope="row">Direct Elo</th><td><strong>0.75700</strong></td><td>0.76577</td><td>0.44388</td><td>0.14675</td></tr>
+            <tr><th scope="row">Poisson + team effects</th><td>0.93825</td><td>0.88659</td><td>0.51487</td><td>0.17979</td></tr>
+            <tr><th scope="row">Poisson + Elo</th><td>0.76029</td><td><strong>0.75859</strong></td><td><strong>0.44124</strong></td><td>0.14581</td></tr>
+            <tr><th scope="row">Poisson + Elo + team effects</th><td>0.76076</td><td>0.75936</td><td>0.44140</td><td><strong>0.14579</strong></td></tr>
+            <tr><th scope="row">Same + internal rank</th><td>0.75984</td><td>0.75983</td><td>0.44175</td><td>0.14614</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Bold marks the lowest value per column. Log loss penalizes confident mistakes. The Brier score sums squared probability errors. The ranked probability score (RPS) uses cumulative probabilities ordered win, draw, loss. Both scores use calibrated forecasts.</p>
+      </section>
+    </div>
+
+    <div class="sheet">
+      <section class="section" id="uncertainty">
+        <div class="label">02 &nbsp; / &nbsp; Paired uncertainty</div>
+        <h2>How much did team ratings add?</h2>
+        <div class="split">
+          <div>
+            <p>The team model had lower calibrated log loss than direct Elo. Comparing it with a Poisson model that already uses Elo isolates the value of the extra parameters. That change was small and went in the opposite direction.</p>
+            <p>Both intervals include zero. The study set a threshold of 0.005 lower loss per match for a useful gain. Even the first comparison fails to put the entire interval below −0.005.</p>
+          </div>
+          <figure class="lined">
+            <figcaption>Team model minus comparator <small>95% intervals</small></figcaption>
+            <img src="assets/intervals.svg" alt="Both intervals cross the dashed zero line. Negative values favor the team model.">
+            <div class="estimate"><b>1 &nbsp; vs direct Elo</b><span>−0.00641</span><span>[−0.01694, +0.00292]</span></div>
+            <div class="estimate"><b>2 &nbsp; vs Poisson + Elo</b><span>+0.00077</span><span>[−0.00340, +0.00419]</span></div>
+          </figure>
+        </div>
+        <p class="note">Negative differences favor the team model. We resampled paired losses in circular three-month blocks 5,000 times, including empty months, with seed 1729. Matches occurred in just 12 months. The intervals describe variation in the saved forecasts and exclude model refitting and sample selection.</p>
+      </section>
+      <section class="section" id="calibration">
+        <div class="label">03 &nbsp; / &nbsp; Probability calibration</div>
+        <h2>How often did the forecasts come true?</h2>
+        <p>Each point groups forecasts in a ten-percentage-point bin. Its horizontal position gives the mean forecast, and its height gives the observed frequency. Points above the diagonal indicate underprediction. Empty bins have no markers.</p>
+        <div class="legend"><span>Direct Elo</span><span>Team model</span><span>Perfect calibration</span></div>
+        <div class="charts">
+          <figure><figcaption>Team A wins</figcaption><img src="assets/calibration-a.svg" alt="For Team A, the team model’s 40 to 50 percent bin averaged 44.8 percent predicted and 53.7 percent observed."></figure>
+          <figure><figcaption>Draw</figcaption><img src="assets/calibration-draw.svg" alt="All draw forecasts for both models are below 30 percent. In Elo’s 10 to 20 percent bin, draws occurred less often than forecast."></figure>
+          <figure><figcaption>Team B wins</figcaption><img src="assets/calibration-b.svg" alt="Observed Team B win rates by calibrated forecast bin, with both models plotted against the diagonal."></figure>
+        </div>
+        <p class="axis">Horizontal · forecast (%) &nbsp; &nbsp; Vertical · observed (%)</p>
+        <p>Teams drew 104 times in 530 matches (19.62%). Direct Elo averaged 20.71% for a draw and the team model 18.74%. The averages hide local errors. In Elo’s 10–20% bin, 145 forecasts averaged 15.95%, but only 17 games ended level (11.72%).</p>
+        <p class="note">Team A and Team B follow the dataset’s listing order. Bin membership differs by model. A point near the line can still be imprecise, especially in small bins. The reproduction code writes counts for every occupied bin.</p>
+      </section>
+    </div>
+
+    <div class="sheet">
+      <section class="section" id="method">
+        <div class="label">04 &nbsp; / &nbsp; Research design</div>
+        <h2>What was knowable before kickoff?</h2>
+        <div class="split">
+          <div>
+            <h3>Remove the match from its own rating</h3>
+            <p>The old join allowed a rating updated after a match to predict that same match. In 3,368 of 3,372 later rows, both teams’ stored ratings and ranks matched their own post-result records. The repair uses updates through the previous day. Changing the result now leaves the fixture’s input ratings unchanged.</p>
+            <h3>Define the outcome</h3>
+            <p>We scored the result after 90 minutes plus stoppage time. In the 2018 semifinal, Croatia and England were level at 90 minutes. Croatia advanced after extra time. Those are two separate outcomes.</p>
+          </div>
+          <div>
+            <h3>Keep comparable fixtures</h3>
+            <p>We could establish regulation scores for 1,928 of 9,952 historical matches. The first training set contained 1,398 games. The three later windows contributed 530 of 3,372 matches (15.7%). All 530 were European group games. No model used a fallback on those matches.</p>
+            <h3>Refit in date order</h3>
+            <p>Each June, we refit on past results with a 730-day half-life. A separate fit from one year earlier supplied forecasts for the intervening year. We used those to estimate one temperature per model, bounded between 0.5 and 2. No odds entered any model.</p>
+          </div>
+        </div>
+        <table id="windows">
+          <caption>Calibrated log loss by window <small>Each fixture scored once</small></caption>
+          <thead><tr><th scope="col">Window start</th><th scope="col">Games</th><th scope="col">Direct Elo</th><th scope="col">Team model</th><th scope="col">Difference</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">1 Jun 2023</th><td>183</td><td>0.77478</td><td>0.75720</td><td>−0.01758</td></tr>
+            <tr><th scope="row">1 Jun 2024</th><td>179</td><td>0.83958</td><td>0.84698</td><td>+0.00740</td></tr>
+            <tr><th scope="row">1 Jun 2025</th><td>168</td><td>0.67729</td><td>0.66835</td><td>−0.00895</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Each window ends before the next begins. The data cutoff was 10 June 2026. We pooled match losses and computed differences before rounding. Excluding EURO qualifiers reduced the overall gap to −0.00051 across 347 games.</p>
+      </section>
+
+      <section class="section last">
+        <div class="label">05 &nbsp; / &nbsp; Decision</div>
+        <h2>Keep Elo as the benchmark</h2>
+        <p>The additional team parameters helped raw exact-score loss (2.84996 to 2.83661), but gave no clear improvement for win, draw or loss. For score simulation, we kept Poisson with Elo and venue. All dates were previously explored. Testing on fresh fixtures with a fixed protocol is the next step.</p>
+        <details>
+          <summary>What changed in the World Cup simulation?</summary>
+          <p>With venue included, the average stage Brier score fell from 0.10654 to 0.10617 across 2010, 2014, 2018 and 2022. Leave out 2018 and the sign reverses. In the retrospective 2026 simulation a seeded draw decided the final third-place qualifying slot in 9.65% of 20,000 paths because discipline and official ranking histories were unavailable. The fixture list was compiled after kickoff.</p>
+          <a href="https://github.com/Jiany-S/WorldCup_ML/blob/main/docs/tournament_study.md">Tournament assumptions and replay design ↗</a>
+        </details>
+        <div class="sources">
+          <a href="https://github.com/Jiany-S/WorldCup_ML#rebuild-the-research-tables">Reproduce the study ↗</a>
+          <a href="https://github.com/Jiany-S/WorldCup_ML/blob/main/docs/regulation_targets.md">Data sources and exclusions ↗</a>
+          <a href="https://github.com/Jiany-S/WorldCup_ML/blob/main/src/wc26/models/research.py">Model code ↗</a>
+        </div>
+        <p class="note">Jiany Samara · WorldCup_ML · Codex assisted with the audit, implementation, retrospective experiments and report. The results apply to this historical sample. The archived tournament outputs used different inputs and evaluation periods.</p>
+      </section>
+    </div>
+  </main>
+  <footer><a href="https://github.com/Jiany-S/WorldCup_ML">WorldCup_ML on GitHub ↗</a><a href="#top">Back to top ↑</a></footer>
+</body>
+</html>

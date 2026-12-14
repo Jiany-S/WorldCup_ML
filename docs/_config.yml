@@ -1,4 +1,8 @@
 title: WorldCup_ML
-description: Reproducible FIFA World Cup 2026 prediction toolkit
+description: Football forecasting, probability calibration and tournament simulation
+header_pages:
+  - regulation_targets.md
+  - tournament_study.md
+  - reproducibility_checklist.md
 theme: minima
 markdown: kramdown

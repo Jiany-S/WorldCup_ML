@@ -20,6 +20,7 @@ DEFAULT_COLUMN_MAP = {
     "source": "source",
     "confederation": "confederation",
     "rating_type": "rating_type",
+    "last_match_id": "last_match_id",
     "as_of_date": "as_of_date",
 }
 REQUIRED_CANONICAL_COLUMNS = {"date", "team", "rating", "rating_rank", "source"}

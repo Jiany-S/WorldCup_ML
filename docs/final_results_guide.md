@@ -1,10 +1,12 @@
-# Final Results Guide
+# Results guide for the archived workflow
 
-This guide explains where to find the current report outputs and how to interpret them.
+> **Archive · 14 December 2026.** This workflow used post-match Elo, overlapping periods and different evaluation samples. See the [repaired benchmark](https://jiany-s.github.io/WorldCup_ML/) for the six-model comparison and the [reproduction commands](https://github.com/Jiany-S/WorldCup_ML#rebuild-the-research-tables) for the new results.
 
-## Current Canonical Report
+This guide explains where to find the archived report outputs and how to interpret them.
 
-The current main non-Bayesian report run is:
+## Archived report
+
+The archived non-Bayesian report run is:
 
 ```bash
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson.yaml
@@ -76,7 +78,7 @@ Lower is better:
 - `brier_score`: squared probability error across team-a win, draw, and team-b win.
 - `rps`: ranked probability score for ordered 1X2 outcomes.
 
-Calibration tables compare predicted confidence to observed frequencies. Temperature calibration is fitted only on validation predictions. Unless a report says otherwise, calibrated probabilities are display/reporting diagnostics and tournament simulation remains score-rate based.
+Calibration tables compare predicted confidence to observed frequencies. Temperature calibration is fitted and summarized on the same prediction rows. Unless a report says otherwise, calibrated probabilities are display/reporting diagnostics and tournament simulation remains score-rate based.
 
 ## Interpreting Simulation Outputs
 

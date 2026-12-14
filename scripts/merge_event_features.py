@@ -11,30 +11,13 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "src"))
 
+from wc26.features.xg import ROLLING_EVENT_FIELDS, add_prior_event_edges
 from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.paths import data_dir
 from wc26.utils.script_runner import load_csv_frame, run_script
 
 
-EVENT_TEAM_FEATURE_COLUMNS = [
-    "xg_for_per90",
-    "xg_against_per90",
-    "shots_for_per90",
-    "shots_against_per90",
-    "goals_for_per90",
-    "goals_against_per90",
-    "xg_diff_per90",
-    "avg_seconds_to_shot",
-    "avg_seconds_to_goal",
-    "directness_score",
-    "event_source_coverage_score",
-]
-EVENT_DIFF_COLUMNS = [
-    "xg_diff_a_minus_b",
-    "shot_volume_diff_a_minus_b",
-    "tempo_diff_a_minus_b",
-    "event_coverage_diff_a_minus_b",
-]
+EVENT_TEAM_FEATURE_COLUMNS = ROLLING_EVENT_FIELDS
 
 
 def _latest_static(features: pd.DataFrame, as_of_date: str) -> pd.DataFrame:
@@ -60,9 +43,9 @@ def _merge_static(rows: pd.DataFrame, features: pd.DataFrame, as_of_date: str) -
 
 def _asof_one_side(rows: pd.DataFrame, features: pd.DataFrame, team_col: str, suffix: str) -> pd.DataFrame:
     left = rows.reset_index(names="_row_id").copy()
-    left["date"] = pd.to_datetime(left["date"], errors="coerce")
+    left["date"] = pd.to_datetime(left["date"], errors="coerce").dt.as_unit("ns")
     right = features[["date", "team", *EVENT_TEAM_FEATURE_COLUMNS]].copy()
-    right["date"] = pd.to_datetime(right["date"], errors="coerce")
+    right["date"] = pd.to_datetime(right["date"], errors="coerce").dt.as_unit("ns")
     right = right.rename(columns={"team": team_col})
     parts = []
     for team, team_rows in left.groupby(team_col, sort=False):
@@ -102,16 +85,7 @@ def merge_event_features(rows: pd.DataFrame, team_event_features: pd.DataFrame, 
     out = _merge_static(rows, team_event_features, as_of_date) if as_of_date else _asof_one_side(rows, team_event_features, "team_a", "a")
     if not as_of_date:
         out = _asof_one_side(out, team_event_features, "team_b", "b")
-    out["xg_diff_a_minus_b"] = out["team_a_xg_diff_per90"] - out["team_b_xg_diff_per90"]
-    out["shot_volume_diff_a_minus_b"] = out["team_a_shots_for_per90"] - out["team_b_shots_for_per90"]
-    out["tempo_diff_a_minus_b"] = out["team_b_avg_seconds_to_shot"] - out["team_a_avg_seconds_to_shot"]
-    out["event_coverage_diff_a_minus_b"] = (
-        out["team_a_event_source_coverage_score"] - out["team_b_event_source_coverage_score"]
-    )
-    for col in EVENT_DIFF_COLUMNS:
-        if col not in out.columns:
-            out[col] = pd.NA
-    return out
+    return add_prior_event_edges(out)
 
 
 def build_parser() -> argparse.ArgumentParser:

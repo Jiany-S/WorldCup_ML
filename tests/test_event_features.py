@@ -7,7 +7,9 @@ import pytest
 
 from scripts import build_xg_features
 from scripts.merge_event_features import merge_event_features
+from wc26.evaluation.backtesting import run_chronological_backtest
 from wc26.features.xg import build_shots_with_xg, build_team_event_features, distance_to_goal, shot_angle
+from wc26.models.bayesian_dynamic import DynamicBayesianTeamModel
 from wc26.ingestion.events import looks_like_template, validate_events_frame
 
 
@@ -161,6 +163,45 @@ def test_team_event_features_are_prior_rolling_and_cutoff_safe() -> None:
     assert a_first["xg_for_per90"] == 0
     assert a_second["event_matches"] == 1
     assert a_second["xg_for_per90"] > 0
+
+
+def test_same_day_event_snapshots_exclude_all_of_that_days_games() -> None:
+    events = _events()
+    events.loc[events.match_id.eq("m2"), "date"] = "2025-01-01"
+    features = build_team_event_features(events, window_matches=2)
+    first_day = features.loc[features.team.eq("A") & features.date.astype(str).eq("2025-01-01")]
+    assert first_day.event_matches.tolist() == [0]
+    assert features.loc[features.team.eq("A"), "event_matches"].tolist() == [0, 2]
+
+
+def test_generic_backtest_preserves_prior_event_and_opponent_features() -> None:
+    snapshots = build_team_event_features(_events(), window_matches=2)
+    games = pd.DataFrame(dict(date=["2025-01-01", "2025-02-01"], team_a="A", team_b="B",
+                              goals_a=[1, 2], goals_b=0, opp_adjusted_attack_a=.6,
+                              opp_adjusted_attack_b=.2, opp_adjusted_defense_a=.3,
+                              opp_adjusted_defense_b=.7, neutral_site=True))
+    merged = merge_event_features(games, snapshots)
+    model = DynamicBayesianTeamModel()
+    expected = model._raw_covariates(merged)
+    assert expected.shape == (2, 6) and expected.xg_diff_a_minus_b.iloc[1] != 0
+
+    class Probe:
+        def fit(self, train):
+            pd.testing.assert_frame_equal(model._raw_covariates(train), expected.iloc[:1])
+            return self
+
+        def predict_match_outcome_probs(self, a, b, *, neutral_site, context):
+            assert "goals_a" not in context and "xg_a" not in context
+            observed = model._raw_covariates(pd.DataFrame([context.to_dict()]))
+            pd.testing.assert_frame_equal(observed, expected.iloc[1:].reset_index(drop=True))
+            return dict(team_a_win=.5, draw=.25, team_b_win=.25)
+
+        def predict_score_rates(self, a, b, *, neutral_site, context):
+            return 1., .5
+
+    run_chronological_backtest(merged, Probe, ["2025-02-01"])
+    # A current-match xG difference must never override the prior per-team snapshots.
+    run_chronological_backtest(merged.assign(xg_a=99, xg_diff_a_minus_b=99), Probe, ["2025-02-01"])
 
 
 def test_event_feature_merge_creates_expected_match_and_fixture_columns() -> None:

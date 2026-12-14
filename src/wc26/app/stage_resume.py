@@ -53,7 +53,7 @@ def simulate_tournament_with_known_results(
     last_bracket_rows = None
     last_knockout_rows = None
     trace_rows: list[dict[str, Any]] = []
-    rate_cache: dict[tuple[str, str], tuple[float, float]] = {}
+    rate_cache: dict[tuple, tuple[float, float]] = {}
 
     for sim_idx in range(int(n_sims)):
         ranked_groups = {group: _simulate_group_rows_with_locks(rows, lookup, rng) for group, rows in rows_by_group.items()}
@@ -150,7 +150,7 @@ def _simulate_knockout_rows_with_locks(
     known_by_match_no: dict[int, dict[str, Any]],
     model: MatchPredictionModel,
     rng: np.random.Generator,
-    rate_cache: dict[tuple[str, str], tuple[float, float]],
+    rate_cache: dict[tuple, tuple[float, float]],
     traces_by_team: dict[str, dict[str, Any]] | None,
     scenario: TournamentScenario,
 ) -> list[dict[str, Any]]:
@@ -214,7 +214,7 @@ def _simulated_knockout_result(
     current: dict[str, Any],
     model: MatchPredictionModel,
     rng: np.random.Generator,
-    rate_cache: dict[tuple[str, str], tuple[float, float]],
+    rate_cache: dict[tuple, tuple[float, float]],
     scenario: TournamentScenario,
 ) -> dict[str, Any]:
     team_a = str(current["team_a"])

@@ -17,6 +17,8 @@ from wc26.simulation.rules_2026 import (
     ROUND_OF_32_THIRD_PLACE_HOSTS,
     advance_from_groups,
     build_full_knockout_bracket,
+    venue_context,
+    reapply_head_to_head,
     _load_third_place_combination_map,
 )
 from wc26.utils.parsing import parse_bool
@@ -136,7 +138,7 @@ def _predict_score_rates(
     team_b: str,
     *,
     neutral_site: bool,
-    context: pd.Series,
+    context: pd.Series | dict[str, Any],
 ) -> tuple[float, float]:
     try:
         return model.predict_score_rates(team_a, team_b, neutral_site=neutral_site, context=context)
@@ -262,8 +264,8 @@ def _rank_group_stats_rows(
             {
                 "team": team,
                 **values,
-                "conduct_score": 0.0,
-                "fifa_ranking_score": 0.0,
+                "conduct_score": values.get("conduct_score", 0.0),
+                "fifa_ranking_score": values.get("fifa_ranking_score", 0.0),
                 "random_lot": float(rng.random()) if rng is not None else 0.0,
                 **h2h_by_team[team],
             }
@@ -283,7 +285,7 @@ def _rank_group_stats_rows(
             row["team"],
         )
     )
-    return rows
+    return reapply_head_to_head(rows, group_results)
 
 
 def _rank_group_stats(
@@ -316,6 +318,24 @@ def _penalty_winner(
     return winner, loser
 
 
+def _knockout_rates(
+    model: MatchPredictionModel, team_a: str, team_b: str, match: pd.Series | dict[str, Any]
+) -> tuple[float, float]:
+    """Call home-first models in host order, then return rates in bracket order."""
+    context = dict(match)
+    venue = context.get("venue", "")
+    site = venue_context(team_a, team_b, venue)
+    reverse = site["host_team_b"]
+    if reverse:
+        team_a, team_b = team_b, team_a
+        site = venue_context(team_a, team_b, venue)
+        if "team_a_slot" in context or "team_b_slot" in context:
+            context["team_a_slot"], context["team_b_slot"] = context.get("team_b_slot"), context.get("team_a_slot")
+    context.update(team_a=team_a, team_b=team_b, **site)
+    a, b = _predict_score_rates(model, team_a, team_b, neutral_site=context["neutral_site"], context=context)
+    return (b, a) if reverse else (a, b)
+
+
 def _simulate_knockout_match(
     match_row: pd.Series,
     model: MatchPredictionModel,
@@ -326,7 +346,7 @@ def _simulate_knockout_match(
 ) -> dict[str, Any]:
     team_a = str(match_row["team_a"])
     team_b = str(match_row["team_b"])
-    lambda_a, lambda_b = _predict_score_rates(model, team_a, team_b, neutral_site=True, context=match_row)
+    lambda_a, lambda_b = _knockout_rates(model, team_a, team_b, match_row)
     regular_goals_a, regular_goals_b = _sample_goals_from_rates(lambda_a, lambda_b, rng)
     extra_goals_a = 0
     extra_goals_b = 0
@@ -658,16 +678,12 @@ def _predict_cached_rates(
     team_a: str,
     team_b: str,
     context: dict[str, Any],
-    cache: dict[tuple[str, str], tuple[float, float]],
+    cache: dict[tuple, tuple[float, float]],
 ) -> tuple[float, float]:
-    key = (team_a, team_b)
+    venue = context.get("venue", "")
+    key = (team_a, team_b, venue, context.get("stage"), context.get("date"))
     if key not in cache:
-        try:
-            cache[key] = model.predict_score_rates(team_a, team_b, neutral_site=True, context=context)
-        except TypeError as exc:
-            if "context" not in str(exc):
-                raise
-            cache[key] = model.predict_score_rates(team_a, team_b, neutral_site=True)
+        cache[key] = _knockout_rates(model, team_a, team_b, context)
     return cache[key]
 
 
@@ -675,7 +691,7 @@ def _simulate_knockout_rows(
     bracket_rows: list[dict[str, Any]],
     model: MatchPredictionModel,
     rng: np.random.Generator,
-    rate_cache: dict[tuple[str, str], tuple[float, float]],
+    rate_cache: dict[tuple, tuple[float, float]],
     traces_by_team: dict[str, dict[str, Any]] | None = None,
     penalty_strength_alpha: float = DEFAULT_PENALTY_STRENGTH_ALPHA,
     penalty_min_probability: float = DEFAULT_PENALTY_MIN_PROBABILITY,
@@ -793,7 +809,7 @@ def _simulate_tournament_fast(
     last_advancers_rows: dict[str, list[dict[str, Any]]] | None = None
     last_knockout_rows: list[dict[str, Any]] | None = None
     last_bracket_rows: list[dict[str, Any]] | None = None
-    rate_cache: dict[tuple[str, str], tuple[float, float]] = {}
+    rate_cache: dict[tuple, tuple[float, float]] = {}
     trace_rows: list[dict[str, Any]] = []
 
     for sim_idx in _progress_iter(
@@ -893,7 +909,7 @@ def _simulate_tournament_fast(
         if last_knockout_rows is not None
         else None,
         "knockout_note": (
-            "Full knockout simulation uses extra time and penalties on neutral-site baseline rates."
+            "Full knockout simulation supplies venue context, then applies extra time and penalties."
             if last_knockout_rows is not None
             else "Full knockout simulation requires a 12-group bracket and a fitted protocol-compatible model."
         ),

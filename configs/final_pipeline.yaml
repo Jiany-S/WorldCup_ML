@@ -1,14 +1,16 @@
 # Sprint 5 smoke-safe final pipeline config.
 # This config is safe for default installs and CI-style checks.
 # Placeholder fixtures are allowed only here for workflow validation.
+smoke_test: true
 inputs:
-  match_features: data/processed/match_features.csv
-  fixture_prediction_input: data/processed/fixture_prediction_input.csv
+  match_features: data/smoke/matches.csv
+  fixture_prediction_input: data/smoke/fixtures.csv
+  pairwise_matrix: runs/smoke/data/pairwise_top_team_matrix.csv
   allow_placeholder_fixtures: true
 outputs:
-  data_dir: data/processed
-  reports_tables_dir: reports/tables
-  reports_figures_dir: reports/figures
+  data_dir: runs/smoke/data
+  reports_tables_dir: runs/smoke/tables
+  reports_figures_dir: runs/smoke/figures
 reporting:
   generate_plots: false
 models:

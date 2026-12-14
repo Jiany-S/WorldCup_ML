@@ -568,7 +568,7 @@ def test_sportmonks_national_workflow_outputs_do_not_contain_api_token(tmp_path:
 
 
 def test_sportmonks_token_comes_from_env_and_is_never_printed(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("SPORTMONKS_API_TOKEN", "secret-token")
 
@@ -576,15 +576,18 @@ def test_sportmonks_token_comes_from_env_and_is_never_printed(
         assert parse_qs(urlparse(url).query)["api_token"] == ["secret-token"]
         return SportmonksResponse(status=200, payload={"data": []}, headers={})
 
-    client = SportmonksClient(transport=transport, usage_log_path=Path("NUL"))
+    client = SportmonksClient(transport=transport, usage_log_path=tmp_path / "usage.csv")
     client.get("fixtures", paginate=False)
 
     captured = capsys.readouterr()
     assert "secret-token" not in captured.out
     assert "secret-token" not in captured.err
+    assert "secret-token" not in (tmp_path / "usage.csv").read_text(encoding="utf-8")
 
 
-def test_sportmonks_client_sends_api_headers_without_token(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_sportmonks_client_sends_api_headers_without_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("SPORTMONKS_API_TOKEN", "secret-token")
     seen_headers: dict[str, str] = {}
 
@@ -592,7 +595,7 @@ def test_sportmonks_client_sends_api_headers_without_token(monkeypatch: pytest.M
         seen_headers.update(headers)
         return SportmonksResponse(status=200, payload={"data": []}, headers={})
 
-    client = SportmonksClient(transport=transport)
+    client = SportmonksClient(transport=transport, usage_log_path=tmp_path / "usage.csv")
     client.get("fixtures", paginate=False)
 
     assert seen_headers["Accept"] == "application/json"

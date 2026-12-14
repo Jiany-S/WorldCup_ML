@@ -9,6 +9,7 @@ import pandas as pd
 
 TEAM_FEATURE_ALIASES: dict[str, tuple[str, ...]] = {
     "rating": ("team_{side}_rating", "rating_{side}", "{side}_rating"),
+    "rating_rank": ("team_{side}_rating_rank", "rating_rank_{side}", "{side}_rating_rank"),
     "elo_rating": ("team_{side}_elo_rating", "elo_rating_{side}", "{side}_elo_rating"),
     "fifa_rank": ("team_{side}_fifa_rank", "fifa_rank_{side}", "{side}_fifa_rank"),
     "fifa_points": ("team_{side}_fifa_points", "fifa_points_{side}", "{side}_fifa_points"),
@@ -65,6 +66,7 @@ def context_for_team_pair(team_a: str, team_b: str, snapshots: pd.DataFrame) -> 
     b = feature_map.get(str(team_b), {})
     context: dict[str, Any] = {"team_a": team_a, "team_b": team_b, "neutral_site": True}
     _add_pair_feature(context, a, b, "rating", "team_a_rating", "team_b_rating", "rating_diff")
+    _add_pair_feature(context, a, b, "rating_rank", "team_a_rating_rank", "team_b_rating_rank", "rating_rank_diff")
     _add_pair_feature(context, a, b, "elo_rating", "team_a_elo_rating", "team_b_elo_rating", "elo_rating_diff")
     _add_pair_feature(context, a, b, "fifa_rank", "team_a_fifa_rank", "team_b_fifa_rank", "fifa_rank_diff")
     _add_pair_feature(context, a, b, "fifa_points", "team_a_fifa_points", "team_b_fifa_points", "fifa_points_diff")

@@ -42,6 +42,12 @@ def write_model_card(
     lines = [
         "# Final Model Card",
         "",
+        (
+            "> Synthetic smoke run. These numbers only verify that the pipeline executes."
+            if config.get("smoke_test")
+            else "> Research diagnostic. Verify forecast timing, disjoint windows and separate calibration before comparing scores."
+        ),
+        "",
         f"- data cutoff/config cutoffs: `{', '.join(_cutoff_dates(config))}`",
         f"- selected model variant: `{selected_variant}`",
         f"- match features input: `{inputs.get('match_features')}`",
@@ -69,7 +75,7 @@ def write_model_card(
         "",
         _markdown_table(calibration_status),
         "",
-        "Temperature calibration is fitted only on validation predictions. If `apply_to_simulation_outcomes` is false, calibrated 1X2 probabilities are diagnostic/reporting outputs only; Monte Carlo score-rate simulation still uses the model lambdas.",
+        "When enabled, calibration is fitted and summarized on the same prediction rows. Monte Carlo simulation uses the model's goal rates.",
         "",
         "## Score-Rate Temperature",
         "",

@@ -12,6 +12,8 @@ dependencies = [
   "pandas>=2.2",
   "pydantic>=2.6",
   "PyYAML>=6.0",
+  "tabulate>=0.9",
+  "scipy>=1.11",
 ]
 
 [tool.setuptools]
@@ -19,6 +21,9 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"wc26.simulation" = ["third_place_combinations.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]

@@ -1,0 +1,11 @@
+date,match_id,competition,team_a,team_b,goals_a,goals_b,neutral_site,rating_diff,rating_rank_diff
+2009-01-10,s01,Friendly,Amber,Blue,3,0,True,50,-1
+2009-01-11,s02,Friendly,Coral,Green,1,1,True,0,0
+2009-02-10,s03,Friendly,Blue,Green,0,1,False,-40,1
+2009-02-11,s04,Friendly,Coral,Amber,0,2,True,-80,2
+2009-03-10,s05,Friendly,Amber,Green,2,1,True,60,-1
+2009-03-11,s06,Friendly,Blue,Coral,1,1,False,-30,1
+2025-06-10,s07,Friendly,Coral,Blue,1,0,True,20,-1
+2025-06-11,s08,Friendly,Green,Amber,2,2,True,-60,1
+2025-09-10,s09,Friendly,Blue,Amber,0,2,True,-100,3
+2025-09-11,s10,Friendly,Green,Coral,1,0,False,10,-1

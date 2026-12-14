@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from functools import lru_cache
 from itertools import combinations
+from collections import defaultdict
 from pathlib import Path
 from typing import Iterable, Mapping
 
@@ -38,13 +39,13 @@ ROUND_OF_32_THIRD_PLACE_HOSTS: dict[int, str] = {
 THIRD_PLACE_HOST_SEEDS: tuple[str, ...] = ("A1", "B1", "D1", "E1", "G1", "I1", "K1", "L1")
 KNOCKOUT_PROGRESSIONS: dict[int, tuple[str, int, int]] = {
     89: ("round_of_16", 74, 77),
-    90: ("round_of_16", 75, 76),
-    91: ("round_of_16", 73, 78),
+    90: ("round_of_16", 73, 75),
+    91: ("round_of_16", 76, 78),
     92: ("round_of_16", 79, 80),
-    93: ("round_of_16", 81, 82),
-    94: ("round_of_16", 83, 84),
-    95: ("round_of_16", 85, 86),
-    96: ("round_of_16", 87, 88),
+    93: ("round_of_16", 83, 84),
+    94: ("round_of_16", 81, 82),
+    95: ("round_of_16", 86, 88),
+    96: ("round_of_16", 85, 87),
     97: ("quarter_final", 89, 90),
     98: ("quarter_final", 93, 94),
     99: ("quarter_final", 91, 92),
@@ -55,39 +56,63 @@ KNOCKOUT_PROGRESSIONS: dict[int, tuple[str, int, int]] = {
     104: ("final", 101, 102),
 }
 KNOCKOUT_MATCH_INFO: dict[int, dict[str, str]] = {
-    73: {"stage": "round_of_32", "date": "2026-06-28", "venue": "Philadelphia Stadium"},
-    74: {"stage": "round_of_32", "date": "2026-06-28", "venue": "Boston Stadium"},
-    75: {"stage": "round_of_32", "date": "2026-06-29", "venue": "Houston Stadium"},
-    76: {"stage": "round_of_32", "date": "2026-06-29", "venue": "New York New Jersey Stadium"},
-    77: {"stage": "round_of_32", "date": "2026-06-30", "venue": "Dallas Stadium"},
-    78: {"stage": "round_of_32", "date": "2026-06-30", "venue": "Atlanta Stadium"},
-    79: {"stage": "round_of_32", "date": "2026-07-01", "venue": "Kansas City Stadium"},
-    80: {"stage": "round_of_32", "date": "2026-07-01", "venue": "Vancouver Stadium"},
-    81: {"stage": "round_of_32", "date": "2026-07-02", "venue": "Mexico City Stadium"},
-    82: {"stage": "round_of_32", "date": "2026-07-02", "venue": "Los Angeles Stadium"},
-    83: {"stage": "round_of_32", "date": "2026-07-03", "venue": "Toronto Stadium"},
-    84: {"stage": "round_of_32", "date": "2026-07-03", "venue": "Miami Stadium"},
-    85: {"stage": "round_of_32", "date": "2026-07-04", "venue": "San Francisco Bay Area Stadium"},
-    86: {"stage": "round_of_32", "date": "2026-07-04", "venue": "Seattle Stadium"},
-    87: {"stage": "round_of_32", "date": "2026-07-05", "venue": "Guadalajara Stadium"},
-    88: {"stage": "round_of_32", "date": "2026-07-05", "venue": "Monterrey Stadium"},
-    89: {"stage": "round_of_16", "date": "2026-07-07", "venue": "New York New Jersey Stadium"},
-    90: {"stage": "round_of_16", "date": "2026-07-07", "venue": "Dallas Stadium"},
-    91: {"stage": "round_of_16", "date": "2026-07-08", "venue": "Atlanta Stadium"},
-    92: {"stage": "round_of_16", "date": "2026-07-08", "venue": "Houston Stadium"},
-    93: {"stage": "round_of_16", "date": "2026-07-09", "venue": "Boston Stadium"},
-    94: {"stage": "round_of_16", "date": "2026-07-09", "venue": "Los Angeles Stadium"},
-    95: {"stage": "round_of_16", "date": "2026-07-10", "venue": "Miami Stadium"},
-    96: {"stage": "round_of_16", "date": "2026-07-10", "venue": "Mexico City Stadium"},
-    97: {"stage": "quarter_final", "date": "2026-07-11", "venue": "Kansas City Stadium"},
-    98: {"stage": "quarter_final", "date": "2026-07-11", "venue": "Miami Stadium"},
-    99: {"stage": "quarter_final", "date": "2026-07-12", "venue": "Atlanta Stadium"},
-    100: {"stage": "quarter_final", "date": "2026-07-12", "venue": "Dallas Stadium"},
+    73: {"stage": "round_of_32", "date": "2026-06-28", "venue": "Los Angeles Stadium"},
+    74: {"stage": "round_of_32", "date": "2026-06-29", "venue": "Boston Stadium"},
+    75: {"stage": "round_of_32", "date": "2026-06-29", "venue": "Estadio Monterrey"},
+    76: {"stage": "round_of_32", "date": "2026-06-29", "venue": "Houston Stadium"},
+    77: {"stage": "round_of_32", "date": "2026-06-30", "venue": "New York New Jersey Stadium"},
+    78: {"stage": "round_of_32", "date": "2026-06-30", "venue": "Dallas Stadium"},
+    79: {"stage": "round_of_32", "date": "2026-06-30", "venue": "Mexico City Stadium"},
+    80: {"stage": "round_of_32", "date": "2026-07-01", "venue": "Atlanta Stadium"},
+    81: {"stage": "round_of_32", "date": "2026-07-01", "venue": "San Francisco Bay Area Stadium"},
+    82: {"stage": "round_of_32", "date": "2026-07-01", "venue": "Seattle Stadium"},
+    83: {"stage": "round_of_32", "date": "2026-07-02", "venue": "Toronto Stadium"},
+    84: {"stage": "round_of_32", "date": "2026-07-02", "venue": "Los Angeles Stadium"},
+    85: {"stage": "round_of_32", "date": "2026-07-02", "venue": "BC Place Vancouver"},
+    86: {"stage": "round_of_32", "date": "2026-07-03", "venue": "Miami Stadium"},
+    87: {"stage": "round_of_32", "date": "2026-07-03", "venue": "Kansas City Stadium"},
+    88: {"stage": "round_of_32", "date": "2026-07-03", "venue": "Dallas Stadium"},
+    89: {"stage": "round_of_16", "date": "2026-07-04", "venue": "Philadelphia Stadium"},
+    90: {"stage": "round_of_16", "date": "2026-07-04", "venue": "Houston Stadium"},
+    91: {"stage": "round_of_16", "date": "2026-07-05", "venue": "New York New Jersey Stadium"},
+    92: {"stage": "round_of_16", "date": "2026-07-05", "venue": "Mexico City Stadium"},
+    93: {"stage": "round_of_16", "date": "2026-07-06", "venue": "Dallas Stadium"},
+    94: {"stage": "round_of_16", "date": "2026-07-06", "venue": "Seattle Stadium"},
+    95: {"stage": "round_of_16", "date": "2026-07-07", "venue": "Atlanta Stadium"},
+    96: {"stage": "round_of_16", "date": "2026-07-07", "venue": "BC Place Vancouver"},
+    97: {"stage": "quarter_final", "date": "2026-07-09", "venue": "Boston Stadium"},
+    98: {"stage": "quarter_final", "date": "2026-07-10", "venue": "Los Angeles Stadium"},
+    99: {"stage": "quarter_final", "date": "2026-07-11", "venue": "Miami Stadium"},
+    100: {"stage": "quarter_final", "date": "2026-07-11", "venue": "Kansas City Stadium"},
     101: {"stage": "semi_final", "date": "2026-07-14", "venue": "Dallas Stadium"},
     102: {"stage": "semi_final", "date": "2026-07-15", "venue": "Atlanta Stadium"},
     103: {"stage": "third_place", "date": "2026-07-18", "venue": "Miami Stadium"},
     104: {"stage": "final", "date": "2026-07-19", "venue": "New York New Jersey Stadium"},
 }
+
+
+VENUE_COUNTRIES = {
+    "Mexico": {"Mexico City Stadium", "Estadio Monterrey", "Estadio Guadalajara"},
+    "Canada": {"Toronto Stadium", "BC Place Vancouver"},
+    "United States": {city + " Stadium" for city in (
+        "Atlanta", "Boston", "Dallas", "Houston", "Kansas City", "Los Angeles", "Miami",
+        "New York New Jersey", "Philadelphia", "San Francisco Bay Area", "Seattle",
+    )},
+}
+
+
+def venue_country(venue: str) -> str | None:
+    """Resolve the 16 host grounds. Unknown grounds have no assumed home side."""
+    ground = str(venue).split(",")[0].strip().replace("New York/New Jersey", "New York New Jersey")
+    return next((country for country, grounds in VENUE_COUNTRIES.items() if ground in grounds), None)
+
+
+def venue_context(a: str, b: str, venue: str) -> dict:
+    """The country of play determines home advantage, independent of listing order."""
+    country = venue_country(venue)
+    sign = int(a == country) - int(b == country)
+    return dict(host_team_a=sign == 1, host_team_b=sign == -1, neutral_site=sign == 0,
+                venue_sign=sign, host_diff=sign)
 
 
 def group_labels() -> list[str]:
@@ -243,6 +268,43 @@ def _head_to_head_metrics(group_results: pd.DataFrame, teams: list[str]) -> pd.D
     )
 
 
+def reapply_head_to_head(rows: list[dict], games: list[dict]) -> list[dict]:
+    """Reorder a still-tied subset before considering overall goal difference."""
+    if not games:
+        return rows
+    points = defaultdict(list)
+    tied = defaultdict(list)
+    for i, row in enumerate(rows):
+        points[row["points"]].append(i)
+        tied[(row["points"], row["head_to_head_points"], row["head_to_head_goal_difference"],
+              row["head_to_head_goals_for"])].append(i)
+
+    def resolve(indices):
+        stats = {rows[i]["team"]: [0, 0, 0] for i in indices}
+        for game in games:
+            a, b = game["team_a"], game["team_b"]
+            if a not in stats or b not in stats:
+                continue
+            ga, gb = int(game["goals_a"]), int(game["goals_b"])
+            for team, x, y in ((a, ga, gb), (b, gb, ga)):
+                stats[team][0] += 3 if x > y else int(x == y)
+                stats[team][1] += x - y
+                stats[team][2] += x
+        ordered = sorted((rows[i] for i in indices), key=lambda r: stats[r["team"]], reverse=True)
+        remaining = defaultdict(list)
+        for i, row in zip(indices, ordered):
+            rows[i] = row
+            remaining[tuple(stats[row["team"]])].append(i)
+        for subset in remaining.values():
+            if 1 < len(subset) < len(indices):
+                resolve(subset)
+
+    for key, indices in tied.items():
+        if 1 < len(indices) < len(points[key[0]]):
+            resolve(indices)
+    return rows
+
+
 def rank_group_table(
     table: pd.DataFrame,
     group_results: pd.DataFrame | None = None,
@@ -285,7 +347,10 @@ def rank_group_table(
         "team",
     ]
     ascending = [False, False, False, False, False, False, False, False, True, True]
-    return ranked.sort_values(ranking_cols, ascending=ascending).reset_index(drop=True)
+    ranked = ranked.sort_values(ranking_cols, ascending=ascending).reset_index(drop=True)
+    if group_results is None or group_results.empty:
+        return ranked
+    return pd.DataFrame(reapply_head_to_head(ranked.to_dict("records"), group_results.to_dict("records")))
 
 
 def select_best_third(

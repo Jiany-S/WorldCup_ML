@@ -23,7 +23,7 @@ class PredictionService:
 
     def __init__(self, config: dict[str, Any], config_path: str | Path) -> None:
         self.config = config
-        self.config_path = Path(config_path)
+        self.config_path = Path(config_path).resolve()
         self.model_variant = "regularized_poisson_v1"
         self._model: TrainingUniverseModelWrapper | None = None
         self._matches: pd.DataFrame | None = None
@@ -143,10 +143,11 @@ class PredictionService:
         path = Path(str(value))
         if path.is_absolute():
             return path
-        cwd_path = path.resolve()
-        if cwd_path.exists():
-            return cwd_path
-        return (self.config_path.parent / path).resolve()
+        # Repository configs use root-relative paths. Standalone configs are portable.
+        base = self.config_path.parent
+        if base.name == "configs":
+            base = base.parent
+        return (base / path).resolve()
 
 
 def _predict_fixture_rows(model: Any, fixtures: pd.DataFrame, model_variant: str) -> pd.DataFrame:

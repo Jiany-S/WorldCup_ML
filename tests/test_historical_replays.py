@@ -277,7 +277,7 @@ def test_2018_replay_runs_without_skipped_status(tmp_path: Path) -> None:
         n_sims = 5
         models = "baseline_v2"
         historical_root = "data/historical/world_cups"
-        match_features = "data/processed/match_features_rated.csv"
+        match_features = "data/smoke/matches.csv"
         output_dir = str(tmp_path / "out")
         report_dir = str(tmp_path / "reports")
         seed = 42
@@ -285,7 +285,7 @@ def test_2018_replay_runs_without_skipped_status(tmp_path: Path) -> None:
     metrics = run_replays(Args())
 
     assert metrics.loc[0, "status"] == "ok"
-    assert int(metrics.loc[0, "training_rows"]) > 0
+    assert int(metrics.loc[0, "training_rows"]) == 6  # Only the synthetic 2009 history.
 
 
 def test_2014_and_2010_replay_runs_without_skipped_status(tmp_path: Path) -> None:
@@ -296,7 +296,7 @@ def test_2014_and_2010_replay_runs_without_skipped_status(tmp_path: Path) -> Non
         rating_prior_sources = "internal_rating"
         strict_rating_source = False
         historical_root = "data/historical/world_cups"
-        match_features = "data/processed/match_features_rated.csv"
+        match_features = "data/smoke/matches.csv"
         output_dir = str(tmp_path / "out")
         report_dir = str(tmp_path / "reports")
         seed = 42
@@ -315,7 +315,7 @@ def test_calibrated_ensemble_v2_replay_runs_one_year(tmp_path: Path) -> None:
         rating_prior_sources = "internal_rating"
         strict_rating_source = False
         historical_root = "data/historical/world_cups"
-        match_features = "data/processed/match_features_rated.csv"
+        match_features = "data/smoke/matches.csv"
         output_dir = str(tmp_path / "out")
         report_dir = str(tmp_path / "reports")
         seed = 42
@@ -345,7 +345,7 @@ def test_weight_search_script_writes_outputs(tmp_path: Path, monkeypatch) -> Non
         years = "2022"
         n_sims = 2
         historical_root = "data/historical/world_cups"
-        match_features = "data/processed/match_features_rated.csv"
+        match_features = "data/smoke/matches.csv"
         output = str(tmp_path / "weights.csv")
         report = str(tmp_path / "weights.md")
         seed = 42
@@ -368,7 +368,7 @@ def test_missing_fifa_rankings_produce_skipped_rating_source(tmp_path: Path) -> 
         rating_prior_sources = "fifa_rank"
         strict_rating_source = False
         historical_root = "data/historical/world_cups"
-        match_features = "data/processed/match_features_rated.csv"
+        match_features = "data/smoke/matches.csv"
         output_dir = str(tmp_path / "out")
         report_dir = str(tmp_path / "reports")
         seed = 42

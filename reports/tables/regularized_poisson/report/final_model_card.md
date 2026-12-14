@@ -1,5 +1,7 @@
 # Final Model Card
 
+> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
+
 - data cutoff/config cutoffs: `2023-06-01, 2024-06-01, 2025-06-01`
 - selected model variant: `regularized_poisson_v1`
 - match features input: `data/processed/match_features_rated.csv`
@@ -50,7 +52,7 @@
 | True      | temperature | baseline_v2            |          1.1  | True                           | False                          | score-rate simulation lambdas are not probability-calibrated |
 | True      | temperature | regularized_poisson_v1 |          0.85 | True                           | False                          | score-rate simulation lambdas are not probability-calibrated |
 
-Temperature calibration is fitted only on validation predictions. If `apply_to_simulation_outcomes` is false, calibrated 1X2 probabilities are diagnostic/reporting outputs only; Monte Carlo score-rate simulation still uses the model lambdas.
+Temperature calibration is fitted and summarized on the same prediction rows. If `apply_to_simulation_outcomes` is false, calibrated 1X2 probabilities are diagnostic/reporting outputs only; Monte Carlo score-rate simulation still uses the model lambdas.
 
 ## Score-Rate Temperature
 

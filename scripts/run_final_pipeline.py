@@ -1218,8 +1218,8 @@ def main(argv: list[str] | None = None) -> None:
         if training_cfg.enabled:
             matches, training_audit, training_team_audit = apply_training_universe(raw_matches, training_cfg)
             training_summary = training_universe_summary(training_audit, training_team_audit)
-            write_csv_artifact(training_audit, ROOT / "data" / "processed" / "training_universe_audit.csv", artifact_type="training_universe_audit", config_path=args.config)
-            write_training_universe_report(training_audit, training_team_audit, str(ROOT / "reports" / "tables" / "training_universe_audit.md"))
+            write_csv_artifact(training_audit, data_out / "training_universe_audit.csv", artifact_type="training_universe_audit", config_path=args.config)
+            write_training_universe_report(training_audit, training_team_audit, str(table_out / "training_universe_audit.md"))
         fixtures, notes = _load_fixtures(config, matches)
         if training_cfg.enabled:
             notes.append(f"training universe filtered rows from {int(training_summary.loc[training_summary['metric'].eq('rows_before_filtering'), 'value'].iloc[0])} to {int(training_summary.loc[training_summary['metric'].eq('rows_after_filtering'), 'value'].iloc[0])}")
@@ -1672,7 +1672,7 @@ def main(argv: list[str] | None = None) -> None:
                 num_sims=n_sims,
                 model_variant=selected_variant,
             )
-        pairwise_path = ROOT / "data" / "processed" / "pairwise_top_team_matrix.csv"
+        pairwise_path = ROOT / inputs.get("pairwise_matrix", "data/processed/pairwise_top_team_matrix.csv")
         fallback_strength = team_strength_rank(fixtures, fixture_predictions_frame)
         if pairwise_path.exists():
             strength_frame = combine_strength_sources(pairwise_strength_rank(load_csv_frame(pairwise_path)), fallback_strength)

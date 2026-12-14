@@ -1,134 +1,74 @@
-# WorldCup_ML
+# Can a goal model beat Elo?
 
-WorldCup_ML is a package-first FIFA World Cup 2026 prediction toolkit. It builds leakage-safe match features, fits comparable football scoring models, runs the official 48-team tournament simulation, and writes report-ready diagnostics for model evaluation.
+**Football forecasting · Jiany Samara · Retrospective study, 14 December 2026**
 
-The current preferred lightweight report model is `regularized_poisson_v1`, implemented by `RegularizedPoissonStrengthModel`. It fits an opponent-adjusted Poisson goal model with regularized team attack/defense effects and learned covariate effects.
+[Read the illustrated report](https://jiany-s.github.io/WorldCup_ML/) · [Three-page PDF](docs/football-study.pdf) · [Reproduce the results](#rebuild-the-research-tables) · [Tournament study](docs/tournament_study.md)
 
-This project does **not** use bookmaker odds, betting odds, market odds, implied odds, or odds-derived features for prediction, training, tuning, calibration, or simulation.
+Direct Elo had the lowest raw log loss over **530 European group matches**. After calibration, a Poisson model using Elo and venue came first. The apparent advantage depended on how we adjusted the probabilities. Adding separate attack and defence parameters to the Poisson model gave **no clear improvement** in win, draw or loss forecasts.
 
-## What It Does
+| Model, all with venue | Raw log loss | Calibrated log loss |
+|---|---:|---:|
+| Direct Elo | **0.75700** | 0.76577 |
+| Poisson with Elo | 0.76029 | **0.75859** |
+| Poisson with Elo and team effects | 0.76076 | 0.75936 |
 
-- Ingests and validates historical international match data.
-- Builds optional internal Elo/rating features.
-- Supports optional local event/xG and Sportmonks-derived feature experiments.
-- Fits baseline, feature-aware, dynamic, Bayesian, and regularized Poisson models.
-- Evaluates models with chronological backtests, log loss, Brier score, RPS, and calibration bins.
-- Simulates the 2026 World Cup with group rules, best-third qualification, knockout paths, penalties, and path tracing.
-- Generates champion probabilities, stage probabilities, pairwise team diagnostics, decomposition tables, suspicion flags, and a final model card.
+Lower is better. Each match counts once. The [full comparison](https://jiany-s.github.io/WorldCup_ML/#results) includes six models, Brier scores, ranked probability scores and calibration plots.
 
-## Repository Layout
+**What changed the ranking?** Calibration raised direct Elo’s loss by 0.00876. After calibration the team model beat direct Elo by 0.00641 on average, but the paired 95% interval for team model minus Elo ran from −0.01694 to +0.00292. The difference changed sign in the second of three windows.
 
-```text
-configs/        Reproducible pipeline and model configs
-data/           Local raw/interim/processed data; large generated files are ignored
-docs/           Methodology, data state, reproducibility, and GitHub Pages content
-notebooks/      Thin exploratory notebooks only; source of truth is src/
-reports/        Report tables and figures
-scripts/        CLI entrypoints for ingestion, features, evaluation, and reports
-src/wc26/       Package source code
-tests/          Fast unit and workflow tests
-```
+**What did the extra parameters buy?** Compared with Poisson using Elo alone, team effects raised calibrated loss by 0.00077 (95% interval −0.00340 to +0.00419). They reduced raw exact-score loss from 2.84996 to 2.83661. The outcome benchmark remains direct Elo. The tournament simulator uses Poisson with Elo and venue because it needs scorelines.
+
+## A result that could predict itself
+
+An earlier join allowed the Elo update from a match to enter that match’s predictors. Both teams’ ratings and ranks matched same-match records in 3,368 of 3,372 rows examined from June 2023. The [regression test](tests/test_elo_cutoff.py) flips the result and reverses the teams. Both historical join paths now use internal updates only from earlier days.
+
+| Synthetic second match | Old difference | Repaired difference |
+|---|---:|---:|
+| A beats B 3–0 | +51 | +20 |
+| A loses to B 0–3 | −18 | +20 |
+
+The kickoff ratings should be identical under either outcome. The earlier report also reused matches across test windows and mixed regulation and extra-time scores. Its archived figures are unsuitable for accuracy claims.
+
+## Experimental design
+
+- **Outcome.** Predict the result at 90 minutes including stoppage time. Record advancement separately. No bookmaker or market odds enter prediction, tuning or simulation.
+- **Population.** The [target audit](docs/regulation_targets.md) supports regulation scores for 1,928 of 9,952 historical games. The first training set contains 1,398 games. The later windows cover 530 of 3,372 fixtures (15.7%), all European group games. Every model scored the same IDs without fallback.
+- **Timing.** Refit on 1 June 2023, 2024 and 2025. Each window stops before the next and the final cutoff is 10 June 2026. Fit one temperature per model from forecasts of the preceding year made with an earlier model. Use a 730-day half-life for training weights.
+- **Uncertainty.** Resample paired match losses in three-month calendar blocks, 5,000 draws with seed 1729. Only 12 months contain evaluated matches. These intervals condition on the fitted forecasts. They omit refit and sample-selection uncertainty. All dates have been explored.
+- **Scope.** Earlier World Cup replays are development checks. The 2026 fixture file was compiled after kickoff. Tournament simulations describe a retrospective scenario and cannot establish a pre-tournament performance record.
 
 ## Quickstart
 
+Use a fresh Python 3.11 environment at the repository root. The smoke pipeline uses four fictional teams and writes only under `runs/smoke/`. No provider account is required.
+
 ```bash
-python -m pip install -r requirements.txt
-python -m pip install -e .
+python -m pip install -c constraints-core.txt -r requirements.txt -e .
 python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
-python -m pytest tests -q
+python -m pytest tests -q -rs
 ```
 
-Smoke mode is for interface and regression checks. It is not a final forecasting claim.
-
-## Current Final Model Run
-
-Use the regularized Poisson report config for the current main non-Bayesian forecast:
+## Rebuild the research tables
 
 ```bash
-python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson.yaml
+python scripts/prepare_research.py
+python scripts/prepare_targets.py
+python scripts/benchmark_regulation.py
+python scripts/report_figures.py --check
 ```
 
-Fast version:
+The fourth command compares five figures recreated from the hashed benchmark outputs with the published charts. Omit `--check` to replace the SVG files. The [reference environment](constraints-core.txt) pins the core packages.
 
-```bash
-python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml
-```
+| Inspect | Location |
+|---|---|
+| Input hashes, cutoff and missing prior ratings | `runs/research/inputs.json` |
+| Eligibility, exclusions and separated predictors | `runs/research/targets/` |
+| Forecast ledger, fits, scores, reliability, paired intervals and sensitivity | `runs/benchmark/` |
+| Model definitions and rolling evaluation | [Estimators](src/wc26/models/research.py) · [Evaluation](src/wc26/evaluation/research.py) |
 
-Key outputs:
+For the separate [tournament study](docs/tournament_study.md), run `python scripts/tournament_study.py` after the target rebuild. It writes to `runs/tournament/`. See the [reproduction checklist](docs/reproducibility_checklist.md) for rebuilding Elo, optional dependencies and archive commands.
 
-- `data/processed/regularized_poisson/report/final_champion_rates.csv`
-- `data/processed/regularized_poisson/report/final_stage_rates.csv`
-- `data/processed/regularized_poisson/report/final_fixture_predictions.csv`
-- `reports/tables/regularized_poisson/report/final_model_card.md`
-- `reports/tables/regularized_poisson/report/champion_decomposition_table.csv`
-- `reports/tables/regularized_poisson/report/suspicion_flags_table.csv`
+## Project notes
 
-To inspect winner probabilities:
+The original WorldCup_ML toolkit includes additional scoring models, optional [event data](docs/event_xg_layer.md), [provider experiments](docs/sportmonks_provider.md) and an app. The [archived methodology](docs/final_methodology.md) and [results guide](docs/final_results_guide.md) describe that workflow. Its app and report defaults are separate from the study above.
 
-```powershell
-Get-Content data\processed\regularized_poisson\report\final_champion_rates.csv -TotalCount 20
-```
-
-## Diagnostics
-
-Run these after a report run when reviewing surprising probabilities:
-
-```bash
-python scripts/build_pairwise_top_team_matrix.py --config configs/final_pipeline_report_regularized_poisson_fast.yaml --top-n 16
-python scripts/audit_regularized_poisson_realism.py --config configs/final_pipeline_report_regularized_poisson.yaml
-```
-
-Diagnostics are written to:
-
-- `data/processed/pairwise_top_team_matrix.csv`
-- `reports/tables/pairwise_top_team_matrix.md`
-- `data/processed/regularized_poisson/realism_audit.csv`
-- `reports/tables/regularized_poisson/realism_audit.md`
-
-The final report also writes calibration tables. Temperature calibration is fitted only on validation predictions. Unless explicitly documented otherwise, Monte Carlo simulation remains score-rate based and uses model lambdas rather than calibrated 1X2 display probabilities.
-
-## Data Policy
-
-Large generated data and provider exports are local-only. The repo intentionally ignores most of:
-
-- `data/interim/*`
-- `data/processed/*`
-- raw Sportmonks exports
-- full StatsBomb event exports
-- `.env` and API tokens
-
-See [docs/current_data_state.md](docs/current_data_state.md) for the current local data/artifact state and reproduction commands.
-
-## Documentation
-
-- [GitHub Pages index](docs/index.md)
-- [Final methodology](docs/final_methodology.md)
-- [Final results guide](docs/final_results_guide.md)
-- [Reproducibility checklist](docs/reproducibility_checklist.md)
-- [Data contracts](docs/data_contracts.md)
-- [Current data state](docs/current_data_state.md)
-- [Sportmonks provider notes](docs/sportmonks_provider.md)
-
-## Optional Workflows
-
-Optional Bayesian models require:
-
-```bash
-python -m pip install -r requirements-bayes.txt
-```
-
-Optional report figures require:
-
-```bash
-python -m pip install -r requirements-report.txt
-```
-
-Optional local event/xG and provider features are coverage-gated and should remain additive. The normal rated pipeline must keep working without event/xG data.
-
-## Project Standards
-
-- Source of truth is `src/`, not notebooks.
-- Use small, testable Python modules and CLI scripts.
-- Keep smoke tests synthetic and fast.
-- Do not hardcode country-specific model corrections.
-- Do not use odds or market data in model features, calibration, tuning, or simulation.
+Keep provider exports, generated match records, tokens and local environment files out of version control. See [data contracts](docs/data_contracts.md). Codex assisted with the leakage audit, implementation, retrospective experiments and report.
