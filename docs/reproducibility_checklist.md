@@ -2,11 +2,10 @@
 
 ## Environment
 
-1. Use Python 3.11 or newer.
+1. Use Python 3.11 for the core reference run. Use a separate Python 3.12 environment for PyMC 6.
 2. Install default dependencies:
    ```bash
-   pip install -r requirements.txt
-   pip install -e .
+   python -m pip install -c constraints-core.txt -r requirements.txt -e .
    ```
 3. Optional Bayesian runs:
    ```bash
@@ -17,11 +16,38 @@
    pip install -r requirements-report.txt
    ```
 
-## Data Preparation
+## Isolated runs
 
-1. For smoke tests, confirm canonical/interim data exists or run sample ingestion:
+Run these commands from the repository root. The smoke test reads ten synthetic matches
+and six fixtures in `data/smoke/` and writes only under `runs/smoke/`.
+
+```bash
+python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
+python -m pytest tests -q -rs
+python scripts/prepare_research.py
+```
+
+The research build covers 2016-01-01 through 2026-06-10 inclusive. Compare
+`runs/research/inputs.json` against 9,952 match IDs, 19,899 rating snapshots,
+72 future fixtures and 205 matches missing a prior pair. Do not discard those rows.
+Calendar-day Elo updates first enter history the next day. Teams with no form history
+receive the prior-day cumulative mean, using one goal per side if there is no earlier data.
+The June 10 fixture cutoff is inclusive for future fixtures.
+
+For a raw-to-report diagnostic, run `python scripts/prepare_research.py --rebuild-elo --report`.
+The Elo warm-up uses all earlier scored games and keeps the tracked CSV intact. This
+command replaces previous files in `runs/research/`. It uses the fast regularized Poisson
+config and retains its evaluation limitations. The generated config uses local absolute
+paths. Regenerate it after moving the checkout. Keep runs private.
+
+## Legacy commands
+
+The remaining historical instructions share intermediate filenames and can overwrite
+archived reports. Use a disposable copy. The smoke command above needs no preparation.
+
+1. To inspect the historical sample importer separately, run
    ```bash
-   python scripts/ingest_sample.py
+   python scripts/ingest_sample.py --output runs/smoke/sample.csv
    ```
 2. For report-mode predictions, place `martj42/international_results` `results.csv` at `data/raw/international_results/results.csv` and ingest it:
    ```bash

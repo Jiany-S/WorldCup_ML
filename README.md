@@ -1,8 +1,10 @@
 # WorldCup_ML
 
-WorldCup_ML is a package-first FIFA World Cup 2026 prediction toolkit. It builds leakage-safe match features, fits comparable football scoring models, runs the official 48-team tournament simulation, and writes report-ready diagnostics for model evaluation.
+> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
 
-The current preferred lightweight report model is `regularized_poisson_v1`, implemented by `RegularizedPoissonStrengthModel`. It fits an opponent-adjusted Poisson goal model with regularized team attack/defense effects and learned covariate effects.
+WorldCup_ML is a package-first FIFA World Cup 2026 prediction toolkit. It builds match features, fits football scoring models, simulates a 48-team tournament, and writes report-ready diagnostics for model evaluation.
+
+The archived lightweight report model is `regularized_poisson_v1`, implemented by `RegularizedPoissonStrengthModel`. It fits an opponent-adjusted Poisson goal model with regularized team attack/defense effects and learned covariate effects.
 
 This project does **not** use bookmaker odds, betting odds, market odds, implied odds, or odds-derived features for prediction, training, tuning, calibration, or simulation.
 
@@ -31,18 +33,39 @@ tests/          Fast unit and workflow tests
 
 ## Quickstart
 
+From the repository root in a fresh Python 3.11 environment, run
+
 ```bash
-python -m pip install -r requirements.txt
-python -m pip install -e .
+python -m pip install -c constraints-core.txt -r requirements.txt -e .
 python scripts/run_final_pipeline.py --config configs/final_pipeline_smoke.yaml
-python -m pytest tests -q
+python -m pytest tests -q -rs
 ```
 
-Smoke mode is for interface and regression checks. It is not a final forecasting claim.
+The synthetic smoke test needs no provider account or existing data build. It writes to
+`runs/smoke/`. Its four fictional teams check the pipeline only.
 
-## Current Final Model Run
+## Rebuild the research tables
 
-Use the regularized Poisson report config for the current main non-Bayesian forecast:
+```bash
+python scripts/prepare_research.py
+```
+
+This reads the tracked result history, Elo snapshots and fixture list. Check
+`runs/research/inputs.json` for dates, file hashes, match counts and missing prior ratings.
+Use `--rebuild-elo` to recompute snapshots from the full history. Add `--report` only to
+run the legacy fast diagnostic in the same isolated directory. Neither mode changes
+the tracked report tables. See the [reproduction notes](docs/reproducibility_checklist.md).
+
+**Research target.** Predict the probabilities of a win, draw and loss after 90 minutes
+including stoppage time, using information available before kickoff. Advancement is a
+separate outcome. For Croatia–England in 2018, score the prediction on a 1–1 draw
+and record Croatia as advancing after extra time. Some source rows still include extra
+time and must be reconciled before scoring this target.
+
+## Archived report workflow
+
+The following historical commands require generated legacy inputs and can overwrite
+prior outputs. Run them only in a disposable copy. Prefer the isolated rebuild above.
 
 ```bash
 python scripts/run_final_pipeline.py --config configs/final_pipeline_report_regularized_poisson.yaml
@@ -85,7 +108,7 @@ Diagnostics are written to:
 - `data/processed/regularized_poisson/realism_audit.csv`
 - `reports/tables/regularized_poisson/realism_audit.md`
 
-The final report also writes calibration tables. Temperature calibration is fitted only on validation predictions. Unless explicitly documented otherwise, Monte Carlo simulation remains score-rate based and uses model lambdas rather than calibrated 1X2 display probabilities.
+The final report also writes calibration tables. Temperature calibration is fitted and summarized on the same prediction rows. Unless explicitly documented otherwise, Monte Carlo simulation remains score-rate based and uses model lambdas rather than calibrated 1X2 display probabilities.
 
 ## Data Policy
 

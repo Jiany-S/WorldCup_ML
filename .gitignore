@@ -52,6 +52,7 @@ coverage.xml
 cover/
 
 # Generated Sprint data artifacts
+/runs/
 data/interim/*
 !data/interim/.gitkeep
 data/processed/*

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "src"))
 
 from wc26.features.player_data import COVERAGE_COLUMNS
+from wc26.features.ratings import historical_rating_keys
 from wc26.utils.artifacts import write_csv_artifact
 from wc26.utils.paths import data_dir
 from wc26.utils.script_runner import load_csv_frame, run_script
@@ -82,10 +83,9 @@ def _merge_static(matches: pd.DataFrame, ratings: pd.DataFrame, as_of_date: str)
 
 
 def _asof_one_side(matches: pd.DataFrame, ratings: pd.DataFrame, team_col: str, prefix: str) -> pd.DataFrame:
-    left = matches.reset_index(names="_row_id").copy()
-    left["date"] = pd.to_datetime(left["date"], errors="coerce")
+    left = matches.reset_index(drop=True).reset_index(names="_row_id")
+    left["date"] = pd.to_datetime(left["date"], errors="coerce").dt.as_unit("ns")
     right = ratings[["date", "team", "rating", "rating_rank"]].copy()
-    right["date"] = pd.to_datetime(right["date"], errors="coerce")
     right = right.rename(columns={"team": team_col})
     parts = []
     for team, team_rows in left.groupby(team_col, sort=False):
@@ -122,9 +122,12 @@ def merge_team_ratings(matches: pd.DataFrame, ratings: pd.DataFrame, as_of_date:
     if missing_ratings:
         raise ValueError(f"Missing rating columns for rating merge: {sorted(missing_ratings)}")
 
-    out = _merge_static(matches, ratings, as_of_date) if as_of_date else _asof_one_side(matches, ratings, "team_a", "team_a")
-    if not as_of_date:
-        out = _asof_one_side(out, ratings, "team_b", "team_b")
+    if as_of_date:
+        out = _merge_static(matches, ratings, as_of_date)
+    else:
+        history = historical_rating_keys(ratings)
+        out = _asof_one_side(matches, history, "team_a", "team_a")
+        out = _asof_one_side(out, history, "team_b", "team_b")
     out["rating_a"] = out["team_a_rating"]
     out["rating_b"] = out["team_b_rating"]
     out["rating_rank_a"] = out["team_a_rating_rank"]

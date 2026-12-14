@@ -39,7 +39,9 @@ def build_fixture_prediction_input(
         out = _join_state(out, latest[["team", *state_cols]], team_col="team_b", suffix="b")
 
     if ratings is not None:
-        out = add_asof_ratings(out, ratings)
+        # Bound the source by the forecast cutoff as well as the fixture date.
+        available = ratings[pd.to_datetime(ratings["date"]) <= pd.Timestamp(as_of_date)]
+        out = add_asof_ratings(out, available)
     return out.reset_index(drop=True)
 
 

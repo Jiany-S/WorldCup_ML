@@ -35,6 +35,17 @@ def test_final_pipeline_smoke_config_allows_placeholder_fixtures() -> None:
     assert cfg["reporting"]["generate_plots"] is False
 
 
+@pytest.mark.parametrize("config", ["final_pipeline.yaml", "final_pipeline_smoke.yaml"])
+def test_smoke_inputs_are_self_contained_and_outputs_isolated(config: str) -> None:
+    settings = load_yaml_config(Path("configs") / config)
+    assert settings["smoke_test"] is True
+    for name in ("match_features", "fixture_prediction_input"):
+        source = Path(settings["inputs"][name])
+        assert source.parent == Path("data/smoke") and source.is_file()
+    for path in settings["outputs"].values():
+        assert Path(path).resolve().is_relative_to(Path("runs/smoke").resolve())
+
+
 def test_final_pipeline_report_config_disables_placeholder_and_requires_bayes() -> None:
     cfg = load_yaml_config("configs/final_pipeline_report.yaml")
 

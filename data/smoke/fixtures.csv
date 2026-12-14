@@ -1,0 +1,7 @@
+fixture_id,match_no,date,stage,group,team_a,team_b,neutral_site,rating_diff,rating_rank_diff
+g1,1,2026-06-11,group,A,Amber,Blue,True,100,-3
+g2,2,2026-06-11,group,A,Coral,Green,True,-20,1
+g3,3,2026-06-15,group,A,Amber,Coral,True,70,-2
+g4,4,2026-06-15,group,A,Blue,Green,True,-50,2
+g5,5,2026-06-19,group,A,Green,Amber,True,-50,1
+g6,6,2026-06-19,group,A,Blue,Coral,True,-30,1

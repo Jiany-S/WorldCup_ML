@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from wc26.features.rolling_form import prior_goal_mean
+
 
 REQUIRED_COLUMNS = {"match_id", "date", "team", "opponent", "goals_for", "goals_against"}
 
@@ -20,19 +22,8 @@ def add_team_state_features(team_match_long: pd.DataFrame, rolling_window: int =
     out["date"] = pd.to_datetime(out["date"])
     out = out.sort_values(["team", "date", "match_id"]).reset_index(drop=True)
 
-    scored_for = pd.to_numeric(out["goals_for"], errors="coerce")
-    scored_against = pd.to_numeric(out["goals_against"], errors="coerce")
-    global_for = float(scored_for.mean()) if scored_for.notna().any() else 0.0
-    global_against = float(scored_against.mean()) if scored_against.notna().any() else 0.0
-
-    out["rolling_goals_for"] = out.groupby("team")["goals_for"].transform(
-        lambda s: pd.to_numeric(s, errors="coerce").shift(1).rolling(rolling_window, min_periods=1).mean()
-    )
-    out["rolling_goals_against"] = out.groupby("team")["goals_against"].transform(
-        lambda s: pd.to_numeric(s, errors="coerce").shift(1).rolling(rolling_window, min_periods=1).mean()
-    )
-    out["rolling_goals_for"] = out["rolling_goals_for"].fillna(global_for)
-    out["rolling_goals_against"] = out["rolling_goals_against"].fillna(global_against)
+    out["rolling_goals_for"] = prior_goal_mean(out, "goals_for", rolling_window)
+    out["rolling_goals_against"] = prior_goal_mean(out, "goals_against", rolling_window)
 
     opponent_state = out[["match_id", "team", "rolling_goals_for", "rolling_goals_against"]].rename(
         columns={
@@ -42,8 +33,8 @@ def add_team_state_features(team_match_long: pd.DataFrame, rolling_window: int =
         }
     )
     out = out.merge(opponent_state, on=["match_id", "opponent"], how="left")
-    out["opponent_rolling_goals_for"] = out["opponent_rolling_goals_for"].fillna(global_for)
-    out["opponent_rolling_goals_against"] = out["opponent_rolling_goals_against"].fillna(global_against)
+    out["opponent_rolling_goals_for"] = out["opponent_rolling_goals_for"].fillna(1.0)
+    out["opponent_rolling_goals_against"] = out["opponent_rolling_goals_against"].fillna(1.0)
     out["opp_adjusted_attack"] = out["rolling_goals_for"] - out["opponent_rolling_goals_against"]
     out["opp_adjusted_defense"] = out["opponent_rolling_goals_for"] - out["rolling_goals_against"]
     result = out.sort_values(["date", "match_id", "team"]).reset_index(drop=True)

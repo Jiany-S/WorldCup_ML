@@ -60,9 +60,9 @@ def _merge_static(rows: pd.DataFrame, features: pd.DataFrame, as_of_date: str) -
 
 def _asof_one_side(rows: pd.DataFrame, features: pd.DataFrame, team_col: str, suffix: str) -> pd.DataFrame:
     left = rows.reset_index(names="_row_id").copy()
-    left["date"] = pd.to_datetime(left["date"], errors="coerce")
+    left["date"] = pd.to_datetime(left["date"], errors="coerce").dt.as_unit("ns")
     right = features[["date", "team", *EVENT_TEAM_FEATURE_COLUMNS]].copy()
-    right["date"] = pd.to_datetime(right["date"], errors="coerce")
+    right["date"] = pd.to_datetime(right["date"], errors="coerce").dt.as_unit("ns")
     right = right.rename(columns={"team": team_col})
     parts = []
     for team, team_rows in left.groupby(team_col, sort=False):

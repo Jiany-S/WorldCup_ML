@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import yaml
 
 from wc26.app.prediction_service import PredictionService
 from wc26.app.result_locking import validate_known_results
@@ -69,8 +70,23 @@ def _run_known(known: list[dict[str, object]], n_sims: int = 1) -> dict[str, obj
     return simulate_tournament_with_known_results(_full_fixtures(), known, ConstantModel(), n_sims, 7, scenario)
 
 
-def test_prediction_service_loads_canonical_config_and_predicts_one_fixture() -> None:
-    service = PredictionService.load_from_config("configs/final_pipeline_report_regularized_poisson_fast.yaml")
+@pytest.fixture
+def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> PredictionService:
+    """Exercise the real model config with synthetic data and an unrelated cwd."""
+    config = Path("configs/final_pipeline_report_regularized_poisson_fast.yaml")
+    settings = yaml.safe_load(config.read_text(encoding="utf-8"))
+    for key, source in (("match_features", "matches.csv"), ("fixture_prediction_input", "fixtures.csv")):
+        target = tmp_path / settings["inputs"][key]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((Path("data/smoke") / source).read_bytes())
+    local_config = tmp_path / config
+    local_config.parent.mkdir()
+    local_config.write_bytes(config.read_bytes())
+    monkeypatch.chdir(tmp_path.parent)
+    return PredictionService.load_from_config(local_config)
+
+
+def test_prediction_service_loads_canonical_config_and_predicts_one_fixture(service: PredictionService) -> None:
     first = service.fixtures.iloc[0]
 
     prediction = service.predict_fixture(str(first.team_a), str(first.team_b))
@@ -220,8 +236,7 @@ def test_future_round_inconsistency_fails_validation_during_resume() -> None:
         _run_known(known)
 
 
-def test_score_rate_temperature_is_applied_to_scenario_fixture_predictions() -> None:
-    service = PredictionService.load_from_config("configs/final_pipeline_report_regularized_poisson_fast.yaml")
+def test_score_rate_temperature_is_applied_to_scenario_fixture_predictions(service: PredictionService) -> None:
     raw = service.fixture_predictions(TournamentScenario(score_rate_temperature=1.0)).iloc[0]
     tempered = service.fixture_predictions(TournamentScenario(score_rate_temperature=2.0)).iloc[0]
 

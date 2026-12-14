@@ -1,5 +1,7 @@
 # Final Results Guide
 
+> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
+
 This guide explains where to find the current report outputs and how to interpret them.
 
 ## Current Canonical Report
@@ -76,7 +78,7 @@ Lower is better:
 - `brier_score`: squared probability error across team-a win, draw, and team-b win.
 - `rps`: ranked probability score for ordered 1X2 outcomes.
 
-Calibration tables compare predicted confidence to observed frequencies. Temperature calibration is fitted only on validation predictions. Unless a report says otherwise, calibrated probabilities are display/reporting diagnostics and tournament simulation remains score-rate based.
+Calibration tables compare predicted confidence to observed frequencies. Temperature calibration is fitted and summarized on the same prediction rows. Unless a report says otherwise, calibrated probabilities are display/reporting diagnostics and tournament simulation remains score-rate based.
 
 ## Interpreting Simulation Outputs
 

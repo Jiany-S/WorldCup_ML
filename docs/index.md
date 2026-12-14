@@ -1,8 +1,10 @@
 # WorldCup_ML
 
-WorldCup_ML is a reproducible FIFA World Cup 2026 prediction toolkit. It focuses on transparent data processing, out-of-sample model evaluation, and explainable tournament simulation.
+> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
 
-The current preferred non-Bayesian report model is `regularized_poisson_v1`, a regularized opponent-adjusted Poisson scoring model. It learns team attack, team defense, and safe covariate effects from historical matches.
+WorldCup_ML is a FIFA World Cup 2026 research toolkit. It focuses on transparent data processing, out-of-sample model evaluation, and explainable tournament simulation.
+
+The archived non-Bayesian report model is `regularized_poisson_v1`, a regularized opponent-adjusted Poisson scoring model. It learns team attack, team defense, and covariate effects from historical matches.
 
 No bookmaker odds, betting odds, market odds, implied odds, or odds-derived features are used for prediction, training, tuning, calibration, or simulation.
 
@@ -17,7 +19,7 @@ After running the regularized Poisson report config, the most useful outputs are
 - Suspicion flags: `reports/tables/regularized_poisson/report/suspicion_flags_table.csv`
 - Champion decomposition: `reports/tables/regularized_poisson/report/champion_decomposition_table.csv`
 
-## Run The Current Report
+## Archived report commands
 
 ```bash
 python -m pip install -r requirements.txt

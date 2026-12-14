@@ -1,5 +1,7 @@
 # Current Data State
 
+> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
+
 Last updated: 2026-07-20
 
 This note records the current data collection and data digestion state for the repo. It is meant to help someone understand what exists locally, what is intentionally not committed, and how to recreate the current artifacts.
@@ -42,7 +44,7 @@ Current fast report simulation uses:
 - no betting or odds data
 - no web scraping
 
-The current preferred non-Bayesian report model is `regularized_poisson_v1`, implemented by `RegularizedPoissonStrengthModel`. It fits a regularized opponent-adjusted Poisson scoring likelihood with learned covariate effects and explicit filtering of odds-like fields.
+The archived non-Bayesian report model is `regularized_poisson_v1`, implemented by `RegularizedPoissonStrengthModel`. It fits a regularized opponent-adjusted Poisson scoring likelihood with learned covariate effects and explicit filtering of odds-like fields.
 
 Canonical current report commands:
 

@@ -1,11 +1,13 @@
 ﻿# Final Methodology
 
+> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
+
 ## Overview
 
 The project predicts FIFA World Cup 2026 outcomes through a package-first workflow:
 
 1. Normalize historical match data into canonical match rows.
-2. Build leakage-safe match features.
+2. Build match features.
 3. Fit comparable match-outcome models.
 4. Evaluate models on chronological backtests.
 5. Produce fixture-level score-rate predictions.
@@ -63,7 +65,7 @@ python scripts/run_final_pipeline.py --config configs/final_pipeline_report_even
 Event/xG features enter the dynamic Bayesian model as optional standardized covariates. They do not change the goal likelihood or make event data mandatory.
 Event coverage must be reviewed before making event-enriched claims. StatsBomb Open Data is useful for tests/examples but may not cover all 2026 teams or qualifiers; paid providers should only enter as legally exported local files.
 
-Optional Sportmonks enrichment is a separate explicit experiment. It uses normalized local Sportmonks exports, leakage-safe rolling team features, and a separate enriched fixture input:
+Optional Sportmonks enrichment is a separate explicit experiment. It uses normalized local Sportmonks exports, rolling team features, and a separate enriched fixture input:
 
 ```bash
 python scripts/audit_sportmonks_data.py --input-dir data/interim --output data/processed/sportmonks_data_inventory.csv --coverage-output data/processed/sportmonks_feature_readiness.csv
@@ -106,7 +108,7 @@ The purpose is to avoid hand-coded overlapping feature sums by building team ind
 - form: recent goal differential signal
 - rating prior: Elo/rating signal as a separate prior, not copied into attack or defense
 
-Indexes are built from leakage-safe rolling Sportmonks national-team rows before `as_of_date`. Raw values are winsorized and robust-standardized before scoring. Low-match teams and low-coverage teams are shrunk toward neutral. xG remains optional because coverage is incomplete.
+Indexes are built from rolling Sportmonks national-team rows before `as_of_date`. Raw values are winsorized and robust-standardized before scoring. Low-match teams and low-coverage teams are shrunk toward neutral. xG remains optional because coverage is incomplete.
 
 Build and audit the indexes with:
 
@@ -140,7 +142,7 @@ log(lambda_team_vs_opp) = intercept + attack_team - defense_opponent + context +
 
 Each historical match is converted into two team-perspective scoring observations. Team attack and defense parameters are estimated jointly and L2-regularized, so low-data teams shrink toward the global scoring average and unseen teams use neutral attack/defense effects. Continuous covariates are standardized on the training split and the same means/scales are reused at prediction time.
 
-The model uses leakage-safe columns only when present, such as rating edges, ranking edges, rolling goals for/against, optional xG/event edges, event coverage, and neutral/home/host context. Optional columns are ignored cleanly when missing. Covariate coefficients are learned from historical prediction data rather than hard-coded country or feature weights.
+The model uses columns only when present, such as rating edges, ranking edges, rolling goals for/against, optional xG/event edges, event coverage, and neutral/home/host context. Optional columns are ignored cleanly when missing. Covariate coefficients are learned from historical prediction data rather than hard-coded country or feature weights.
 
 Bookmaker odds, betting odds, market odds, implied odds, and odds-derived fields are explicitly excluded. Odds-like columns are filtered even if they appear in input data or a config allowlist.
 
@@ -199,7 +201,7 @@ The final comparison supports:
 
 - `BaselinePoissonModel`: team attack/defense rate baseline.
 - `FeatureAwareBaselineModel`: baseline plus available feature adjustments.
-- `RegularizedPoissonStrengthModel`: fitted opponent-adjusted Poisson GLM with shrunk team attack/defense effects and learned leakage-safe covariate effects; preferred lightweight non-Bayesian report model.
+- `RegularizedPoissonStrengthModel`: fitted opponent-adjusted Poisson GLM with shrunk team attack/defense effects and learned covariate effects; preferred lightweight non-Bayesian report model.
 - `DynamicStrengthModel`: fast deterministic `dynamic_v1` model that combines internal ratings, recent results, optional xG/event indicators, uncertainty shrinkage, and tournament-local state updates.
 - `SportmonksEnrichedBaselineModel`: explicit optional experiment that starts from the calibrated feature-aware baseline and adds small coverage-gated local Sportmonks rolling-feature adjustments.
 - `BayesianStaticPoissonModel`: optional static Bayesian attack/defense model.
@@ -207,7 +209,7 @@ The final comparison supports:
 
 Bayesian dependencies remain optional for smoke mode and are installed with `requirements-bayes.txt`. Report mode enables the dynamic Bayesian model with `require_bayesian: true`, so missing PyMC/ArviZ is a hard error.
 
-`dynamic_v1` is an explicit model variant and does not replace `baseline_v2`. Its pre-tournament team state is built from leakage-safe historical results, internal ratings, and optional local event/xG features when those files or columns are present. Missing xG/event coverage falls back to goals, ratings, form, and high uncertainty rather than failing. Tournament simulation can opt into a dynamic match engine with `simulation.dynamic_in_tournament: true` and `simulation.dynamic_match_engine: true`; simulated xG, shots, goals, and dominance update only the current Monte Carlo path and never mutate the fitted global model state.
+`dynamic_v1` is an explicit model variant and does not replace `baseline_v2`. Its pre-tournament team state is built from historical results, internal ratings, and optional local event/xG features when those files or columns are present. Missing xG/event coverage falls back to goals, ratings, form, and high uncertainty rather than failing. Tournament simulation can opt into a dynamic match engine with `simulation.dynamic_in_tournament: true` and `simulation.dynamic_match_engine: true`; simulated xG, shots, goals, and dominance update only the current Monte Carlo path and never mutate the fitted global model state.
 
 ## Evaluation
 
@@ -246,7 +248,7 @@ The final pipeline writes `final_model_card.md`, `champion_decomposition_table.c
 
 Penalty shootouts use a near-coin-flip sigmoid adjustment with configurable `simulation.penalty_strength_alpha`, `simulation.penalty_min_probability`, and `simulation.penalty_max_probability`; the default is deliberately mild and clipped to 40%-60% so penalties are not dominated by regular-time lambda ratios.
 
-Temperature calibration is fitted only on validation predictions and writes pre/post metrics plus calibrated fixture probability columns when enabled. Unless `calibration.apply_to_simulation_outcomes: true` is explicitly set and implemented for a score-rate simulation mode, calibrated 1X2 probabilities are report diagnostics only; Monte Carlo still samples from the model lambdas.
+Temperature calibration is fitted and summarized on the same prediction rows and writes pre/post metrics plus calibrated fixture probability columns when enabled. Unless `calibration.apply_to_simulation_outcomes: true` is explicitly set and implemented for a score-rate simulation mode, calibrated 1X2 probabilities are report diagnostics only; Monte Carlo still samples from the model lambdas.
 
 Pre-tournament mode keeps fitted team state fixed. Dynamic in-tournament updates are simulation-local scenario mechanics and should be labeled as such. Live/in-tournament mode should use a separate fixture/input file and cutoff that includes only confirmed completed matches available at that time.
 
