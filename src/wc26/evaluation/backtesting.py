@@ -7,6 +7,7 @@ from typing import Callable
 import pandas as pd
 
 from wc26.evaluation.metrics import score_prediction_table
+from wc26.features.xg import ROLLING_EVENT_FIELDS, add_prior_event_edges
 from wc26.models.interface import MatchPredictionModel
 from wc26.utils.parsing import parse_bool
 
@@ -23,13 +24,19 @@ PREMATCH_COLUMNS = (
     "rating_diff", "rating_rank_diff", "rating_diff_a_minus_b", "rating_rank_diff_a_minus_b",
     "rolling_goals_for_a", "rolling_goals_for_b", "rolling_goals_against_a", "rolling_goals_against_b",
     "rolling_form_diff", "missing_prior", "venue_sign",
+    "opp_adjusted_attack_a", "opp_adjusted_attack_b", "opp_adjusted_defense_a", "opp_adjusted_defense_b",
+    "shot_volume_diff_a_minus_b", "tempo_diff_a_minus_b", "event_coverage_diff_a_minus_b",
+    *(f"team_{side}_{field}" for side in ("a", "b") for field in ROLLING_EVENT_FIELDS),
 )
 
 
 def prematch_frame(matches: pd.DataFrame, *, training: bool = False) -> pd.DataFrame:
     """Select pre-match fields, plus the required responses only for training."""
     allowed = PREMATCH_COLUMNS + (("goals_a", "goals_b", "sample_weight") if training else ())
-    return matches.loc[:, [name for name in allowed if name in matches]].copy()
+    # match_features.py can build xg_diff_a_minus_b from this game's shots.
+    # Only reconstruct that ambiguous field from prior per-team event snapshots.
+    selected = matches.loc[:, [name for name in allowed if name in matches]].copy()
+    return add_prior_event_edges(selected)
 
 
 def _actual_outcome(goals_a: float, goals_b: float) -> str:

@@ -33,10 +33,7 @@ SHOT_OUTPUT_COLUMNS = [
     "shot_angle",
     "is_goal",
 ]
-TEAM_EVENT_FEATURE_COLUMNS = [
-    "date",
-    "team",
-    "event_matches",
+ROLLING_EVENT_FIELDS = [
     "xg_for_per90",
     "xg_against_per90",
     "shots_for_per90",
@@ -49,6 +46,21 @@ TEAM_EVENT_FEATURE_COLUMNS = [
     "directness_score",
     "event_source_coverage_score",
 ]
+TEAM_EVENT_FEATURE_COLUMNS = ["date", "team", "event_matches", *ROLLING_EVENT_FIELDS]
+
+
+def add_prior_event_edges(frame: pd.DataFrame) -> pd.DataFrame:
+    """Derive signed covariates from paired rolling snapshots on the supplied frame."""
+    for name, field, direction in (
+        ("xg_diff_a_minus_b", "xg_diff_per90", 1),
+        ("shot_volume_diff_a_minus_b", "shots_for_per90", 1),
+        ("tempo_diff_a_minus_b", "avg_seconds_to_shot", -1),
+        ("event_coverage_diff_a_minus_b", "event_source_coverage_score", 1),
+    ):
+        a, b = f"team_a_{field}", f"team_b_{field}"
+        if a in frame and b in frame:
+            frame[name] = direction * (frame[a] - frame[b])
+    return frame
 
 
 def distance_to_goal(x: object, y: object, *, goal_x: float = 120.0, goal_y: float = 40.0) -> float:
@@ -221,7 +233,8 @@ def build_team_event_features(
     ]
     for team, group in match_team.groupby("team", sort=False):
         group = group.sort_values(["date", "match_id"]).reset_index(drop=True)
-        for idx, row in group.iterrows():
+        # A second fixture on the same calendar day has the same prior history.
+        for idx, row in group.drop_duplicates("date", keep="first").iterrows():
             prior = group.iloc[max(0, idx - window_matches) : idx]
             event_matches = int(len(prior))
             values = {col: 0.0 for col in stat_cols}

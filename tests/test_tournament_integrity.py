@@ -9,6 +9,8 @@ import pytest
 
 from wc26.evaluation.tournament_replay_metrics import actual_stage_summary, tournament_replay_metrics
 from wc26.features.team_snapshots import context_for_team_pair, latest_team_snapshots
+from wc26.models.baseline import BaselinePoissonModel
+from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.simulation import monte_carlo as mc, rules_2026 as rules
 from wc26.simulation.frozen import freeze, rank_groups, simulate
 
@@ -76,13 +78,40 @@ def test_reaching_a_final_and_losing_it_are_different_events():
 def test_cached_knockout_respects_the_host_and_venue():
     class Model:
         def predict_score_rates(self, a, b, neutral_site, context):
-            return (1., 1.) if neutral_site else (1., 1.25)
+            if neutral_site:
+                return 1., 1.
+            return (1., 1.25) if context["host_team_b"] else (1.25, 1.)
 
     cache = {}
     def rates(venue):
         return mc._predict_cached_rates(Model(), "Japan", "Canada", {"venue": venue}, cache)
     assert rates("Boston Stadium") == (1., 1.)
     assert rates("BC Place Vancouver") == (1., 1.25)
+
+
+@pytest.mark.parametrize("factory", [BaselinePoissonModel, FeatureAwareBaselineModel])
+def test_knockout_home_boost_follows_canada_in_both_paths(factory, monkeypatch):
+    training = pd.DataFrame([dict(team_a="Canada", team_b="Japan", goals_a=2, goals_b=1)])
+    model = factory().fit(training)
+    row = dict(match_no=85, stage="round_of_32", date="2026-07-02", venue="BC Place Vancouver",
+               team_a="Japan", team_b="Canada", team_a_slot="B1", team_b_slot="A3")
+    original = row.copy()
+    neutral = model.predict_score_rates("Japan", "Canada", neutral_site=True)
+    expected = (neutral[0], 1.05 * neutral[1])
+    cache = {}
+    assert mc._predict_cached_rates(model, "Japan", "Canada", row, cache) == pytest.approx(expected)
+    assert mc._predict_cached_rates(model, "Canada", "Japan", {"venue": row["venue"]}, cache) == pytest.approx(expected[::-1])
+    calls = []
+
+    def sample(a, b, rng):
+        calls.append((a, b))
+        return 0, 1
+
+    monkeypatch.setattr(mc, "_sample_goals_from_rates", sample)
+    result = mc._simulate_knockout_match(pd.Series(row), model, np.random.default_rng(10))
+    assert calls[0] == pytest.approx(expected)
+    assert result["winner"] == "Canada" and result["team_b"] == "Canada"
+    assert row == original
 
 
 def test_vector_standings_match_independent_group_tables():

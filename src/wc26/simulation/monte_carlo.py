@@ -138,7 +138,7 @@ def _predict_score_rates(
     team_b: str,
     *,
     neutral_site: bool,
-    context: pd.Series,
+    context: pd.Series | dict[str, Any],
 ) -> tuple[float, float]:
     try:
         return model.predict_score_rates(team_a, team_b, neutral_site=neutral_site, context=context)
@@ -318,6 +318,24 @@ def _penalty_winner(
     return winner, loser
 
 
+def _knockout_rates(
+    model: MatchPredictionModel, team_a: str, team_b: str, match: pd.Series | dict[str, Any]
+) -> tuple[float, float]:
+    """Call home-first models in host order, then return rates in bracket order."""
+    context = dict(match)
+    venue = context.get("venue", "")
+    site = venue_context(team_a, team_b, venue)
+    reverse = site["host_team_b"]
+    if reverse:
+        team_a, team_b = team_b, team_a
+        site = venue_context(team_a, team_b, venue)
+        if "team_a_slot" in context or "team_b_slot" in context:
+            context["team_a_slot"], context["team_b_slot"] = context.get("team_b_slot"), context.get("team_a_slot")
+    context.update(team_a=team_a, team_b=team_b, **site)
+    a, b = _predict_score_rates(model, team_a, team_b, neutral_site=context["neutral_site"], context=context)
+    return (b, a) if reverse else (a, b)
+
+
 def _simulate_knockout_match(
     match_row: pd.Series,
     model: MatchPredictionModel,
@@ -328,10 +346,7 @@ def _simulate_knockout_match(
 ) -> dict[str, Any]:
     team_a = str(match_row["team_a"])
     team_b = str(match_row["team_b"])
-    context = match_row.copy()
-    for field, value in venue_context(team_a, team_b, match_row.get("venue", "")).items():
-        context[field] = value
-    lambda_a, lambda_b = _predict_score_rates(model, team_a, team_b, neutral_site=context["neutral_site"], context=context)
+    lambda_a, lambda_b = _knockout_rates(model, team_a, team_b, match_row)
     regular_goals_a, regular_goals_b = _sample_goals_from_rates(lambda_a, lambda_b, rng)
     extra_goals_a = 0
     extra_goals_b = 0
@@ -666,15 +681,9 @@ def _predict_cached_rates(
     cache: dict[tuple, tuple[float, float]],
 ) -> tuple[float, float]:
     venue = context.get("venue", "")
-    context = {**context, **venue_context(team_a, team_b, venue)}
     key = (team_a, team_b, venue, context.get("stage"), context.get("date"))
     if key not in cache:
-        try:
-            cache[key] = model.predict_score_rates(team_a, team_b, neutral_site=context["neutral_site"], context=context)
-        except TypeError as exc:
-            if "context" not in str(exc):
-                raise
-            cache[key] = model.predict_score_rates(team_a, team_b, neutral_site=context["neutral_site"])
+        cache[key] = _knockout_rates(model, team_a, team_b, context)
     return cache[key]
 
 
