@@ -60,6 +60,7 @@ EXPECTED_COEFFICIENT_SIGNS: dict[str, int] = {
 
 PAIR_COVARIATES: tuple[tuple[str, str, str, float], ...] = (
     ("team_a_rating", "team_b_rating", "rating_diff", 1.0),
+    ("team_a_rating_rank", "team_b_rating_rank", "rating_rank_diff", -1.0),
     ("team_a_elo_rating", "team_b_elo_rating", "elo_rating_diff", 1.0),
     ("team_a_fifa_rank", "team_b_fifa_rank", "fifa_rank_diff", -1.0),
     ("team_a_fifa_points", "team_b_fifa_points", "fifa_points_diff", 1.0),
@@ -241,7 +242,7 @@ class RegularizedPoissonStrengthModel:
             "team_idx": self.team_index_.get(team, -1),
             "opp_idx": self.team_index_.get(opponent, -1),
             "goals": goals,
-            "home_context": 0.0 if neutral_site else float(side == 1),
+            "home_context": 0.0 if neutral_site else float(side == (-1 if parse_bool(values.get("host_team_b", False)) else 1)),
         }
         for name in self._active_allowlist():
             record[name] = self._covariate_value(values, name, side)

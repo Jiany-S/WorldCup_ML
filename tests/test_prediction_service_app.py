@@ -158,15 +158,19 @@ def test_partial_round_of_16_state_creates_quarterfinal_slot() -> None:
     known.extend(
         [
             {"match_no": 73, "stage": "round_of_32", "team_a": "A2", "team_b": "B2", "goals_a": 1, "goals_b": 0},
+            {"match_no": 76, "stage": "round_of_32", "team_a": "C1", "team_b": "F2", "goals_a": 1, "goals_b": 0},
             {"match_no": 78, "stage": "round_of_32", "team_a": "E2", "team_b": "I2", "goals_a": 1, "goals_b": 0},
-            {"match_no": 91, "stage": "round_of_16", "team_a": "A2", "team_b": "E2", "goals_a": 1, "goals_b": 0},
+            {"match_no": 91, "stage": "round_of_16", "team_a": "C1", "team_b": "E2", "goals_a": 1, "goals_b": 0},
         ]
     )
 
+    # M91 takes W76 and W78. The old route incorrectly fed W73 into M91.
+    with pytest.raises(ValueError, match="Known result teams do not match"):
+        _run_known([*known[:-1], dict(known[-1], team_a="A2")])
     result = _run_known(known)
     match_99 = result["last_knockout_results"].loc[lambda df: df["match_no"].eq(99)].iloc[0]
 
-    assert "A2" in {match_99["team_a"], match_99["team_b"]}
+    assert match_99["team_a"] == "C1"
 
 
 def test_partial_quarterfinal_state_creates_semifinal_slot() -> None:

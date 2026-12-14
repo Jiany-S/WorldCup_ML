@@ -1,6 +1,6 @@
 # WorldCup_ML
 
-> **Research status · 14 December 2026.** The archived 2026 run is retrospective. Historical Elo features included results from the matches being predicted, scoring periods overlap, and models were evaluated on different fixtures. Withhold accuracy comparisons and tournament probabilities until the inputs, labels and evaluation have been rebuilt and checked.
+> **Research status · 14 December 2026.** The archived run used post-match Elo, overlapping evaluation periods and different fixtures across models. Keep its figures out of performance claims. The [rebuilt tournament study](docs/tournament_study.md) is retrospective. Its probabilities describe a model exercise using a reconstructed pre-tournament cutoff.
 
 WorldCup_ML is a package-first FIFA World Cup 2026 prediction toolkit. It builds match features, fits football scoring models, simulates a 48-team tournament, and writes report-ready diagnostics for model evaluation.
 
@@ -50,6 +50,7 @@ The synthetic smoke test needs no provider account or existing data build. It wr
 python scripts/prepare_research.py
 python scripts/prepare_targets.py
 python scripts/benchmark_regulation.py
+python scripts/tournament_study.py
 ```
 
 This reads the tracked result history, Elo snapshots and fixture list. Check
@@ -68,6 +69,11 @@ The benchmark verifies the frozen input hashes, scores the 530 eligible European
 group matches once per model, and writes predictions, fits, scores, reliability,
 intervals and sensitivity tables under `runs/benchmark/`. All dates were explored.
 The legacy model report still reads the original mixed-duration scores.
+
+The final command generates separate [tournament tables](docs/tournament_study.md)
+under `runs/tournament/`. It fits once per Cup and generates knockout opponents
+from group scores. It needs the research and target rebuilds above. Historical
+reports and the web app continue to use their own archived workflow.
 
 ## Archived report workflow
 
