@@ -7,6 +7,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from wc26.evaluation.metrics import PROBABILITY_COLUMNS, validate_probability_columns
+
 
 STAGE_ORDER = {
     "group": 0,
@@ -23,7 +25,7 @@ STAGE_ORDER = {
 
 def match_replay_metrics(predictions: pd.DataFrame, actual_results: pd.DataFrame) -> dict[str, float]:
     """Compute match-level replay metrics from fixture predictions and actual scores."""
-    if predictions.empty or actual_results.empty:
+    if predictions.empty and actual_results.empty:
         return _nan_metrics(
             [
                 "match_log_loss",
@@ -38,55 +40,38 @@ def match_replay_metrics(predictions: pd.DataFrame, actual_results: pd.DataFrame
     required_pred = {"fixture_id", "p_team_a_win", "p_draw", "p_team_b_win", "lambda_a", "lambda_b"}
     required_actual = {"fixture_id", "goals_a", "goals_b"}
     if not required_pred.issubset(predictions.columns) or not required_actual.issubset(actual_results.columns):
-        return _nan_metrics(
-            [
-                "match_log_loss",
-                "match_brier_score",
-                "goal_mae",
-                "exact_score_accuracy",
-                "favorite_calibration",
-                "draw_calibration",
-                "upset_capture_score",
-            ]
-        )
+        raise ValueError("Replay needs IDs, both score rates, all three probabilities and regulation goals")
 
-    merged = predictions.merge(actual_results[["fixture_id", "goals_a", "goals_b"]], on="fixture_id", how="inner")
-    if merged.empty:
-        return _nan_metrics(
-            [
-                "match_log_loss",
-                "match_brier_score",
-                "goal_mae",
-                "exact_score_accuracy",
-                "favorite_calibration",
-                "draw_calibration",
-                "upset_capture_score",
-            ]
-        )
-
-    probs = merged[["p_team_a_win", "p_draw", "p_team_b_win"]].apply(pd.to_numeric, errors="coerce").fillna(1 / 3)
-    probs = probs.clip(lower=1e-12)
-    probs = probs.div(probs.sum(axis=1), axis=0)
-    outcome_idx = np.where(
-        pd.to_numeric(merged["goals_a"], errors="coerce") > pd.to_numeric(merged["goals_b"], errors="coerce"),
-        0,
-        np.where(pd.to_numeric(merged["goals_a"], errors="coerce") == pd.to_numeric(merged["goals_b"], errors="coerce"), 1, 2),
-    )
+    keys = ["fixture_id"] + [k for k in ("team_a", "team_b") if k in predictions and k in actual_results]
+    if any(frame.fixture_id.isna().any() or not frame.fixture_id.is_unique for frame in (predictions, actual_results)):
+        raise ValueError("Replay requires unique, non-missing fixture IDs")
+    pred = predictions[[*keys, *PROBABILITY_COLUMNS, "lambda_a", "lambda_b"]]
+    merged = pred.merge(actual_results[[*keys, "goals_a", "goals_b"]], on=keys, validate="1:1")
+    if not len(predictions) == len(merged) == len(actual_results):
+        raise ValueError("Replay fixture IDs or team order do not match")
+    for field in ("goals_a", "goals_b", "lambda_a", "lambda_b"):
+        values = pd.to_numeric(merged[field], errors="coerce").to_numpy(dtype=float)
+        if not np.isfinite(values).all() or (values < 0).any():
+            raise ValueError(f"Invalid replay values for {field}")
+        if field.startswith("goals_") and not np.equal(values, np.floor(values)).all():
+            raise ValueError("Regulation goals must be whole numbers")
+        merged[field] = values
+    validate_probability_columns(merged)
+    probs = merged[PROBABILITY_COLUMNS].astype(float)
+    goals_a, goals_b = merged["goals_a"], merged["goals_b"]
+    outcome_idx = np.where(goals_a > goals_b, 0, np.where(goals_a == goals_b, 1, 2))
     chosen = probs.to_numpy()[np.arange(len(probs)), outcome_idx]
     one_hot = np.zeros((len(probs), 3), dtype=float)
     one_hot[np.arange(len(probs)), outcome_idx] = 1.0
 
-    lambda_a = pd.to_numeric(merged["lambda_a"], errors="coerce")
-    lambda_b = pd.to_numeric(merged["lambda_b"], errors="coerce")
-    goals_a = pd.to_numeric(merged["goals_a"], errors="coerce")
-    goals_b = pd.to_numeric(merged["goals_b"], errors="coerce")
+    lambda_a, lambda_b = merged["lambda_a"], merged["lambda_b"]
     favorite_idx = probs.to_numpy().argmax(axis=1)
     draw_pred = probs["p_draw"].to_numpy()
     favorite_correct = favorite_idx == outcome_idx
     upset_actual = (favorite_idx != outcome_idx) & (favorite_idx != 1)
 
     return {
-        "match_log_loss": float(-np.log(chosen).mean()),
+        "match_log_loss": float(-np.log(chosen.clip(min=1e-12)).mean()),
         "match_brier_score": float(np.mean(np.sum((probs.to_numpy() - one_hot) ** 2, axis=1))),
         "goal_mae": float(np.mean(np.abs(lambda_a - goals_a) + np.abs(lambda_b - goals_b)) / 2.0),
         "exact_score_accuracy": float(((np.rint(lambda_a) == goals_a) & (np.rint(lambda_b) == goals_b)).mean()),

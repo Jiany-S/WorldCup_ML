@@ -15,6 +15,7 @@ sys.path.append(str(ROOT))
 sys.path.append(str(ROOT / "src"))
 
 from wc26.evaluation.tournament_replay_metrics import match_replay_metrics, tournament_replay_metrics
+from wc26.ingestion.replay_results import regulation_results
 from wc26.models.baseline_v2 import FeatureAwareBaselineModel
 from wc26.models.calibrated_ensemble import CalibratedEnsembleModel, CalibratedEnsembleV2Model
 from wc26.models.regularized_team_strength import TeamStrengthModel
@@ -147,7 +148,13 @@ def load_world_cup_inputs(root: Path, year: int) -> tuple[dict[str, pd.DataFrame
     )
     if not validation.ok:
         raise ValueError(f"{year} historical World Cup pack failed validation: {'; '.join(validation.errors)}")
-    actual = fixtures[["fixture_id", "stage"]].merge(actual, on="fixture_id", how="right", suffixes=("", "_fixture"))
+    packaged = root.resolve() == (ROOT / "data/historical/world_cups").resolve()
+    known_ids = fixtures.fixture_id.astype(str).str.fullmatch(fr"{year}_\d{{3}}").any()
+    if year in (2010, 2014, 2018, 2022) and (packaged or known_ids):
+        actual = regulation_results(fixtures, actual, root.parent.parent / "raw/openfootball_worldcup", year)
+    else:
+        # Custom packs supply their own regulation-time goals.
+        actual = fixtures[["fixture_id", "stage"]].merge(actual, on="fixture_id", how="right", validate="1:1")
     return {"fixtures": fixtures, "teams": teams, "actual": actual, "features": features}, "loaded"
 
 

@@ -48,6 +48,7 @@ The synthetic smoke test needs no provider account or existing data build. It wr
 
 ```bash
 python scripts/prepare_research.py
+python scripts/prepare_targets.py
 ```
 
 This reads the tracked result history, Elo snapshots and fixture list. Check
@@ -59,8 +60,10 @@ the tracked report tables. See the [reproduction notes](docs/reproducibility_che
 **Research target.** Predict the probabilities of a win, draw and loss after 90 minutes
 including stoppage time, using information available before kickoff. Advancement is a
 separate outcome. For Croatia–England in 2018, score the prediction on a 1–1 draw
-and record Croatia as advancing after extra time. Some source rows still include extra
-time and must be reconciled before scoring this target.
+and record Croatia as advancing after extra time. Use the [90-minute target audit](docs/regulation_targets.md)
+in `runs/research/targets/`. Only the `eligible` rows of `labels.csv` have supported
+research scores. Join them to `predictors.csv` by `match_id` exactly once.
+The legacy model report still reads the original mixed-duration scores.
 
 ## Archived report workflow
 

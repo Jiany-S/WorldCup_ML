@@ -65,6 +65,11 @@ INLINE_DATE_RE = re.compile(
 )
 TIME_RE = re.compile(r"^\d{1,2}:\d{2}(?:\s+UTC[+-]\d+)?\s+")
 SCORE_RE = re.compile(r"(?P<goals_a>\d+)\s*-\s*(?P<goals_b>\d+)")
+EXTRA_TIME_RE = re.compile(
+    r"^\s*a\.e\.t\.?\s*\((\d+)-(\d+)(?:,\s*\d+-\d+)?\)"
+    r"(?:,\s*(\d+)-(\d+)\s*pen\.?)?",
+    re.IGNORECASE,
+)
 GROUP_HEADER_RE = re.compile(r"Group\s+(?P<group>[A-Z])(?:\s+\||\b)", re.IGNORECASE)
 
 
@@ -200,6 +205,7 @@ def _parse_match_line(
     current_group: str | None,
     current_date: date | None,
     team_candidates: list[str],
+    include_periods: bool = False,
 ) -> dict[str, object] | None:
     score_match = SCORE_RE.search(line)
     if not score_match:
@@ -227,6 +233,8 @@ def _parse_match_line(
         return None
 
     line_digest = hashlib.sha1(f"{source_file.parent.name}/{source_file.name}|{match_date}|{line}".encode("utf-8")).hexdigest()[:16]
+    final = (int(score_match.group("goals_a")), int(score_match.group("goals_b")))
+    periods = _period_goals(before_venue, final, current_stage) if include_periods else {}
     return {
         "tournament_year": tournament_year,
         "date": match_date,
@@ -234,8 +242,9 @@ def _parse_match_line(
         "group": current_group if current_stage == "group" else None,
         "team_a": team_a,
         "team_b": team_b,
-        "goals_a": int(score_match.group("goals_a")),
-        "goals_b": int(score_match.group("goals_b")),
+        "goals_a": final[0],
+        "goals_b": final[1],
+        **periods,
         "neutral_site": True,
         "source": "openfootball_worldcup",
         "source_match_id": f"{source_file.parent.name}/{source_file.name}:{line_digest}",
@@ -243,7 +252,30 @@ def _parse_match_line(
     }
 
 
-def parse_openfootball_text_file(path: Path, tournament_year: int, team_candidates: list[str]) -> pd.DataFrame:
+def _period_goals(tail: str, final: tuple[int, int], stage: str) -> dict[str, object]:
+    """Decode the 2010–22 notation. A plain parenthesized score is half-time."""
+    match = EXTRA_TIME_RE.match(tail)
+    if not match:
+        if re.search(r"\b(?:a\.?e\.?t|pen|extra time)\b", tail, re.I) or (stage != "group" and final[0] == final[1]):
+            raise ValueError(f"Missing or ambiguous regulation score after {final}: {tail}")
+        return {"regulation_a": final[0], "regulation_b": final[1], "decided_by": "regular_time"}
+
+    a, b, pa, pb = match.groups()
+    if stage == "group" or int(a) != int(b) or int(a) > min(final):
+        raise ValueError(f"Inconsistent extra-time score after {final}: {tail}")
+    if (final[0] == final[1]) != (pa is not None) or (pa is not None and int(pa) == int(pb)):
+        raise ValueError(f"Inconsistent shootout score after {final}: {tail}")
+    return {
+        "regulation_a": int(a), "regulation_b": int(b),
+        "shootout_goals_a": int(pa) if pa is not None else None,
+        "shootout_goals_b": int(pb) if pb is not None else None,
+        "decided_by": "penalties" if pa is not None else "extra_time",
+    }
+
+
+def parse_openfootball_text_file(
+    path: Path, tournament_year: int, team_candidates: list[str], *, include_periods: bool = False,
+) -> pd.DataFrame:
     """Parse an OpenFootball cup.txt/cup_finals.txt match file."""
     lines = path.read_text(encoding="utf-8").splitlines()
     candidates = list(dict.fromkeys(team_candidates + _teams_from_group_definitions(lines)))
@@ -273,6 +305,7 @@ def parse_openfootball_text_file(path: Path, tournament_year: int, team_candidat
             current_group=current_group,
             current_date=current_date,
             team_candidates=candidates,
+            include_periods=include_periods,
         )
         if row is not None:
             rows.append(row)
@@ -286,6 +319,7 @@ def load_openfootball_text_snapshot(
     tournaments: Iterable[int] = DEFAULT_TOURNAMENTS,
     alias_map: Mapping[str, str] | None = None,
     source: str = "openfootball_worldcup",
+    include_periods: bool = False,
 ) -> pd.DataFrame:
     """Load OpenFootball directory snapshots containing cup.txt files."""
     frames = []
@@ -299,13 +333,17 @@ def load_openfootball_text_snapshot(
         for file_name in ("cup.txt", "cup_finals.txt"):
             path = tournament_dir / file_name
             if path.exists():
-                parsed = parse_openfootball_text_file(path, year, team_candidates)
+                parsed = parse_openfootball_text_file(path, year, team_candidates, include_periods=include_periods)
                 if not parsed.empty:
                     frames.append(parsed)
     if not frames:
         return _empty_world_cup_matches()
     raw = pd.concat(frames, ignore_index=True)
-    return normalize_world_cup_matches(raw, tournaments=tournaments, alias_map=alias_map, source=source)
+    normalized = normalize_world_cup_matches(raw, tournaments=tournaments, alias_map=alias_map, source=source)
+    if not include_periods:
+        return normalized
+    fields = ["source_match_id", "regulation_a", "regulation_b", "decided_by", "shootout_goals_a", "shootout_goals_b"]
+    return normalized.merge(raw.reindex(columns=fields), on="source_match_id", validate="1:1")
 
 
 def normalize_world_cup_matches(

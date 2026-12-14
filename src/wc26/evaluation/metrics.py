@@ -18,7 +18,7 @@ def validate_probability_columns(predictions: pd.DataFrame, tolerance: float = 1
     if missing:
         raise ValueError(f"Missing probability columns: {sorted(missing)}")
     probs = predictions[PROBABILITY_COLUMNS].astype(float)
-    if ((probs < 0) | (probs > 1)).any().any():
+    if probs.isna().any().any() or ((probs < 0) | (probs > 1)).any().any():
         raise ValueError("Prediction probabilities must be between 0 and 1")
     bad_sum = (probs.sum(axis=1) - 1.0).abs() > tolerance
     if bad_sum.any():

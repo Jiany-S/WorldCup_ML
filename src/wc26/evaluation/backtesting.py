@@ -13,11 +13,29 @@ from wc26.utils.parsing import parse_bool
 
 ModelFactory = Callable[[], MatchPredictionModel]
 
+# Only columns with a pre-match interpretation may cross the model boundary.
+# Keep IDs, match events, period scores and all derived targets out of context.
+PREMATCH_COLUMNS = (
+    "date", "competition", "team_a", "team_b", "neutral_site", "stage", "venue",
+    "host_team_a", "host_team_b", "host_diff",
+    "team_a_rating", "team_b_rating", "team_a_rating_rank", "team_b_rating_rank",
+    "rating_a", "rating_b", "rating_rank_a", "rating_rank_b",
+    "rating_diff", "rating_rank_diff", "rating_diff_a_minus_b", "rating_rank_diff_a_minus_b",
+    "rolling_goals_for_a", "rolling_goals_for_b", "rolling_goals_against_a", "rolling_goals_against_b",
+    "rolling_form_diff", "missing_prior", "venue_sign",
+)
 
-def _actual_outcome(row: pd.Series) -> str:
-    if float(row["goals_a"]) > float(row["goals_b"]):
+
+def prematch_frame(matches: pd.DataFrame, *, training: bool = False) -> pd.DataFrame:
+    """Select pre-match fields, plus the required responses only for training."""
+    allowed = PREMATCH_COLUMNS + (("goals_a", "goals_b", "sample_weight") if training else ())
+    return matches.loc[:, [name for name in allowed if name in matches]].copy()
+
+
+def _actual_outcome(goals_a: float, goals_b: float) -> str:
+    if float(goals_a) > float(goals_b):
         return "team_a_win"
-    if float(row["goals_b"]) > float(row["goals_a"]):
+    if float(goals_b) > float(goals_a):
         return "team_b_win"
     return "draw"
 
@@ -49,7 +67,8 @@ def chronological_split(
 
 def _predict_matches(model: MatchPredictionModel, matches: pd.DataFrame, split_label: str) -> pd.DataFrame:
     rows: list[dict[str, object]] = []
-    for row in matches.itertuples(index=False):
+    inputs = prematch_frame(matches)
+    for row, truth in zip(inputs.itertuples(index=False), matches.itertuples(index=False), strict=True):
         context = pd.Series(row._asdict())
         neutral_site = parse_bool(context.get("neutral_site", True))
         probs = model.predict_match_outcome_probs(
@@ -71,7 +90,8 @@ def _predict_matches(model: MatchPredictionModel, matches: pd.DataFrame, split_l
                 "competition": context.get("competition"),
                 "team_a": context["team_a"],
                 "team_b": context["team_b"],
-                "actual_outcome": _actual_outcome(context),
+                "match_id": getattr(truth, "match_id", None),
+                "actual_outcome": _actual_outcome(truth.goals_a, truth.goals_b),
                 "lambda_a": lambda_a,
                 "lambda_b": lambda_b,
                 "p_team_a_win": probs["team_a_win"],
@@ -95,7 +115,7 @@ def run_chronological_backtest(
     metric_rows: list[pd.DataFrame] = []
     for cutoff in cutoff_dates:
         train, test = chronological_split(matches, cutoff)
-        model = model_factory().fit(train)
+        model = model_factory().fit(prematch_frame(train, training=True))
         predictions = _predict_matches(model, test, split_label=str(pd.to_datetime(cutoff).date()))
         metrics = score_prediction_table(predictions)
         metrics.insert(0, "split", str(pd.to_datetime(cutoff).date()))
@@ -140,7 +160,7 @@ def leave_one_tournament_out_backtest(
     if test.empty:
         raise ValueError("Leave-one-tournament split produced no test rows")
 
-    model = model_factory().fit(train)
+    model = model_factory().fit(prematch_frame(train, training=True))
     predictions = _predict_matches(model, test.sort_values("date").reset_index(drop=True), split_label=tournament)
     metrics = score_prediction_table(predictions)
     metrics.insert(0, "split", tournament)
